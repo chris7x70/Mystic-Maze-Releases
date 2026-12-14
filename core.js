@@ -1,0 +1,219 @@
+'use strict';
+// ===== Mystic Maze core: constants, RNG, input, audio, bitmap font =====
+const TS = 16, MW = 48, MH = 32, HUDH = 32, VW = MW * TS, VH = MH * TS + HUDH, OY = HUDH;
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+class RNG {
+  constructor(s) { this.f = mulberry32(s >>> 0); }
+  next() { return this.f(); }
+  int(a, b) { return a + Math.floor(this.f() * (b - a + 1)); }
+  pick(arr) { return arr[Math.floor(this.f() * arr.length)]; }
+  chance(p) { return this.f() < p; }
+  shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.f() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+}
+const mrand = new RNG((Date.now() ^ 0x5bd1e995) >>> 0); // non-gameplay randomness
+
+// ---------- Input (keyboard, Android native key forwarding, gamepad, touch) ----------
+const BTN = ['up', 'down', 'left', 'right', 'attack', 'block', 'swap', 'interact', 'start', 'select', 'prevw', 'nextw'];
+const Input = (() => {
+  const src = { kb: new Set(), nat: new Set(), touch: new Set(), pad: new Set() };
+  let held = new Set(), prev = new Set();
+  let natAx = 0, natAy = 0, padAx = 0, padAy = 0, stickX = 0, stickY = 0;
+  // DEFAULT CONTROL SETUP
+  const KB = {
+    ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    KeyZ: 'attack', KeyJ: 'attack', Space: 'attack', KeyX: 'block', KeyK: 'block', ShiftLeft: 'block', ShiftRight: 'block',
+    KeyC: 'swap', KeyL: 'swap', Tab: 'swap', KeyV: 'interact', KeyI: 'interact', KeyE: 'interact',
+    Enter: 'start', Escape: 'select', KeyQ: 'prevw', KeyR: 'nextw'
+  };
+  // Android KeyEvent codes (handheld gamepads such as MagicX)
+  const NAT = {
+    19: 'up', 20: 'down', 21: 'left', 22: 'right', 23: 'attack',
+    96: 'attack',   // A
+    97: 'block',    // B
+    99: 'swap',     // X
+    100: 'interact',// Y
+    98: 'interact', 101: 'interact', // C / Z
+    102: 'prevw',   // L1
+    103: 'nextw',   // R1
+    104: 'block',   // L2
+    105: 'attack',  // R2
+    108: 'start', 82: 'start', 66: 'start',
+    109: 'select', 110: 'select'
+  };
+  addEventListener('keydown', e => { const b = KB[e.code]; if (b) { src.kb.add(b); e.preventDefault(); Sfx.unlock(); } });
+  addEventListener('keyup', e => { const b = KB[e.code]; if (b) { src.kb.delete(b); e.preventDefault(); } });
+  addEventListener('blur', () => { src.kb.clear(); src.touch.clear(); });
+  const pendingUp = new Set(); // releases are deferred one tick so even a 1-frame tap is seen
+  window.__k = (code, down) => { const b = NAT[code]; if (!b) return; if (down) { src.nat.add(b); pendingUp.delete(b); Sfx.unlock(); } else pendingUp.add(b); };
+  window.__axis = (x, y) => { natAx = x; natAy = y; };
+  // ---- gamepad (Flydigi Vader 3 Pro and any XInput / DInput / Switch-mode pad) ----
+  const DZ = 0.28;                                   // radial stick dead-zone
+  let padName = '', padAnalog = null, rumbleOK = false, lastPadT = 0, rsHeld = 0;
+  const stickVec = (x, y) => { const m = Math.hypot(x, y); if (m < DZ) return [0, 0]; const k = Math.min(1, (m - DZ) / (1 - DZ)) / m; return [x * k, y * k]; };
+  const hatDir = v => { // DInput hat-on-axis encoding: -1,-.71,-.43,-.14,.14,.43,.71,1 = N,NE,E,SE,S,SW,W,NW ; ~1.29 = centred
+    if (v === undefined || v > 1.1 || v < -1.1) return null; const i = Math.round((v + 1) * 3.5); return [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][i] || null; };
+  function pollPad() {
+    src.pad.clear(); padAx = padAy = 0; padAnalog = null;
+    if (document.hidden) return;
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let any = false;
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      const std = p.mapping === 'standard';
+      const b = i => { const x = p.buttons[i]; return !!x && (x.pressed || x.value > .5); };
+      const add = n => src.pad.add(n);
+      padName = p.id; any = true;
+      if (std) {
+        if (b(0)) add('attack'); if (b(1)) add('block'); if (b(2)) add('swap'); if (b(3)) add('interact');
+        if (b(4)) add('prevw'); if (b(5)) add('nextw'); if (b(6)) add('block'); if (b(7)) add('attack');
+        if (b(8)) add('select'); if (b(9) || b(16)) add('start');
+        if (b(10)) add('swap'); if (b(11)) add('interact');                 // stick clicks
+        for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block'); // C / Z / paddles
+        if (b(12)) add('up'); if (b(13)) add('down'); if (b(14)) add('left'); if (b(15)) add('right');
+        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];
+        // right stick: flick left/right to cycle weapons
+        const rx = p.axes[2] || 0; if (Math.abs(rx) > .7) { if (!rsHeld) { add(rx > 0 ? 'nextw' : 'prevw'); } rsHeld = 1; } else if (Math.abs(rx) < .4) rsHeld = 0; else if (rsHeld) { /* hold */ }
+      } else {
+        // generic / DInput layout: face buttons 0-3, shoulders 4-7, 8/9 = select/start; d-pad on a hat axis
+        if (b(0) || b(1)) add(b(1) ? 'attack' : 'block'); if (b(2)) add('swap'); if (b(3)) add('interact');
+        if (b(4)) add('prevw'); if (b(5)) add('nextw'); if (b(6)) add('block'); if (b(7)) add('attack');
+        if (b(8)) add('select'); if (b(9)) add('start');
+        const h = hatDir(p.axes[9]); if (h) { if (h[0] < 0) add('left'); if (h[0] > 0) add('right'); if (h[1] < 0) add('up'); if (h[1] > 0) add('down'); }
+        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];
+      }
+      rumbleOK = !!(p.vibrationActuator && p.vibrationActuator.playEffect);
+      if (padAnalog || src.pad.size) lastPadT = performance.now();
+      break;                                           // first connected pad drives player 1
+    }
+    if (!any) padName = '';
+  }
+  addEventListener('gamepadconnected', e => { padName = e.gamepad.id; Sfx.unlock(); });
+  addEventListener('gamepaddisconnected', () => { padName = ''; });
+  return {
+    src,
+    update() {
+      pollPad();
+      prev = held; held = new Set();
+      for (const k in src) for (const b of src[k]) held.add(b);
+      for (const b of pendingUp) src.nat.delete(b); pendingUp.clear();
+      let [ax, ay] = stickVec(natAx, natAy); if (padAnalog) { ax = padAnalog[0]; ay = padAnalog[1]; }
+      stickX = ax; stickY = ay;
+      if (ax < -0.5) held.add('left'); if (ax > 0.5) held.add('right'); if (ay < -0.5) held.add('up'); if (ay > 0.5) held.add('down');
+    },
+    down: b => held.has(b),
+    pressed: b => held.has(b) && !prev.has(b),
+    // 4-way direction vector from held d-pad
+    // movement vector: analog stick magnitudes when a stick is pushed (precise diagonals), otherwise the digital d-pad / keys
+    vec() {
+      const dx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0), dy = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
+      if ((stickX || stickY) && !(src.kb.size && (dx || dy))) { const m = Math.hypot(stickX, stickY), k = m > 1 ? 1 / m : 1; return [stickX * k, stickY * k]; }
+      return [dx, dy];
+    },
+    padName: () => padName,
+    rumble(ms, strong, weak) { try { const a = navigator.getGamepads && [...navigator.getGamepads()].find(p => p && p.connected); const v = a && a.vibrationActuator; if (v && v.playEffect) v.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch (e) { } }
+  };
+})();
+
+// ---------- Audio (square-wave chiptune blips) ----------
+const Sfx = (() => {
+  let ac = null;
+  function ctx() {
+    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } }
+    if (ac && ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function tone(f0, f1, dur, type, vol, delay) {
+    const a = ctx(); if (!a) return;
+    const t = a.currentTime + (delay || 0);
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type || 'square'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol || 0.05, t); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(dur, vol, delay) {
+    const a = ctx(); if (!a) return;
+    const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = a.createBufferSource(), g = a.createGain(); s.buffer = buf; g.gain.value = vol || 0.08;
+    s.connect(g); g.connect(a.destination); s.start(a.currentTime + (delay || 0));
+  }
+  const S = {
+    menu: () => tone(660, 660, .05, 'square', .04),
+    ok: () => { tone(520, 520, .06, 'square', .05); tone(780, 780, .08, 'square', .05, .06); },
+    swing: () => noise(.07, .04),
+    hit: () => { tone(220, 90, .09, 'square', .06); },
+    shoot: () => tone(900, 300, .1, 'square', .04),
+    zap: () => { tone(1400, 200, .18, 'sawtooth', .05); noise(.1, .04); },
+    fire: () => { noise(.25, .05); tone(200, 100, .2, 'triangle', .05); },
+    ice: () => tone(1200, 1800, .15, 'triangle', .05),
+    boom: () => { noise(.35, .12); tone(120, 40, .3, 'square', .07); },
+    gold: () => { tone(988, 988, .05, 'square', .04); tone(1319, 1319, .08, 'square', .04, .05); },
+    pick: () => { tone(600, 900, .09, 'square', .05); },
+    heart: () => { tone(500, 700, .08, 'triangle', .06); tone(700, 1000, .1, 'triangle', .06, .08); },
+    chest: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .09, 'square', .05, i * .07)); },
+    warn: () => { tone(300, 300, .1, 'square', .05); tone(300, 300, .1, 'square', .05, .15); },
+    alarm: () => { [440, 330, 440, 330].forEach((f, i) => tone(f, f, .12, 'square', .06, i * .13)); },
+    die: () => { tone(400, 60, .5, 'sawtooth', .07); },
+    hurt: () => { tone(180, 70, .15, 'square', .07); },
+    block: () => { tone(1500, 1500, .03, 'square', .04); noise(.04, .04); },
+    spike: () => tone(150, 150, .05, 'square', .04),
+    gate: () => { noise(.2, .06); tone(80, 80, .2, 'square', .05); },
+    win: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, f, .14, 'square', .06, i * .13)); },
+    drop: () => tone(1000, 400, .4, 'triangle', .05),
+    unlock: () => { tone(700, 700, .06, 'square', .05); tone(1400, 1400, .1, 'square', .05, .07); }
+  };
+  return { unlock() { ctx(); }, play(n) { try { S[n] && S[n](); } catch (e) { } } };
+})();
+const sfx = n => Sfx.play(n);
+
+// ---------- Bitmap 5x7 font (crisp, binary pixels) ----------
+const FONT = (() => {
+  const raw = {
+    A: '01110/10001/10001/11111/10001/10001/10001', B: '11110/10001/10001/11110/10001/10001/11110', C: '01110/10001/10000/10000/10000/10001/01110',
+    D: '11110/10001/10001/10001/10001/10001/11110', E: '11111/10000/10000/11110/10000/10000/11111', F: '11111/10000/10000/11110/10000/10000/10000',
+    G: '01110/10001/10000/10111/10001/10001/01111', H: '10001/10001/10001/11111/10001/10001/10001', I: '01110/00100/00100/00100/00100/00100/01110',
+    J: '00111/00010/00010/00010/00010/10010/01100', K: '10001/10010/10100/11000/10100/10010/10001', L: '10000/10000/10000/10000/10000/10000/11111',
+    M: '10001/11011/10101/10101/10001/10001/10001', N: '10001/11001/10101/10011/10001/10001/10001', O: '01110/10001/10001/10001/10001/10001/01110',
+    P: '11110/10001/10001/11110/10000/10000/10000', Q: '01110/10001/10001/10001/10101/10010/01101', R: '11110/10001/10001/11110/10100/10010/10001',
+    S: '01111/10000/10000/01110/00001/00001/11110', T: '11111/00100/00100/00100/00100/00100/00100', U: '10001/10001/10001/10001/10001/10001/01110',
+    V: '10001/10001/10001/10001/10001/01010/00100', W: '10001/10001/10001/10101/10101/11011/10001', X: '10001/10001/01010/00100/01010/10001/10001',
+    Y: '10001/10001/01010/00100/00100/00100/00100', Z: '11111/00001/00010/00100/01000/10000/11111',
+    0: '01110/10001/10011/10101/11001/10001/01110', 1: '00100/01100/00100/00100/00100/00100/01110', 2: '01110/10001/00001/00010/00100/01000/11111',
+    3: '11110/00001/00001/01110/00001/00001/11110', 4: '00010/00110/01010/10010/11111/00010/00010', 5: '11111/10000/11110/00001/00001/10001/01110',
+    6: '00110/01000/10000/11110/10001/10001/01110', 7: '11111/00001/00010/00100/01000/01000/01000', 8: '01110/10001/10001/01110/10001/10001/01110',
+    9: '01110/10001/10001/01111/00001/00010/01100',
+    '.': '00000/00000/00000/00000/00000/01100/01100', ',': '00000/00000/00000/00000/01100/00100/01000', ':': '00000/01100/01100/00000/01100/01100/00000',
+    '!': '00100/00100/00100/00100/00100/00000/00100', '?': '01110/10001/00001/00110/00100/00000/00100', '-': '00000/00000/00000/11111/00000/00000/00000',
+    '+': '00000/00100/00100/11111/00100/00100/00000', '/': '00001/00010/00010/00100/01000/01000/10000', "'": '00100/00100/01000/00000/00000/00000/00000',
+    '(': '00010/00100/01000/01000/01000/00100/00010', ')': '01000/00100/00010/00010/00010/00100/01000', '=': '00000/00000/11111/00000/11111/00000/00000',
+    '*': '00000/10101/01110/11111/01110/10101/00000', '>': '10000/01000/00100/00010/00100/01000/10000', '<': '00001/00010/00100/01000/00100/00010/00001',
+    '%': '11001/11010/00010/00100/01000/01011/10011', '_': '00000/00000/00000/00000/00000/00000/11111', '#': '01010/11111/01010/01010/11111/01010/00000'
+  };
+  const f = {};
+  for (const k in raw) f[k] = raw[k].split('/').map(r => r.split('').map(c => c === '1'));
+  return f;
+})();
+const textCache = new Map();
+function textCanvas(str, color, scale) {
+  const key = str + '|' + color + '|' + scale;
+  let c = textCache.get(key); if (c) return c;
+  if (textCache.size > 600) textCache.clear();
+  c = document.createElement('canvas'); c.width = Math.max(1, str.length * 6 * scale); c.height = 8 * scale;
+  const x = c.getContext('2d'); x.fillStyle = color;
+  for (let i = 0; i < str.length; i++) {
+    const g = FONT[str[i].toUpperCase()]; if (!g) continue;
+    for (let r = 0; r < 7; r++) for (let q = 0; q < 5; q++) if (g[r][q]) x.fillRect((i * 6 + q) * scale, r * scale, scale, scale);
+  }
+  textCache.set(key, c); return c;
+}
+function textW(str, scale) { return str.length * 6 * (scale || 1); }
