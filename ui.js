@@ -204,6 +204,7 @@ function drawPlayer(p) {
   if (p.frozen > 0) { c.fillStyle = G.pal[2]; c.fillRect(X + 2, Y + 2, 12, 1); c.fillRect(X + 2, Y + 14, 12, 1); c.fillRect(X + 2, Y + 2, 1, 13); c.fillRect(X + 13, Y + 2, 1, 13); }
   if (p.aimLock && !p.blocking) { for (let k = 1; k <= 2; k++) rectF(G.pal[2], Math.round(p.x + DX[p.dir] * (10 + k * 4)), Math.round(p.y + DY[p.dir] * (10 + k * 4)), 1, 1); }
   if (p.parryW > 0) { c.fillStyle = '#fff'; c.fillRect(Math.round(p.x + DX[p.dir] * 11 - 1), Math.round(p.y + DY[p.dir] * 11 - 1), 3, 3); }
+  { const ch = Math.max(p.charge || 0, p.sCharge || 0); if (ch > .12) { const L = ch >= 1.4 ? 2 : ch >= .6 ? 1 : 0, w = Math.min(1, ch / 1.4); rectF('#000', Math.round(p.x - 7), Math.round(p.y - 19), 14, 3); rectF(L === 2 && Math.floor(G.time * 20) % 2 ? '#fff' : L ? G.pal[2] : G.pal[1], Math.round(p.x - 6), Math.round(p.y - 18), Math.max(1, Math.round(12 * w)), 1); rectF(G.pal[2], Math.round(p.x - 6 + 12 * .43), Math.round(p.y - 19), 1, 3); } }
   if (p.counter > 0 && Math.floor(G.time * 16) % 2) rectF(G.pal[2], Math.round(p.x - 5), Math.round(p.y - 15), 10, 1);
   if (p.blocking) c.drawImage(Spr.get('shield', G.pal, { dir: p.dir }), Math.round(p.x - 8 + DX[p.dir] * 9), Math.round(p.y - 8 + DY[p.dir] * 9));
   if (p.sh > 0 && Math.floor(G.time * 12) % 2) { c.fillStyle = G.pal[2]; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + G.time * 3; c.fillRect(Math.round(p.x + Math.cos(a) * 10), Math.round(p.y - 3 + Math.sin(a) * 10), 2, 2); } }
@@ -419,7 +420,7 @@ function drawControls() {
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
   box(104, 40, 560, 460, pal);
   T2('CONTROLS (DEFAULT SETUP)', VW / 2, 60, 2, 3, pal, 'c');
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'ATTACK / CONFIRM'], ['B', 'SHIELD (HOLD) / BACK'], ['X', 'SWITCH WEAPON'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['L1 / R1', 'PREVIOUS / NEXT WEAPON'], ['R2 / L2', 'ATTACK / SHIELD'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'TAP: ATTACK  HOLD: CHARGE'], ['B', 'SHIELD (HOLD) / BACK'], ['X', 'TAP: SPECIAL  HOLD: CHARGED'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['L1 / R1', 'PREVIOUS / NEXT WEAPON'], ['R2 / L2', 'ATTACK / SHIELD'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
   rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 30, 2, 2, pal); T2(r[1], 330, 118 + i * 30, 1, 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
 }

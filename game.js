@@ -101,17 +101,17 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze) {
     if (kind === 'blast' && t.cl.blastRes) return false;
     if (t.blocking && t.shieldE > 0 && kind !== 'fire' && kind !== 'spike' && kind !== 'void' && isFront(t, sx, sy)) {
       if (t.parryW > 0) {   // perfect parry: free, stuns the attacker, primes a counter-strike
-        t.parryW = 0; t.counter = 1.6; t.cd = 0; sfx('block'); if (!t.ai) Input.rumble(90, .2, 1); G.stop = Math.max(G.stop || 0, .09); G.shake = Math.max(G.shake || 0, .08);
+        t.parryW = 0; t.counter = 1.6; t.cd = 0; sfx('perfect_block'); t.shieldE = Math.min(t.shieldMax, t.shieldE + 20); t.mana = Math.min(100, t.mana + 10); if (!t.ai) Input.rumble(90, .2, 1); G.stop = Math.max(G.stop || 0, .09); G.shake = Math.max(G.shake || 0, .08);
         G.fx.push({ k: 'ring', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .35 }); floatText(t.x, t.y - 14, 'PARRY!', 2);
         if (owner && owner !== t) { if (owner.isPlayer) owner.frozen = Math.max(owner.frozen, .5); else owner.stun = Math.max(owner.stun || 0, 1); }
         else { let be = null, bd = 18; for (const e of G.enemies) { const d = Math.hypot(e.x - sx, e.y - sy); if (d < bd) { bd = d; be = e; } } if (be) { be.stun = Math.max(be.stun || 0, 1); be.flash = .2; } }
         return false;
       }
-      t.shieldE -= dmg * 20; sfx('block'); if (!t.ai) Input.rumble(60, .1, .6); G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
-      if (t.shieldE <= 0) { t.shieldE = 0; t.shieldBreak = 2.2; floatText(t.x, t.y - 12, 'SHIELD BROKE', 2); }
+      t.shieldE -= dmg * 15; t.guardT = 1; sfx('block'); if (!t.ai) Input.rumble(60, .1, .6); G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
+      if (t.shieldE <= 0) { t.shieldE = 0; t.shieldBreak = 2.2; t.frozen = Math.max(t.frozen, .75); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); }
       return false;
     }
-    t.hp -= dmg; t.inv = .75; t.flash = .25; t.opening = null; t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(160 + dmg * 60, .8, .5);
+    t.hp -= dmg; t.inv = .75; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(160 + dmg * 60, .8, .5);
     if (freeze) t.frozen = Math.max(t.frozen, freeze * (t.coldRes || 1));
     if (t.hp <= 0) killPlayer(t, owner, kind);
     return true;
@@ -269,7 +269,7 @@ function makePlayer(i, cls, cos, ai) {
 }
 function humanControl() {
   const [mx, my] = Input.vec();
-  return { mx, my, attack: Input.down('attack'), block: Input.down('block'), swap: Input.pressed('swap') ? 1 : Input.pressed('nextw') ? 1 : Input.pressed('prevw') ? -1 : 0, interact: Input.pressed('interact') };
+  return { mx, my, attack: Input.down('attack'), block: Input.down('block'), swap: Input.pressed('nextw') ? 1 : Input.pressed('prevw') ? -1 : 0, spec: Input.down('swap'), interact: Input.pressed('interact') };
 }
 const MAGNETIC = { gold: 1, gem: 1, heart: 1, arrows: 1, crystal: 1 };
 function updatePlayer(p, dt) {
@@ -280,7 +280,8 @@ function updatePlayer(p, dt) {
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
   p.mana = Math.min(100, p.mana + p.regen * dt);
   if (p.poison > 0) { p.poison -= dt; p.poT = (p.poT || 0) + dt; if (p.poT >= 1.2) { p.poT = 0; if (p.sh <= 0) { p.hp -= 1; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
-  if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) p.shieldE = Math.min(p.shieldMax, p.shieldE + 14 * dt);
+  if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt); }
+  p.spCd = Math.max(0, (p.spCd || 0) - dt);
   const ctl = p.ai ? aiControl(p, dt) : humanControl();
   const canAct = p.frozen <= 0;
   const wasB = p.blocking;
@@ -306,7 +307,7 @@ function updatePlayer(p, dt) {
     else nd = my < 0 ? 0 : mx > 0 ? 1 : my > 0 ? 2 : 3;
     mx = Math.sign(mx); my = Math.sign(my);
     if (!p.blocking && !p.aimLock) p.dir = nd;
-    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1);
+    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CHG.slow : 1);
     const ox = p.x, oy = p.y;
     moveEnt(p, mx * sp * dt, my * sp * dt, 5);
     // lane assist: in a corridor, ease onto the lane centre so you never snag on a wall edge
@@ -316,8 +317,11 @@ function updatePlayer(p, dt) {
     }
     p.anim += dt; if (p.opening && (Math.abs(p.x - ox) + Math.abs(p.y - oy) > .5)) p.opening = null;
   } else p.anim = 0;
+  if (p.ai) {
   if (ctl.attack && !p.attackHeld) p.atkBuf = .16; p.attackHeld = ctl.attack;
   if (canAct && !p.blocking && (ctl.attack || p.atkBuf > 0)) { const cb = p.counter > 0 && p.cd <= 0; if (cb) p.power++; const r = doAttack(p); if (cb) { p.power--; if (r === true) { p.counter = 0; floatText(p.x, p.y - 14, 'COUNTER!', 2); } } if (r !== undefined) p.atkBuf = 0; }
+    aiSpecial(p, dt);
+  } else combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap) cycleWeapon(p, ctl.swap);
   if (canAct && ctl.interact) interact(p);
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { openChest(p, p.opening.c); p.opening = null; } }
