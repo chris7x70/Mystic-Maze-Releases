@@ -111,7 +111,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze) {
       if (t.shieldE <= 0) { t.shieldE = 0; t.shieldBreak = 2.2; t.frozen = Math.max(t.frozen, .75); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); }
       return false;
     }
-    t.hp -= dmg; t.inv = .75; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(160 + dmg * 60, .8, .5);
+    dmg = Math.max(1, Math.round(dmg * 5 / 3)); /* 5-heart scale: 1 hit = 1 heart (2 hp) */ t.hp -= dmg; t.inv = .75; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(160 + dmg * 60, .8, .5);
     if (freeze) t.frozen = Math.max(t.frozen, freeze * (t.coldRes || 1));
     if (t.hp <= 0) killPlayer(t, owner, kind);
     return true;
@@ -260,7 +260,7 @@ function openChest(p, c) {
 function makePlayer(i, cls, cos, ai) {
   const c = CLASSES[cls], s = STARTS[i];
   return {
-    isPlayer: true, id: i, ai, cls, cos, cl: c, coldRes: c.coldRes || 1, fireRes: c.fireRes || 0, frenzy: 0, magnet: 0, atkBuf: 0, atkDur: .2, atkW: null, flip: 0, attackHeld: false, x: s.x * TS + 8, y: s.y * TS + 8, dir: 2, hp: 6, maxhp: 6, score: 0, weapons: c.start.slice(), wi: 0,
+    isPlayer: true, id: i, ai, cls, cos, cl: c, coldRes: c.coldRes || 1, fireRes: c.fireRes || 0, frenzy: 0, magnet: 0, atkBuf: 0, atkDur: .2, atkW: null, flip: 0, attackHeld: false, x: s.x * TS + 8, y: s.y * TS + 8, dir: 2, hp: 10, maxhp: 10, score: 0, weapons: c.start.slice(), wi: 0,
     ammo: 10 + (c.ammo || 0), ammoMax: 30, mana: 70, regen: c.regen || 4, speed: c.speed || 1, chestT: c.chest || .85, shieldMax: c.shield || 100, shieldE: c.shield || 100, shieldBreak: 0,
     boots: 0, power: 0, rangeB: 0, sh: 0, haste: 0, slow: 0, inv: 1.5, cd: 0, atkT: 0, flash: 0, frozen: 0, blocking: false, key: null, alive: true, out: false, escaped: false,
     respawnT: 0, anim: 0, opening: null, safeX: s.x * TS + 8, safeY: s.y * TS + 8, stats: { kills: 0, deaths: 0, gold: 0, gems: 0, chests: 0, secrets: 0, attacks: 0, hurt: 0 },
@@ -546,7 +546,7 @@ function aiThink(p) {
   const consider = (gx, gy, val, d2) => { const d = reach(gx, gy); if (d < 0) return; const s = val / (d + 4) * (.8 + Math.random() * .4); if (s > bs) { bs = s; best = { x: gx, y: gy, d, kind: d2 }; } };
   for (const it of G.items) {
     const gx = Math.floor(it.x / TS), gy = Math.floor(it.y / TS); let v = 0; const t = it.type;
-    if (t === 'gold') v = 12; else if (t === 'gem') v = 40; else if (t === 'relic') v = 90; else if (t === 'heart') v = p.hp < p.maxhp ? 30 + (p.maxhp - p.hp) * 25 : 0;
+    if (t === 'gold') v = 12; else if (t === 'gem') v = 40; else if (t === 'relic') v = 90; else if (t === 'heart') v = p.hp < p.maxhp ? 30 + (p.maxhp - p.hp) * 15 : 0;
     else if (t === 'arrows') v = p.ammo < 12 && (hasWeapon(p, 'bow') >= 0 || hasWeapon(p, 'crossbow') >= 0) ? 30 : 4; else if (t === 'crystal') v = p.mana < 50 ? 25 : 4;
     else if (t === 'boots') v = 22; else if (t === 'power' || t === 'range') v = 22; else if (t === 'shieldrune') v = 15; else if (t === 'divine') v = 45; else if (t === 'hourglass') v = 8; else if (t === 'haste' || t === 'frenzy' || t === 'magnet') v = 20;
     else if (t === 'key') v = it.k === 'mystic' ? (G.mode === 'key' ? 200 : 60) : 80; else if (t === 'cursed') v = 6;
@@ -558,8 +558,8 @@ function aiThink(p) {
   if (p.key === 'gold') consider(VAULT.door.x, VAULT.door.y, 120, 'door');
   if (G.exitOpen && (G.mode !== 'key' || p.key === 'mystic')) { const left = G.dur + G.bonusTime - G.time; consider(G.W.exit.x, G.W.exit.y, G.mode === 'key' ? 600 : (left < 45 ? 260 : 25), 'exit'); }
   for (const e of G.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 100) consider(tx(e), ty(e), e.elite ? 25 : 28 * p.aiSkill, 'fight'); }
-  for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < 140 && p.hp >= 3) consider(tx(q), ty(q), 38 * p.aiSkill, 'fight'); }
-  if (p.hp <= 2) { /* flee: add heart interest already weighted */ }
+  for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < 140 && p.hp >= 5) consider(tx(q), ty(q), 38 * p.aiSkill, 'fight'); }
+  if (p.hp <= 3) { /* flee: add heart interest already weighted */ }
   p.aiGoal = best;
   p.aiPath = null;
   if (best) {
@@ -590,8 +590,8 @@ function aiControl(p, dt) {
     aiSelectWeapon(p, td > 1.5, false);
     const ww = WEAPONS[p.weapons[p.wi]];
     if (td <= 1.6 || ww.ammo || ww.mana) { if (Math.random() < .5 + .5 * p.aiSkill) ctl.attack = true; }
-    if (td > 1 && !ww.ammo && !ww.mana) { /* approach via path */ } else if (td <= 2 && !tIsEnemy === false && p.hp <= 2) { }
-    if (p.hp <= 3 && td <= 2 && Math.random() < .02) p.aiBlockT = .5;
+    if (td > 1 && !ww.ammo && !ww.mana) { /* approach via path */ } else if (td <= 2 && !tIsEnemy === false && p.hp <= 3) { }
+    if (p.hp <= 5 && td <= 2 && Math.random() < .02) p.aiBlockT = .5;
   }
   // block incoming projectiles
   for (const q of G.projs) if (q.own !== p) { const dx = q.x - p.x, dy = q.y - p.y; if (Math.hypot(dx, dy) < 50 && ((Math.abs(dx) < 8 && q.vy * dy < 0) || (Math.abs(dy) < 8 && q.vx * dx < 0))) { if (Math.random() < .03 * p.aiSkill + .01) p.aiBlockT = .5; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); } }

@@ -156,4 +156,3 @@ function aiSpecial(p, dt) {
   let near = 0; foesNear(p, 30, () => near++); const S = specOf(p);
   if (S.a === 'heal' && p.hp <= 3) castSpecial(p, 0); else if (S.a === 'ward' && near && p.hp <= 4) castSpecial(p, 0); else if (near && S.a !== 'heal' && S.a !== 'ward' && Math.random() < .5 + .4 * p.aiSkill) castSpecial(p, p.mana >= 70 && Math.random() < .3 ? 1 : 0);
 }
-// ota-check 1

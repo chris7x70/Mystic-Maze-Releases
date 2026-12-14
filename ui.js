@@ -273,7 +273,7 @@ function drawHUD() {
     if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), x + 134, 12, 16, 16);
     if (p.blocking || p.shieldE < p.shieldMax) { rectF(pal[1], x + 56, 24, 52, 3); rectF(pal[2], x + 56, 24, Math.round(52 * p.shieldE / p.shieldMax), 3); }
     { const tm = []; if (p.sh > 0) tm.push('SH' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HS' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FZ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MG' + Math.ceil(p.magnet));
-      const tg = (p.power ? 'P' + p.power : '') + (p.rangeB ? 'R' + p.rangeB : '') + (p.boots ? 'S' + p.boots : ''); const line = tm.slice(0, 2).concat(tg ? [tg] : []).join(' '); if (line) T2(line, x + 34, 17, 1, 2, pal); }
+      const tg = (p.power ? 'P' + p.power : '') + (p.rangeB ? 'R' + p.rangeB : '') + (p.boots ? 'S' + p.boots : ''); const line = tm.slice(0, 2).concat(tg ? [tg] : []).join(' '); if (line) T2(line, x + 50, 17, 1, 2, pal); }
   }
 }
 
