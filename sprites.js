@@ -8,6 +8,7 @@ const Spr = {
     o = o || {};
     const k = name + '|' + pal.join() + '|' + JSON.stringify(o);
     let c = this.cache.get(k); if (c) return c;
+    if (this.cache.size > 1200) this.cache.clear();   // bounded: sprites are cheap to regenerate, stale palettes are not
     c = document.createElement('canvas'); c.width = c.height = 16;
     const x = c.getContext('2d');
     const g = {
