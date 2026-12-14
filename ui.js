@@ -3,10 +3,18 @@
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 cv.width = VW; cv.height = VH;
+const DISP = Object.assign({ scale: 'fit', crt: 0 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
+const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
-  const s = Math.min(innerWidth / VW, innerHeight / VH);
-  cv.style.width = Math.floor(VW * s) + 'px'; cv.style.height = Math.floor(VH * s) + 'px';
+  let w, h; const ax = innerWidth / VW, ay = innerHeight / VH;
+  if (DISP.scale === 'stretch') { w = innerWidth; h = innerHeight; }
+  else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(VW * s); h = Math.floor(VH * s); }
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const r = cv.getBoundingClientRect(); crtEl.style.display = DISP.crt ? 'block' : 'none'; crtEl.style.left = r.left + 'px'; crtEl.style.top = r.top + 'px'; crtEl.style.width = r.width + 'px'; crtEl.style.height = r.height + 'px';
 }
+function saveDisp() { try { localStorage.setItem('mm_display', JSON.stringify(DISP)); } catch (e) { } fit(); }
+function isFS() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function toggleFS() { try { if (isFS()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { const el = document.documentElement, r = el.requestFullscreen || el.webkitRequestFullscreen; if (r) r.call(el); } } catch (e) { } setTimeout(fit, 250); }
 addEventListener('resize', fit); fit();
 
 // extra sprites
@@ -299,23 +307,36 @@ const MN = () => (typeof window !== 'undefined' && window.MMNative) || null;
 U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
+const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'full', 'scale', 'crt', 'upd', 'auto'];
+const pct = v => Math.round(v * 100) + '%';
 function drawSettings() {
-  const pal = WORLDS[U.world].pal, n = MN(), inf = U.upd.info || updInfo();
+  const pal = WORLDS[U.world].pal, n = MN(), inf = U.upd.info || updInfo(), A = MSE.S;
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 80, 560, 380, pal);
-  T2('SETTINGS', VW / 2, 100, 2, 3, pal, 'c');
-  const rows = [['QUICK UPDATE', U.upd.busy ? 'WORKING...' : 'PRESS A'], ['AUTO UPDATE ON START', inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A']];
-  rows.forEach((r, i) => { const y = 160 + i * 40, sel = U.setCur === i; if (sel) rectF(pal[1], 124, y - 6, 520, 28); T2((sel ? '>' : ' ') + r[0], 138, y, sel ? 0 : 2, 2, pal); T2(r[1], 630, y, sel ? 0 : 1, 2, pal, 'r'); });
-  if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 270, 1, 1, pal, 'c');
-  else { T2('VERSION ' + (inf ? inf.ver : '?'), 138, 270, 1, 1, pal); T2('SERVER ' + (inf ? inf.server : '?'), 138, 290, 1, 1, pal); }
-  if (U.upd.msg) T2(U.upd.msg, VW / 2, 340, 2, 2, pal, 'c');
-  T2('A: SELECT   B: BACK', VW / 2, 420, 1, 1, pal, 'c');
+  box(84, 36, 600, 470, pal);
+  T2('SETTINGS', VW / 2, 50, 2, 3, pal, 'c');
+  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  SET_ROWS.forEach((k, i) => { const y = 92 + i * 28, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 5, 568, 24); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
+  if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else T2('VERSION ' + (inf ? inf.ver : '?') + '  SERVER ' + (inf ? inf.server : '?'), VW / 2, 436, 1, 1, pal, 'c');
+  T2('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'), VW / 2, 454, 1, 1, pal, 'c');
+  if (U.upd.msg) T2(U.upd.msg, VW / 2, 472, 2, 1, pal, 'c');
+  T2('LEFT/RIGHT: CHANGE   A: SELECT   B: BACK', VW / 2, 490, 1, 1, pal, 'c');
 }
+const SCALES = ['fit', 'integer', 'stretch'];
 function updateSettings() {
-  const n = MN(), d = menuNav(); if (d) { U.setCur = (U.setCur + d + 2) % 2; sfx('menu'); }
-  if (Input.pressed('attack') || Input.pressed('left') || Input.pressed('right')) {
-    if (U.setCur === 0 && Input.pressed('attack')) { if (!n) { U.upd.msg = 'ANDROID APP ONLY'; sfx('hurt'); } else if (!U.upd.busy) { U.upd.busy = true; U.upd.msg = 'CHECKING...'; sfx('ok'); n.update(); } }
-    else if (U.setCur === 1 && n) { const inf = updInfo(); n.setAuto(!(inf && inf.auto)); updInfo(); sfx('menu'); }
+  const n = MN(), d = menuNav(); if (d) { U.setCur = (U.setCur + d + SET_ROWS.length) % SET_ROWS.length; sfx('menu'); }
+  const k = SET_ROWS[U.setCur], h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack');
+  if (h || go) {
+    const step = h || 1;
+    if (['master', 'music', 'sfx', 'amb'].includes(k)) { const key = k === 'amb' ? 'amb' : k; MSE.set(key, Math.max(0, Math.min(1, Math.round((MSE.S[key] + step * .1) * 10) / 10))); sfx('menu'); }
+    else if (k === 'chip') { MSE.set('chip', MSE.S.chip === 'strict' ? 'enhanced' : 'strict'); sfx('ok'); }
+    else if (k === 'dyn') { MSE.set('dynamic', !MSE.S.dynamic); sfx('menu'); }
+    else if (k === 'test' && go) { const l = ['hit', 'swing', 'block', 'perfect_block', 'zap', 'fireball', 'boom', 'gold', 'chest', 'secret', 'win']; U.tst = ((U.tst || 0) + 1) % l.length; sfx(l[U.tst]); }
+    else if (k === 'full') { toggleFS(); sfx('ok'); }
+    else if (k === 'scale') { DISP.scale = SCALES[(SCALES.indexOf(DISP.scale) + step + 3) % 3]; saveDisp(); sfx('menu'); }
+    else if (k === 'crt') { DISP.crt = DISP.crt ? 0 : 1; saveDisp(); sfx('menu'); }
+    else if (k === 'upd' && go) { if (!n) { U.upd.msg = 'ANDROID APP ONLY'; sfx('hurt'); } else if (!U.upd.busy) { U.upd.busy = true; U.upd.msg = 'CHECKING...'; sfx('ok'); n.update(); } }
+    else if (k === 'auto' && n) { const inf = updInfo(); n.setAuto(!(inf && inf.auto)); updInfo(); sfx('menu'); }
   }
   if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select')) { U.screen = 'title'; sfx('menu'); }
 }
@@ -452,8 +473,37 @@ function startMatch(extra) {
   const o = Object.assign({ cls: U.sel, cos: U.cos, world: U.world, mode: MODES[U.mode].id, pcolors: U.pcolors, seed: 0 }, extra || {});
   newGame(o); initLayer(); U.screen = 'game'; sfx('ok');
 }
+// ---------- adaptive music director ----------
+let musicT = 0, comT = 0, comUntil = 0;
+function musicTick(dt) {
+  musicT -= dt; if (musicT > 0) return; musicT = .25;
+  let st = 'menu';
+  const s = U.screen;
+  if (s === 'select') st = 'select';
+  else if (s === 'game' || s === 'pause' || s === 'results') {
+    MSE.setWorld('w' + G.worldIdx);
+    const hum = G.players.filter(p => !p.ai && p.alive && !p.escaped); const watch = hum.length ? hum : G.players.filter(p => p.alive && !p.escaped);
+    const left = G.dur + G.bonusTime - G.time;
+    if (G.over) st = (G.winner && G.winner.id === 0) ? 'victory' : 'defeat';
+    else if (s === 'results') st = 'results';
+    else if (G.time < 1.2) st = 'intro';
+    else {
+      const near = (r) => G.enemies.some(e => e.st !== 'dormant' && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < r * TS));
+      const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < 11 * TS));
+      const alive = G.players.filter(p => !p.out).length;
+      if (G.mode === 'last' && alive <= 2) st = 'showdown';
+      else if (boss) st = 'boss';
+      else if (left < 40 && G.mode !== 'last') st = 'escape';
+      else if (near(6)) { st = 'combat'; comUntil = G.time + 5; }
+      else if (G.time < comUntil) st = 'combat';
+      else st = 'explore';
+    }
+    if (s === 'pause') st = MSE.state() || 'explore';
+  }
+  MSE.setState(st);
+}
 function updateUI(dt) {
-  U.menuT += dt;
+  U.menuT += dt; try { musicTick(dt); } catch (e) { }
   if (U.screen === 'title') {
     const d = menuNav(); if (d) { U.cur = (U.cur + d + 7) % 7; sfx('menu'); }
     let h = 0; if (Input.pressed('left')) h = -1; if (Input.pressed('right')) h = 1;
