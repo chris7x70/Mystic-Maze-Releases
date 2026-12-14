@@ -308,16 +308,16 @@ const MN = () => (typeof window !== 'undefined' && window.MMNative) || null;
 U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
-const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'full', 'scale', 'crt', 'fps', 'bench', 'upd', 'auto'];
+const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune', 'full', 'scale', 'crt', 'fps', 'bench', 'upd', 'auto'];
 const pct = v => Math.round(v * 100) + '%';
 function drawSettings() {
   const pal = WORLDS[U.world].pal, n = MN(), inf = U.upd.info || updInfo(), A = MSE.S;
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
   box(84, 30, 600, 482, pal);
   T2('SETTINGS', VW / 2, 50, 2, 3, pal, 'c');
-  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', fps: 'FRAME LIMIT', bench: 'BENCHMARK', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
-  SET_ROWS.forEach((k, i) => { const y = 82 + i * 25, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 22); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
+  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', fps: 'FRAME LIMIT', bench: 'BENCHMARK', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  SET_ROWS.forEach((k, i) => { const y = 78 + i * 22, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 20); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
   if (Perf.bench.last) T2('BENCH: ' + Perf.bench.last, VW / 2, 418, 1, 1, pal, 'c');
   if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else T2('VERSION ' + (inf ? inf.ver : '?') + '  SERVER ' + (inf ? inf.server : '?'), VW / 2, 436, 1, 1, pal, 'c');
   T2('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'), VW / 2, 454, 1, 1, pal, 'c');
@@ -334,6 +334,7 @@ function updateSettings() {
     else if (k === 'chip') { MSE.set('chip', MSE.S.chip === 'strict' ? 'enhanced' : 'strict'); sfx('ok'); }
     else if (k === 'dyn') { MSE.set('dynamic', !MSE.S.dynamic); sfx('menu'); }
     else if (k === 'test' && go) { const l = ['hit', 'swing', 'block', 'perfect_block', 'zap', 'fireball', 'boom', 'gold', 'chest', 'secret', 'win']; U.tst = ((U.tst || 0) + 1) % l.length; sfx(l[U.tst]); }
+    else if (k === 'tune') { if (h) { U.tuneW = ((U.tuneW || 0) + h + WORLDS.length) % WORLDS.length; U.tuneOn = false; sfx('menu'); } if (go) { const L = ['explore', 'combat', 'showdown', 'intro']; U.tuneS = L[(L.indexOf(U.tuneS) + 1) % 4]; U.tuneOn = true; MSE.setWorld('w' + (U.tuneW || 0)); MSE.stop(); MSE.setState(U.tuneS === 'showdown' ? 'boss' : U.tuneS, true); } }
     else if (k === 'full') { toggleFS(); sfx('ok'); }
     else if (k === 'scale') { DISP.scale = SCALES[(SCALES.indexOf(DISP.scale) + step + 3) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'crt') { DISP.crt = DISP.crt ? 0 : 1; saveDisp(); sfx('menu'); }
@@ -342,7 +343,7 @@ function updateSettings() {
     else if (k === 'upd' && go) { if (!n) { U.upd.msg = 'ANDROID APP ONLY'; sfx('hurt'); } else if (!U.upd.busy) { U.upd.busy = true; U.upd.msg = 'CHECKING...'; sfx('ok'); n.update(); } }
     else if (k === 'auto' && n) { const inf = updInfo(); n.setAuto(!(inf && inf.auto)); updInfo(); sfx('menu'); }
   }
-  if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select')) { U.screen = 'title'; sfx('menu'); }
+  if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select')) { U.screen = 'title'; U.tuneOn = false; MSE.setWorld('default'); MSE.stop(); sfx('menu'); }
 }
 // ---------- online: name, rooms, leaderboard ----------
 const EDCH = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -479,12 +480,15 @@ function startMatch(extra) {
   newGame(o); initLayer(); U.screen = 'game'; sfx('ok');
 }
 // ---------- adaptive music director ----------
+U.tuneS = 'intro';
 let musicT = 0, comT = 0, comUntil = 0;
 function musicTick(dt) {
   musicT -= dt; if (musicT > 0) return; musicT = .25;
+  if (U.screen === 'settings' && U.tuneOn) return;
   let st = 'menu';
   const s = U.screen;
   if (s === 'select') st = 'select';
+  else if (s === 'board') st = 'hall';
   else if (s === 'game' || s === 'pause' || s === 'results') {
     MSE.setWorld('w' + G.worldIdx);
     const hum = G.players.filter(p => !p.ai && p.alive && !p.escaped); const watch = hum.length ? hum : G.players.filter(p => p.alive && !p.escaped);

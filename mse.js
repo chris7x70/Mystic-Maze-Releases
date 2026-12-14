@@ -191,7 +191,7 @@ const MSE = (() => {
     if (P.pending) { // quantized switch: next song starts exactly on this bar line
       const n = P.pending; P.pending = null; const ns = compiled[n.id];
       let bar = n.bar != null ? n.bar : 0;
-      if (n.sync !== false && ns.sync && ns.sync === s.sync && ns.loopEnd - ns.loopStart === s.loopEnd - s.loopStart && ns.bpm === s.bpm) bar = ns.loopStart + ((P.bar - s.loopStart) % (s.loopEnd - s.loopStart) + (s.loopEnd - s.loopStart)) % (s.loopEnd - s.loopStart); // same position in the loop
+      if (n.sync !== false && ns.sync && ns.sync === s.sync) { const nl = ns.loopEnd - ns.loopStart; bar = ns.loopStart + (((P.bar - s.loopStart) % nl) + nl) % nl; } // same position in the loop
       else if (n.skipIntro && bar < ns.loopStart) bar = ns.loopStart;
       P.song = ns; P.id = n.id; P.bar = bar; return;
     }
@@ -204,7 +204,7 @@ const MSE = (() => {
   }
 
   // ---------- adaptive director ----------
-  const PRI = { off: 0, results: 1, menu: 1, select: 1, intro: 2, explore: 2, combat: 3, boss: 4, showdown: 5, escape: 5, victory: 6, defeat: 6 };
+  const PRI = { off: 0, results: 1, menu: 1, select: 1, hall: 1, collection: 1, suddendeath: 5, intro: 2, explore: 2, combat: 3, boss: 4, showdown: 5, escape: 5, victory: 6, defeat: 6 };
   const MINDUR = { combat: 6, boss: 8, showdown: 10, escape: 8 };
   const ONESHOT = { victory: 1, defeat: 1, intro: 1 };
   const D = { set: 'infernal', state: 'off', since: 0, want: null };
