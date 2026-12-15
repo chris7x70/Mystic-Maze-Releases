@@ -120,7 +120,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze) {
 }
 function addScore(p, n, label) { if (!p || !p.isPlayer) return; p.score += n; if (label) floatText(p.x, p.y - 14, '+' + n, 2); }
 function killPlayer(p, owner, kind) {
-  p.alive = false; p.hp = 0; p.stats.deaths++; sfx('die'); p.opening = null;
+  p.alive = false; p.hp = 0; p.stats.deaths++; sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
   G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 });
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (p.key) { spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
@@ -640,6 +640,8 @@ function newGame(o) {
   // players
   const used = [o.cls]; const aiCls = []; while (aiCls.length < 3) { const c = Math.floor(Math.random() * CLASSES.length); if (c !== o.cls && !aiCls.includes(c)) aiCls.push(c); }
   for (let i = 0; i < 4; i++) { const cls = i === 0 ? o.cls : aiCls[i - 1]; G.players.push(makePlayer(i, cls, i === 0 ? o.cos : Math.floor(Math.random() * 4), i !== 0 || !!o.auto)); }
+  G.quest = !!(o.quest && GameModes.quest.progression && QuestSession.cur);   // Arcade never reads a character profile
+  if (G.quest) { const pr = QuestSession.cur.p, me = G.players[0]; me.maxhp = me.hp = Experience.maxhp(pr.level); }
   G.W.traps.forEach(t => { t.s = t.type === 'fall' ? 'solid' : 'dormant'; if (t.type !== 'fall') t.t = (t.t || 0) + 1; });
   for (const it of W.items) tileItem(it.type, it.x, it.y);
   // initial monsters

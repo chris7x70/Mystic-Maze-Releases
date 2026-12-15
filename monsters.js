@@ -153,6 +153,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
 }
 function killEnemy(e, owner) {
   const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1);
+  if (G.quest && owner && owner.isPlayer && owner.id === 0) QuestSession.onKill(e);
   if (owner && owner.isPlayer) { addScore(owner, e.pts, true); owner.stats.kills++; if (owner.cl.soul) owner.mana = Math.min(100, owner.mana + owner.cl.soul); if (owner.cl.elite && (e.elite || e.tier >= 4) && owner.hp < owner.maxhp) owner.hp++; }
   G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 });
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);

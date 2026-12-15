@@ -289,14 +289,14 @@ function drawTitle() {
   box(bx, by, bw, bh, pal);
   T2('MYSTIC MAZE', VW / 2, by + 24, 2, 7, pal, 'c');
   T2('FOUR WARRIORS. ONE MAZE.', VW / 2, by + 86, 1, 2, pal, 'c');
-  const rows = ['MODE', 'WORLD', 'COLORS', 'CONTROLS', 'SETTINGS', 'ONLINE', 'START', 'QUIT GAME'];
-  const vals = [MODES[U.mode].name, wd.name, U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', '', '', '', '', ''];
+  const rows = ['MODE', 'WORLD', 'COLORS', 'CONTROLS', 'SETTINGS', 'ONLINE', 'QUEST MODE', 'START', 'QUIT GAME'];
+  const vals = [MODES[U.mode].name, wd.name, U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', '', '', '', '', '', ''];
   for (let i = 0; i < rows.length; i++) {
-    const y = by + 116 + i * 25, sel = U.cur === i;
-    if (sel) rectF(pal[1], bx + 14, y - 4, bw - 28, 22);
+    const y = by + 116 + i * 22, sel = U.cur === i;
+    if (sel) rectF(pal[1], bx + 14, y - 3, bw - 28, 20);
     T2((sel ? '>' : ' ') + rows[i], bx + 24, y, sel ? 0 : 2, 2, pal);
     if (i < 3) { T2(vals[i], bx + 190, y, sel ? 0 : 2, 2, pal); if (sel) { T2('<', bx + 172, y, 0, 2, pal); T2('>', bx + bw - 34, y, 0, 2, pal); } }
-    if (i === 6) T2('PRESS A', bx + bw - 24, y, sel ? 0 : 1, 2, pal, 'r');
+    if (i === 7) T2('PRESS A', bx + bw - 24, y, sel ? 0 : 1, 2, pal, 'r');
   }
   T2(MODES[U.mode].desc, VW / 2, by + 330, 1, 1, pal, 'c');
   for (let i = 0; i < 3; i++) { rectF(wd.pal[i], bx + 24 + i * 22, by + 352, 18, 12); }
@@ -426,6 +426,63 @@ function postResult() {
   U.post = 'POSTING SCORE...';
   ONLINE.submit({ mode: G.mode, world: G.worldIdx, warrior: p.cls, score: p.score }).then(r => { U.post = r ? ('SCORE POSTED  +' + r.gain + ' XP  LV ' + r.level + (r.up ? '  LEVEL UP!' : '')) : 'OFFLINE - SCORE NOT POSTED'; }).catch(() => { U.post = 'OFFLINE - SCORE NOT POSTED'; });
 }
+// ---------- QUEST MODE: character slots and sheet ----------
+function updateQuest() {
+  const d = menuNav(); if (d) { U.qCur = (U.qCur + d + 4) % 4; sfx('menu'); }
+  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'title'; sfx('menu'); return; }
+  if (Input.pressed('attack') || Input.pressed('start')) {
+    if (U.qCur === 3) { U.screen = 'title'; sfx('menu'); }
+    else if (Characters.get(U.qCur)) { U.qSlot = U.qCur; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; sfx('ok'); }
+    else { U.qNew = U.qCur; U.screen = 'select'; U.stage = 0; sfx('ok'); }
+  }
+}
+function drawQuest() {
+  const pal = WORLDS[U.world].pal;
+  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
+  box(104, 60, 560, 420, pal);
+  T2('QUEST MODE', VW / 2, 80, 2, 4, pal, 'c'); T2('THE SHATTERED KINGDOM - CHOOSE YOUR WARRIOR', VW / 2, 124, 1, 1, pal, 'c');
+  for (let i = 0; i < 3; i++) {
+    const p = Characters.get(i), y = 148 + i * 78, sel = U.qCur === i;
+    rectF(sel ? pal[2] : pal[1], 128, y, 512, 68); rectF(pal[0], 130, y + 2, 508, 64);
+    if (p) { ctx.drawImage(selSprite(p.cls, p.cos, pal), 142, y + 10, 48, 48); T2(p.name, 206, y + 12, sel ? 2 : 1, 2, pal); T2('LEVEL ' + p.level + '   GOLD ' + p.gold, 206, y + 38, 1, 1, pal); T2('KILLS ' + p.stats.kills + '   MATCHES ' + p.stats.matches, 206, y + 50, 1, 1, pal); T2('CONTINUE', 620, y + 24, sel ? 2 : 1, 1, pal, 'r'); }
+    else { T2('EMPTY SLOT ' + (i + 1), 206, y + 16, sel ? 2 : 1, 2, pal); T2('PRESS A TO CREATE A WARRIOR', 206, y + 42, 1, 1, pal); }
+  }
+  const sel = U.qCur === 3; if (sel) rectF(pal[1], 128, 388, 512, 24); T2((sel ? '>' : ' ') + 'BACK', 144, 394, sel ? 0 : 2, 2, pal);
+  T2(SaveManager.err ? SaveManager.err : 'SAVED ON THIS DEVICE  /  ARCADE MATCHES ARE NOT AFFECTED', VW / 2, 430, 1, 1, pal, 'c');
+  T2('D-PAD: MOVE   A: OK   B: BACK', VW / 2, 450, 1, 1, pal, 'c');
+}
+function updateQSheet() {
+  const p = Characters.get(U.qSlot), s = U.qs; if (!p) { U.screen = 'quest'; return; }
+  const d = menuNav(); if (d) { s.cur = (s.cur + d + 4) % 4; s.del = 0; sfx('menu'); }
+  const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0);
+  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'quest'; sfx('menu'); return; }
+  if (h && s.cur === 0) { U.world = (U.world + h + WORLDS.length) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); }
+  if (h && s.cur === 1) { const ok = Experience.unlockedCostumes(p); let c = p.cos; for (let k = 0; k < 4; k++) { c = (c + h + 4) % 4; if (ok[c]) break; } if (c !== p.cos) { p.cos = c; SaveManager.save(); sfx('menu'); } }
+  if (Input.pressed('attack') || Input.pressed('start')) {
+    if (s.cur === 0) { QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }
+    else if (s.cur === 2) { if (s.del) { Characters.remove(U.qSlot); U.screen = 'quest'; sfx('hurt'); } else { s.del = 1; sfx('menu'); } }
+    else if (s.cur === 3) { U.screen = 'quest'; sfx('menu'); }
+  }
+}
+function drawQSheet() {
+  const pal = WORLDS[U.world].pal, p = Characters.get(U.qSlot), s = U.qs; if (!p) return;
+  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
+  box(84, 40, 600, 464, pal);
+  const need = Experience.need(p.level), ok = Experience.unlockedCostumes(p), hp = Experience.maxhp(p.level);
+  ctx.drawImage(selSprite(p.cls, p.cos, pal), 112, 62, 64, 64);
+  T2(p.name, 196, 66, 2, 3, pal); T2('LEVEL ' + p.level + (p.level >= QCFG.maxLevel ? '  MAX' : ''), 196, 98, 1, 2, pal);
+  const bw = 300; rectF(pal[1], 196, 122, bw, 10); rectF(pal[0], 197, 123, bw - 2, 8); if (isFinite(need)) rectF(pal[2], 197, 123, Math.round((bw - 2) * p.xp / need), 8);
+  T2(isFinite(need) ? 'XP ' + p.xp + ' / ' + need : 'XP MAX', 506, 122, 1, 1, pal);
+  const L = [['HEARTS', hp / 2], ['SKILL POINTS', p.sp], ['GOLD', p.gold], ['KILLS', p.stats.kills], ['MATCHES', p.stats.matches], ['MONSTERS SEEN', Object.keys(SaveManager.data.meta.bestiary).length]];
+  L.forEach((r, i) => { const x = 112 + (i % 2) * 280, y = 156 + Math.floor(i / 2) * 22; T2(r[0], x, y, 2, 1, pal); T2(String(r[1]), x + 240, y, 2, 1, pal, 'r'); });
+  T2('COSTUMES', 112, 232, 1, 1, pal);
+  for (let k = 0; k < 4; k++) { const x = 112 + k * 140; T2((ok[k] ? 'I'.repeat(k + 1).replace('IIII', 'IV') : 'LV ' + QCFG.costumeLevels[k] + (k === 3 ? '+' : '')) + (ok[k] && p.cos === k ? ' *' : ''), x, 248, ok[k] ? 2 : 1, 1, pal); }
+  const rows = [['PLAY: TRAINING GROUNDS', WORLDS[U.world].name], ['COSTUME', COSTUMES[p.cls][p.cos]], [s.del ? 'PRESS A AGAIN TO DELETE' : 'DELETE WARRIOR', ''], ['BACK', '']];
+  rows.forEach((r, i) => { const y = 284 + i * 30, sel = s.cur === i; if (sel) rectF(pal[1], 100, y - 5, 568, 26); T2((sel ? '>' : ' ') + r[0], 116, y, sel ? 0 : 2, 2, pal); if (r[1]) T2(r[1], 650, y, sel ? 0 : 1, 1, pal, 'r'); });
+  T2('QUEST RULES: LEVELS GIVE HEARTS NOW; SKILLS, GEAR AND THE CAMPAIGN COME NEXT', VW / 2, 420, 1, 1, pal, 'c');
+  T2('ARCADE MODES NEVER USE YOUR LEVEL', VW / 2, 436, 1, 1, pal, 'c');
+  T2(SaveManager.err || 'D-PAD: MOVE   LEFT/RIGHT: CHANGE   A: OK   B: BACK', VW / 2, 466, 1, 1, pal, 'c');
+}
 function drawControls() {
   const pal = WORLDS[U.world].pal;
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
@@ -476,7 +533,8 @@ function drawResults() {
     T2((i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(p.score), 620, y, 2, 2, pal, 'r');
     T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
   });
-  if (U.post) T2(U.post, VW / 2, 418, 2, 1, pal, 'c');
+  if (G.quest && QuestSession.cur) { const S = QuestSession.cur; T2('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 418, 2, 1, pal, 'c'); }
+  else if (U.post) T2(U.post, VW / 2, 418, 2, 1, pal, 'c');
   T2('SEED ' + G.seed + '    PRESS A', VW / 2, 440, 1, 1, pal, 'c');
 }
 
@@ -521,15 +579,18 @@ function musicTick(dt) {
 function updateUI(dt) {
   U.menuT += dt; try { musicTick(dt); } catch (e) { }
   if (U.screen === 'title') {
-    const d = menuNav(); if (d) { U.cur = (U.cur + d + 8) % 8; sfx('menu'); }
+    const d = menuNav(); if (d) { U.cur = (U.cur + d + 9) % 9; sfx('menu'); }
     let h = 0; if (Input.pressed('left')) h = -1; if (Input.pressed('right')) h = 1;
     if (h) {
       if (U.cur === 0) { U.mode = (U.mode + h + MODES.length) % MODES.length; sfx('menu'); }
       else if (U.cur === 1) { U.world = (U.world + h + WORLDS.length) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); }
       else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); }
     }
-    if (U.cur === 7 && Input.pressed('attack')) quitGame();
-    else if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 6 || Input.pressed('start')) { U.screen = 'select'; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 8; sfx('menu'); } }
+    if (U.cur === 8 && Input.pressed('attack')) quitGame();
+    else if (U.cur === 6 && Input.pressed('attack')) { U.screen = 'quest'; U.qCur = 0; U.qNew = null; sfx('ok'); }
+    else if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 7 || Input.pressed('start')) { U.screen = 'select'; U.qNew = null; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 9; sfx('menu'); } }
+  } else if (U.screen === 'quest') { updateQuest();
+  } else if (U.screen === 'qsheet') { updateQSheet();
   } else if (U.screen === 'settings') { updateSettings();
   } else if (U.screen === 'online') { updateOnline();
   } else if (U.screen === 'lobby') { updateLobby();
@@ -539,8 +600,8 @@ function updateUI(dt) {
     if (U.stage === 0) {
       let n = U.sel; if (Input.pressed('left')) n = (n % 4 + 3) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('right')) n = (n % 4 + 1) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('up')) n = (n + 12) % 16; if (Input.pressed('down')) n = (n + 4) % 16;
       if (n !== U.sel) { U.sel = n; sfx('menu'); }
-      if (Input.pressed('attack') || Input.pressed('start')) { if (CLASSES[U.sel].ready) { U.stage = 1; U.cos = 0; sfx('ok'); } else sfx('hurt'); }
-      if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'title'; sfx('menu'); }
+      if (Input.pressed('attack') || Input.pressed('start')) { if (CLASSES[U.sel].ready) { if (U.qNew !== null && U.qNew !== undefined) { Characters.create(U.qNew, U.sel, 0); U.qSlot = U.qNew; U.qNew = null; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; sfx('win'); } else { U.stage = 1; U.cos = 0; sfx('ok'); } } else sfx('hurt'); }
+      if (Input.pressed('block') || Input.pressed('select')) { U.screen = (U.qNew !== null && U.qNew !== undefined) ? 'quest' : 'title'; U.qNew = null; sfx('menu'); }
     } else {
       if (Input.pressed('left')) { U.cos = (U.cos + 3) % 4; sfx('menu'); } if (Input.pressed('right')) { U.cos = (U.cos + 1) % 4; sfx('menu'); }
       if (Input.pressed('attack') || Input.pressed('start')) startMatch();
@@ -550,19 +611,19 @@ function updateUI(dt) {
     if (Input.pressed('select')) { U.zoom = (U.zoom + 1) % ZOOMS.length; U.zoomMsg = 1.2; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
     if (Input.pressed('start')) { U.screen = 'pause'; U.pauseCur = 0; sfx('menu'); return; }
     updateGame(dt);
-    if (G.over && G.endT > 2.2) { U.screen = 'results'; postResult(); }
+    if (G.over && G.endT > 2.2) { U.screen = 'results'; if (G.quest) QuestSession.finish(G); postResult(); }
   } else if (U.screen === 'pause') {
     const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 2) % 2; sfx('menu'); }
     if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; }
-    if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else { U.screen = 'title'; } sfx('ok'); }
+    if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else U.screen = 'title'; } sfx('ok'); }
   } else if (U.screen === 'results') {
-    if (Input.pressed('attack') || Input.pressed('start')) { U.screen = 'title'; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('ok'); }
+    if (Input.pressed('attack') || Input.pressed('start')) { U.screen = G.quest ? 'qsheet' : 'title'; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('ok'); }
   }
 }
 function render() {
   ctx.imageSmoothingEnabled = false;
   switch (U.screen) {
-    case 'title': drawTitle(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
+    case 'title': drawTitle(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
     case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
 }
