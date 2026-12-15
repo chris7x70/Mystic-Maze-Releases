@@ -289,11 +289,11 @@ function drawTitle() {
   box(bx, by, bw, bh, pal);
   T2('MYSTIC MAZE', VW / 2, by + 24, 2, 7, pal, 'c');
   T2('FOUR WARRIORS. ONE MAZE.', VW / 2, by + 86, 1, 2, pal, 'c');
-  const rows = ['MODE', 'WORLD', 'COLORS', 'CONTROLS', 'SETTINGS', 'ONLINE', 'START'];
-  const vals = [MODES[U.mode].name, wd.name, U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', '', '', '', ''];
+  const rows = ['MODE', 'WORLD', 'COLORS', 'CONTROLS', 'SETTINGS', 'ONLINE', 'START', 'QUIT GAME'];
+  const vals = [MODES[U.mode].name, wd.name, U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', '', '', '', '', ''];
   for (let i = 0; i < rows.length; i++) {
-    const y = by + 116 + i * 30, sel = U.cur === i;
-    if (sel) rectF(pal[1], bx + 14, y - 5, bw - 28, 26);
+    const y = by + 116 + i * 25, sel = U.cur === i;
+    if (sel) rectF(pal[1], bx + 14, y - 4, bw - 28, 22);
     T2((sel ? '>' : ' ') + rows[i], bx + 24, y, sel ? 0 : 2, 2, pal);
     if (i < 3) { T2(vals[i], bx + 190, y, sel ? 0 : 2, 2, pal); if (sel) { T2('<', bx + 172, y, 0, 2, pal); T2('>', bx + bw - 34, y, 0, 2, pal); } }
     if (i === 6) T2('PRESS A', bx + bw - 24, y, sel ? 0 : 1, 2, pal, 'r');
@@ -304,6 +304,12 @@ function drawTitle() {
   T2('SEED ' + U.tseed, bx + bw - 24, by + 352, 1, 1, pal, 'r'); if (U.upd && U.upd.msg) T2(U.upd.msg, VW / 2, by + 396, 1, 1, pal, 'c');
 }
 // ---------- settings / over-the-air quick update (Android app only) ----------
+function quitGame() {
+  const n = (typeof window !== 'undefined' && window.MMNative) || null;
+  if (n && n.quit) { n.quit(); return; }          // Android app
+  try { window.close(); } catch (e) { }           // Windows launcher window / browser tab opened by a script
+  U.upd.msg = 'CLOSE THIS WINDOW OR TAB TO EXIT'; sfx('menu');
+}
 const MN = () => (typeof window !== 'undefined' && window.MMNative) || null;
 U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U.upd.info = null; };
@@ -515,14 +521,15 @@ function musicTick(dt) {
 function updateUI(dt) {
   U.menuT += dt; try { musicTick(dt); } catch (e) { }
   if (U.screen === 'title') {
-    const d = menuNav(); if (d) { U.cur = (U.cur + d + 7) % 7; sfx('menu'); }
+    const d = menuNav(); if (d) { U.cur = (U.cur + d + 8) % 8; sfx('menu'); }
     let h = 0; if (Input.pressed('left')) h = -1; if (Input.pressed('right')) h = 1;
     if (h) {
       if (U.cur === 0) { U.mode = (U.mode + h + MODES.length) % MODES.length; sfx('menu'); }
       else if (U.cur === 1) { U.world = (U.world + h + WORLDS.length) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); }
       else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); }
     }
-    if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 6 || Input.pressed('start')) { U.screen = 'select'; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 7; sfx('menu'); } }
+    if (U.cur === 7 && Input.pressed('attack')) quitGame();
+    else if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 6 || Input.pressed('start')) { U.screen = 'select'; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 8; sfx('menu'); } }
   } else if (U.screen === 'settings') { updateSettings();
   } else if (U.screen === 'online') { updateOnline();
   } else if (U.screen === 'lobby') { updateLobby();
