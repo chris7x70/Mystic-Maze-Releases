@@ -72,7 +72,7 @@ function camUpdate() {
   if (z === 1) { G.cx = 0; G.cy = 0; G.cz = 1; return 1; }
   const vw = VW / z, vh = MH * TS / z, p = G.players[0];
   const tX = clamp(p.x - vw / 2, 0, VW - vw), tY = clamp(p.y - vh / 2, 0, MH * TS - vh);
-  if (G.cz !== z || G.cx === undefined) { G.cx = tX; G.cy = tY; G.cz = z; } else { G.cx += (tX - G.cx) * .2; G.cy += (tY - G.cy) * .2; }
+  if (G.cz !== z || G.cx === undefined) { G.cx = tX; G.cy = tY; G.cz = z; } else { const k = 1 - Math.pow(.8, rdtR * 60); G.cx += (tX - G.cx) * k; G.cy += (tY - G.cy) * k; }
   return z;
 }
 // edge arrows for things that are off-screen when zoomed in: drops, rivals, guardians, keys
@@ -627,11 +627,25 @@ function render() {
     case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
 }
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, nextR = 0, rdt = 1 / 60, rdtR = 1 / 60;
+// ---- smooth presentation: the simulation runs at a fixed 60 Hz, the picture is interpolated between the last two steps,
+//      so 144 Hz / 120 Hz / 75 Hz screens get a new position on every frame instead of repeated, uneven ones ----
+const INTERP = [['players'], ['enemies'], ['projs']];
+function snapPrev() { if (!G || U.screen !== 'game') return; for (const k of INTERP) { const a = G[k[0]]; if (a) for (let i = 0; i < a.length; i++) { const e = a[i]; e.px = e.x; e.py = e.y; } } }
+let swapped = [];
+function interpIn(al) {
+  swapped.length = 0; if (!G || al >= 1 || U.screen !== 'game' || G.over) return;
+  for (const k of INTERP) { const a = G[k[0]]; if (!a) continue; for (let i = 0; i < a.length; i++) { const e = a[i];
+    if (e.px === undefined) continue; const dx = e.x - e.px, dy = e.y - e.py; if (dx === 0 && dy === 0) continue; if (dx > 24 || dx < -24 || dy > 24 || dy < -24) continue;   // teleports / respawns are not blended
+    swapped.push(e, e.x, e.y); e.x = e.px + dx * al; e.y = e.py + dy * al; } }
+}
+function interpOut() { for (let i = 0; i < swapped.length; i += 3) { const e = swapped[i]; e.x = swapped[i + 1]; e.y = swapped[i + 2]; } swapped.length = 0; }
 function frame(now) {
-  acc += Math.min(.1, (now - last) / 1000); last = now;
-  while (acc >= 1 / 60) { Input.update(); updateUI(1 / 60); acc -= 1 / 60; }
-  if (!DISP.fps || now - lastR >= 1000 / DISP.fps - 2) { render(); lastR = now; }
+  rdt = Math.min(.1, (now - last) / 1000); acc += rdt; last = now;
+  while (acc >= 1 / 60) { Input.update(); snapPrev(); updateUI(1 / 60); acc -= 1 / 60; }
+  let go = true;
+  if (DISP.fps) { const iv = 1000 / DISP.fps; go = now >= nextR - 1.5; if (go) nextR = (now - nextR > 2 * iv) ? now + iv : nextR + iv; }   // drift-free pacing (the old test rounded a 60 fps cap down to ~48)
+  if (go) { rdtR = Math.min(.1, Math.max(.001, (now - lastR) / 1000)); lastR = now; interpIn(acc * 60); try { render(); } finally { interpOut(); } }
   requestAnimationFrame(frame);
 }
 let lastR = 0;
