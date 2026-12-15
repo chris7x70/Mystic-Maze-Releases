@@ -63,3 +63,4 @@ Perf.runBenchmark = function (seconds) {
     }
   }, 500);
 };
+// build marker: updater test
