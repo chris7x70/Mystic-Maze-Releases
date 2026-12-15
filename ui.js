@@ -3,7 +3,7 @@
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 cv.width = VW; cv.height = VH;
-const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
+const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
   let w, h; const ax = innerWidth / VW, ay = innerHeight / VH;
@@ -308,18 +308,18 @@ const MN = () => (typeof window !== 'undefined' && window.MMNative) || null;
 U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U.upd.info = null; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
-const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune', 'full', 'scale', 'crt', 'fps', 'bench', 'upd', 'auto'];
+const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune', 'full', 'scale', 'crt', 'touch', 'fps', 'bench', 'upd', 'auto'];
 const pct = v => Math.round(v * 100) + '%';
 function drawSettings() {
   const pal = WORLDS[U.world].pal, n = MN(), inf = U.upd.info || updInfo(), A = MSE.S;
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
   box(84, 30, 600, 482, pal);
   T2('SETTINGS', VW / 2, 50, 2, 3, pal, 'c');
-  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', fps: 'FRAME LIMIT', bench: 'BENCHMARK', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
-  SET_ROWS.forEach((k, i) => { const y = 78 + i * 22, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 20); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
-  if (Perf.bench.last) T2('BENCH: ' + Perf.bench.last, VW / 2, 418, 1, 1, pal, 'c');
-  if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else { T2('VERSION ' + (inf ? inf.ver : '?'), VW / 2, 430, 1, 1, pal, 'c'); T2('LAST CHECK ' + (inf && inf.last ? inf.last : '-'), VW / 2, 441, 1, 1, pal, 'c'); }
+  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  SET_ROWS.forEach((k, i) => { const y = 78 + i * 21, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 19); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
+  if (Perf.bench.last) T2('BENCH: ' + Perf.bench.last, VW / 2, 416, 1, 1, pal, 'c');
+  if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else { T2('VERSION ' + (inf ? inf.ver : '?'), VW / 2, 432, 1, 1, pal, 'c'); T2('LAST CHECK ' + (inf && inf.last ? inf.last : '-'), VW / 2, 443, 1, 1, pal, 'c'); }
   T2('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'), VW / 2, 454, 1, 1, pal, 'c');
   if (U.upd.msg) T2(U.upd.msg, VW / 2, 472, 2, 1, pal, 'c');
   T2('LEFT/RIGHT: CHANGE   A: SELECT   B: BACK', VW / 2, 490, 1, 1, pal, 'c');
@@ -338,6 +338,7 @@ function updateSettings() {
     else if (k === 'full') { toggleFS(); sfx('ok'); }
     else if (k === 'scale') { DISP.scale = SCALES[(SCALES.indexOf(DISP.scale) + step + 3) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'crt') { DISP.crt = DISP.crt ? 0 : 1; saveDisp(); sfx('menu'); }
+    else if (k === 'touch') { const o = ['auto', 'on', 'off']; DISP.touch = o[(o.indexOf(DISP.touch) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); applyTouch(true); sfx('menu'); }
     else if (k === 'fps') { const o = [0, 60, 30]; DISP.fps = o[(o.indexOf(DISP.fps) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'bench' && go) { Perf.runBenchmark(60); sfx('ok'); }
     else if (k === 'upd' && go) { if (!n) { U.upd.msg = 'ANDROID APP ONLY'; sfx('hurt'); } else if (!U.upd.busy) { U.upd.busy = true; U.upd.msg = 'CHECKING...'; sfx('ok'); n.update(); } }
@@ -570,7 +571,13 @@ let lastR = 0;
 (function () {
   const root = document.getElementById('touch'); if (!root) return;
   const show = () => document.body.classList.add('touch');
-  addEventListener('touchstart', show, { once: true, passive: true });
+  const hide = () => document.body.classList.remove('touch');
+  window.applyTouch = force => { if (DISP.touch === 'on') show(); else if (DISP.touch === 'off') { hide(); Input.src.touch.clear(); } else if (force) hide(); };
+  let corner = [];   // escape hatch: triple-tap the top-left corner to bring the buttons back
+  addEventListener('touchstart', e => { const t = e.touches && e.touches[0]; if (t && t.clientX < 70 && t.clientY < 70) { const n = Date.now(); corner = corner.filter(x => n - x < 2000); corner.push(n); if (corner.length >= 3) { corner = []; DISP.touch = 'auto'; saveDisp(); show(); } } if (DISP.touch !== 'off') show(); }, { passive: true });
+  // AUTO: a controller, keyboard or the handheld's own buttons take over and the on-screen buttons disappear
+  setInterval(() => { if (DISP.touch === 'auto' && document.body.classList.contains('touch') && (Input.src.kb.size || Input.src.nat.size || Input.src.pad.size)) hide(); }, 250);
+  setTimeout(() => window.applyTouch && window.applyTouch(false), 0);
   root.querySelectorAll('[data-b]').forEach(el => {
     const b = el.dataset.b; const on = e => { e.preventDefault(); Input.src.touch.add(b); Sfx.unlock(); el.classList.add('on'); }; const off = e => { e.preventDefault(); Input.src.touch.delete(b); el.classList.remove('on'); };
     el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
