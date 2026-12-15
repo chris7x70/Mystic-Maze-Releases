@@ -306,7 +306,7 @@ function drawTitle() {
 // ---------- settings / over-the-air quick update (Android app only) ----------
 const MN = () => (typeof window !== 'undefined' && window.MMNative) || null;
 U.upd = { msg: '', busy: false, info: null };
-window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; };
+window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U.upd.info = null; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
 const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune', 'full', 'scale', 'crt', 'fps', 'bench', 'upd', 'auto'];
 const pct = v => Math.round(v * 100) + '%';
@@ -319,7 +319,7 @@ function drawSettings() {
   const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', fps: 'FRAME LIMIT', bench: 'BENCHMARK', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   SET_ROWS.forEach((k, i) => { const y = 78 + i * 22, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 20); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
   if (Perf.bench.last) T2('BENCH: ' + Perf.bench.last, VW / 2, 418, 1, 1, pal, 'c');
-  if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else T2('VERSION ' + (inf ? inf.ver : '?') + '  SERVER ' + (inf ? inf.server : '?'), VW / 2, 436, 1, 1, pal, 'c');
+  if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else { T2('VERSION ' + (inf ? inf.ver : '?'), VW / 2, 430, 1, 1, pal, 'c'); T2('LAST CHECK ' + (inf && inf.last ? inf.last : '-'), VW / 2, 441, 1, 1, pal, 'c'); }
   T2('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'), VW / 2, 454, 1, 1, pal, 'c');
   if (U.upd.msg) T2(U.upd.msg, VW / 2, 472, 2, 1, pal, 'c');
   T2('LEFT/RIGHT: CHANGE   A: SELECT   B: BACK', VW / 2, 490, 1, 1, pal, 'c');
@@ -521,7 +521,7 @@ function updateUI(dt) {
       else if (U.cur === 1) { U.world = (U.world + h + WORLDS.length) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); }
       else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); }
     }
-    if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 6 || Input.pressed('start')) { U.screen = 'select'; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 7; sfx('menu'); } }
+    if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 6 || Input.pressed('start')) { U.screen = 'select'; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 7; sfx('menu'); } }
   } else if (U.screen === 'settings') { updateSettings();
   } else if (U.screen === 'online') { updateOnline();
   } else if (U.screen === 'lobby') { updateLobby();
