@@ -18,6 +18,9 @@
   body.touch #touch{display:block}
   #touch .b{position:absolute;pointer-events:auto;width:56px;height:56px;border-radius:50%;border:2px solid #fff8;background:#0006;color:#fff;font:bold 18px monospace;display:flex;align-items:center;justify-content:center}
   #touch .b.on{background:#fff6}
+  #joy{position:absolute;left:0;bottom:0;width:230px;height:230px;pointer-events:auto;touch-action:none}
+  #joyBase{position:absolute;left:35px;bottom:35px;width:130px;height:130px;border-radius:50%;border:2px solid #fff8;background:radial-gradient(#0003,#0007);pointer-events:none}
+  #joyKnob{position:absolute;left:35px;top:35px;width:60px;height:60px;border-radius:50%;background:#fff6;border:2px solid #fffc}
   #touch .sq{border-radius:10px}
   #touch .big{width:78px;height:78px;font-size:26px;background:#c336;border-color:#fffc}
 </style>
@@ -25,10 +28,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="touch">
-  <div class="b sq" data-b="up" style="left:60px;bottom:130px">^</div>
-  <div class="b sq" data-b="down" style="left:60px;bottom:10px">v</div>
-  <div class="b sq" data-b="left" style="left:0px;bottom:70px">&lt;</div>
-  <div class="b sq" data-b="right" style="left:120px;bottom:70px">&gt;</div>
+  <div id="joy"><div id="joyBase"><div id="joyKnob"></div></div></div>
   <div class="b big" data-b="attack" style="right:62px;bottom:14px">A</div>
   <div class="b" data-b="block" style="right:10px;bottom:80px">B</div>
   <div class="b" data-b="swap" style="right:130px;bottom:80px">X</div>

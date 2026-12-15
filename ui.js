@@ -578,6 +578,30 @@ let lastR = 0;
   // AUTO: a controller, keyboard or the handheld's own buttons take over and the on-screen buttons disappear
   setInterval(() => { if (DISP.touch === 'auto' && document.body.classList.contains('touch') && (Input.src.kb.size || Input.src.nat.size || Input.src.pad.size)) hide(); }, 250);
   setTimeout(() => window.applyTouch && window.applyTouch(false), 0);
+  // ---- floating analog joystick (all directions); also drives menus via the digital buttons ----
+  (function () {
+    const zone = document.getElementById('joy'), base = document.getElementById('joyBase'), knob = document.getElementById('joyKnob'); if (!zone) return;
+    const R = 55, DIRS = ['up', 'down', 'left', 'right']; let pid = null, cx = 0, cy = 0;
+    const baseHome = () => { base.style.left = '35px'; base.style.bottom = '35px'; base.style.top = ''; knob.style.left = '35px'; knob.style.top = '35px'; };
+    const release = () => { pid = null; window.__joy(0, 0); DIRS.forEach(d => Input.src.touch.delete(d)); baseHome(); };
+    const move = e => {
+      let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy); if (m > R) { dx *= R / m; dy *= R / m; }
+      knob.style.left = (35 + dx) + 'px'; knob.style.top = (35 + dy) + 'px';
+      const x = dx / R, y = dy / R; window.__joy(x, y);
+      const T = Input.src.touch, big = Math.hypot(x, y) > 0.5, horiz = Math.abs(x) >= Math.abs(y);
+      DIRS.forEach(d => T.delete(d)); if (big) T.add(horiz ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
+    };
+    zone.addEventListener('pointerdown', e => {
+      e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { zone.setPointerCapture(pid); } catch (x) { } Sfx.unlock();
+      const zr = zone.getBoundingClientRect(); cx = Math.min(Math.max(e.clientX, zr.left + R), zr.right - R); cy = Math.min(Math.max(e.clientY, zr.top + R), zr.bottom - R);   // stick re-centres where you touch
+      base.style.left = (cx - zr.left - 65) + 'px'; base.style.bottom = (zr.bottom - cy - 65) + 'px'; base.style.top = '';
+      knob.style.left = (35) + 'px'; knob.style.top = '35px'; move(e);
+    });
+    zone.addEventListener('pointermove', e => { if (e.pointerId === pid) { e.preventDefault(); move(e); } });
+    zone.addEventListener('pointerup', e => { if (e.pointerId === pid) release(); });
+    zone.addEventListener('pointercancel', e => { if (e.pointerId === pid) release(); });
+    addEventListener('blur', release);
+  })();
   root.querySelectorAll('[data-b]').forEach(el => {
     const b = el.dataset.b; const on = e => { e.preventDefault(); Input.src.touch.add(b); Sfx.unlock(); el.classList.add('on'); }; const off = e => { e.preventDefault(); Input.src.touch.delete(b); el.classList.remove('on'); };
     el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);

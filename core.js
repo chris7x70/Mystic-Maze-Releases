@@ -27,7 +27,7 @@ const BTN = ['up', 'down', 'left', 'right', 'attack', 'block', 'swap', 'interact
 const Input = (() => {
   const src = { kb: new Set(), nat: new Set(), touch: new Set(), pad: new Set() };
   let held = new Set(), prev = new Set();
-  let natAx = 0, natAy = 0, padAx = 0, padAy = 0, stickX = 0, stickY = 0;
+  let natAx = 0, natAy = 0, joyAx = 0, joyAy = 0, padAx = 0, padAy = 0, stickX = 0, stickY = 0;
   // DEFAULT CONTROL SETUP
   const KB = {
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -56,6 +56,8 @@ const Input = (() => {
   const pendingUp = new Set(); // releases are deferred one tick so even a 1-frame tap is seen
   window.__k = (code, down) => { const b = NAT[code]; if (!b) return; if (down) { src.nat.add(b); pendingUp.delete(b); Sfx.unlock(); } else pendingUp.add(b); };
   window.__axis = (x, y) => { natAx = x; natAy = y; };
+  window.__joy = (x, y) => { joyAx = x; joyAy = y; };   // on-screen joystick, -1..1
+  const JD = 0.18, joyDir = () => { const m = Math.hypot(joyAx, joyAy); return m < JD ? [0, 0] : [joyAx, joyAy]; };
   // ---- gamepad (Flydigi Vader 3 Pro and any XInput / DInput / Switch-mode pad) ----
   const DZ = 0.28;                                   // radial stick dead-zone
   let padName = '', padAnalog = null, rumbleOK = false, lastPadT = 0, rsHeld = 0;
@@ -107,6 +109,7 @@ const Input = (() => {
       for (const k in src) for (const b of src[k]) held.add(b);
       for (const b of pendingUp) src.nat.delete(b); pendingUp.clear();
       let [ax, ay] = stickVec(natAx, natAy); if (padAnalog) { ax = padAnalog[0]; ay = padAnalog[1]; }
+      if (joyAx || joyAy) { const m = Math.hypot(joyAx, joyAy); if (m >= JD) { const k = Math.min(1, (m - JD) / (1 - JD)) / m; ax = joyAx * k; ay = joyAy * k; } }
       stickX = ax; stickY = ay;
       if (ax < -0.5) held.add('left'); if (ax > 0.5) held.add('right'); if (ay < -0.5) held.add('up'); if (ay > 0.5) held.add('down');
     },
