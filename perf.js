@@ -53,7 +53,7 @@ Perf.runBenchmark = function (seconds) {
   const iv = setInterval(() => {
     t += .5; spT += .5;
     if (G.enemies.length < 24) for (let i = G.enemies.length; i < 24; i++) spawnEnemy(ids[k++ % ids.length], 2 + Math.floor(Math.random() * 44), 2 + Math.floor(Math.random() * 28), false);
-    for (const p of G.players) { p.hp = p.maxhp; p.inv = Math.max(p.inv, .5); p.ammo = 30; if (spT >= 2) { p.mana = 100; try { castSpecial(p, 0); } catch (e) { } } }
+    for (const p of G.players) { p.hp = p.maxhp; p.inv = Math.max(p.inv, .5); if (spT >= 2) { p.mana = 100; p.cd = 0; try { useAbility(p, 'magic'); } catch (e) { } if (!p.aw && p.id % 2 === 0) awaken(p); } }
     if (spT >= 2) spT = 0;
     if (t >= seconds) {
       clearInterval(iv); B.running = false; const s = Perf.stats(), heap1 = performance.memory ? performance.memory.usedJSHeapSize : 0;

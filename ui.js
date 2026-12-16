@@ -81,7 +81,7 @@ function drawArrows(z, cx, cy) {
   for (const d of G.drops) targets.push([d.tx * TS + 8, d.ty * TS + 8, pal[2], fl]);
   for (const p of G.players) if (p !== G.players[0] && p.alive && !p.escaped) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
   for (const e of G.enemies) if (e.guardian) targets.push([e.x, e.y, pal[2], fl]);
-  for (const it of G.items) if (it.type === 'key') targets.push([it.x, it.y, pal[2], fl]);
+  for (const it of G.items) if (it.type === 'key' || it.type === 'stone') targets.push([it.x, it.y, pal[2], fl]);
   if (G.players[0].cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - G.players[0].x, ch.y * TS + 8 - G.players[0].y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
   const vx0 = 0, vy0 = OY, vw = VW, vh = MH * TS, m = 10;
   for (const [wx, wy, col, blink] of targets) {
@@ -100,6 +100,7 @@ function drawArrows(z, cx, cy) {
 function wpIcon(c, w) { return Spr.get('wicon', G.pal, { w }); }
 function itemSprite(it) {
   const pal = G.pal, t = it.type;
+  if (t === 'stone') return Spr.get('mstone', pal, { f: Math.floor(G.time * 7) % 4 });
   if (t.startsWith('w:')) return Spr.get('wicon', pal, { w: t.slice(2) });
   if (t === 'power' || t === 'range') return Spr.get('rune', pal, { k: t });
   if (t === 'shieldrune' || t === 'divine') return Spr.get('rune', pal, { k: 'shield' });
@@ -133,6 +134,7 @@ function drawGame() {
     if (d.ph === 0) c.drawImage(S('dropmark', { f: Math.floor(G.time * (d.t < 1 ? 14 : 6)) % 2 }), X, Y);
     else { const first = d.content ? d.content[0] : 'chest'; const spr = d.kind === 'royal' ? S('chest', { s: 0 }) : itemSprite({ type: first.startsWith('key:') ? 'key' : first, k: first.startsWith('key:') ? first.slice(4) : null }); c.drawImage(spr, X, Y - Math.round(d.t / .6 * 56)); }
   }
+  drawCombatGround();
   for (const it of G.items) { const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
   for (const f of G.fires) { if (f.delay > 0) { if (fl) c.drawImage(S('fireW'), f.tx * TS, f.ty * TS); } else c.drawImage(S('fireT', { f: Math.floor(G.time * 10 + f.tx) % 2 }), f.tx * TS, f.ty * TS); }
   for (const o of G.orbs) {
@@ -142,14 +144,15 @@ function drawGame() {
   // entities sorted by y
   const ents = [];
   for (const e of G.enemies) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
-  ents.sort((a, b) => a.y - b.y);
-  for (const e of ents) e.isPlayer ? drawPlayer(e) : drawEnemy(e);
+  for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
+  for (const e of ents) e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
   for (const q of G.projs) drawProj(q);
   for (const f of G.fx) drawFx(f);
   c.restore();
   if (z > 1) drawArrows(z, cx0, cy0);
   drawHUD();
+  if (G.lab) drawLab();
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2('ZOOM ' + ZOOMS[U.zoom] + 'X', 8, VH - 14, 2, 1, pal); }
   if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), y = OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
@@ -198,13 +201,22 @@ function drawPlayer(p) {
   const atk = p.atkT > 0, u = atk ? 1 - p.atkT / p.atkDur : 0, melee = atk && !(WEAPONS[p.atkW] || {}).ammo && !(WEAPONS[p.atkW] || {}).mana;
   const off = melee ? Math.sin(u * Math.PI) * 2 : atk ? -Math.sin(u * Math.PI) : 0;
   const X = Math.round(p.x - 8 + DX[p.dir] * off), Y = Math.round(p.y - 11 + DY[p.dir] * off);
+  if (p.aw) drawAwakenBack(p);
   if (p.dir === 0) drawHeld(p);
-  blit(c, spr, X, Y, p.dir === 3);
+  if (p.aw) { c.save(); c.translate(X + 8, Y + 16); c.scale(1.25, 1.25); blit(c, spr, -8, -16, p.dir === 3); c.restore(); } else blit(c, spr, X, Y, p.dir === 3);
   if (p.dir !== 0) drawHeld(p);
+  if (p.aw) drawAwakenFront(p);
   if (p.frozen > 0) { c.fillStyle = G.pal[2]; c.fillRect(X + 2, Y + 2, 12, 1); c.fillRect(X + 2, Y + 14, 12, 1); c.fillRect(X + 2, Y + 2, 1, 13); c.fillRect(X + 13, Y + 2, 1, 13); }
   if (p.aimLock && !p.blocking) { for (let k = 1; k <= 2; k++) rectF(G.pal[2], Math.round(p.x + DX[p.dir] * (10 + k * 4)), Math.round(p.y + DY[p.dir] * (10 + k * 4)), 1, 1); }
   if (p.parryW > 0) { c.fillStyle = '#fff'; c.fillRect(Math.round(p.x + DX[p.dir] * 11 - 1), Math.round(p.y + DY[p.dir] * 11 - 1), 3, 3); }
-  { const ch = Math.max(p.charge || 0, p.sCharge || 0); if (ch > .12) { const L = ch >= 1.4 ? 2 : ch >= .6 ? 1 : 0, w = Math.min(1, ch / 1.4); rectF('#000', Math.round(p.x - 7), Math.round(p.y - 19), 14, 3); rectF(L === 2 && Math.floor(G.time * 20) % 2 ? '#fff' : L ? G.pal[2] : G.pal[1], Math.round(p.x - 6), Math.round(p.y - 18), Math.max(1, Math.round(12 * w)), 1); rectF(G.pal[2], Math.round(p.x - 6 + 12 * .43), Math.round(p.y - 19), 1, 3); } }
+  if (p.charge > .12 || p.sCharge > .12) {
+    const magic = p.sCharge > p.charge, t = magic ? p.sCharge : p.charge, need = chargeTime(p, magic ? 'spec' : 'attack'), full = t >= need;
+    rectF('#000', Math.round(p.x - 7), Math.round(p.y - 22), 14, 3); rectF(full && Math.floor(G.time * 20) % 2 ? '#fff' : full ? G.pal[2] : G.pal[1], Math.round(p.x - 6), Math.round(p.y - 21), Math.max(1, Math.round(12 * Math.min(1, t / need))), 1);
+    if (full) { if (magic) { for (let k = 0; k < 4; k++) { const a = G.time * 5 + k * 1.57; rectF(G.pal[2], Math.round(p.x + Math.cos(a) * 9), Math.round(p.y + 4 + Math.sin(a) * 4), 2, 2); } } else { rectF(G.pal[2], Math.round(p.x + DX[p.dir] * 11 - 2), Math.round(p.y + DY[p.dir] * 11), 5, 1); rectF(G.pal[2], Math.round(p.x + DX[p.dir] * 11), Math.round(p.y + DY[p.dir] * 11 - 2), 1, 5); } }
+  }
+  if (p.armor > 0 || p.bark > 0) { const col = G.pal[2]; for (let k = -1; k <= 1; k += 2) { rectF(col, Math.round(p.x + k * 8), Math.round(p.y - 6), 1, 12); rectF(col, Math.round(p.x + k * 6), Math.round(p.y - 8), 2, 1); rectF(col, Math.round(p.x + k * 6), Math.round(p.y + 7), 2, 1); } }
+  if (p.blocking && kitOf(p).def.t === 'barrier') { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; rectF(G.pal[k % 2 ? 2 : 1], Math.round(p.x + Math.cos(a) * 11), Math.round(p.y - 2 + Math.sin(a) * 11), 2, 2); } }
+  for (let k = 0; k < p.stones; k++) drawDiamond(Math.round(p.x - (p.stones - 1) * 3 + k * 6), Math.round(p.y - 21), G.pal[2], G.pal[0]);
   if (p.counter > 0 && Math.floor(G.time * 16) % 2) rectF(G.pal[2], Math.round(p.x - 5), Math.round(p.y - 15), 10, 1);
   if (p.blocking) c.drawImage(Spr.get('shield', G.pal, { dir: p.dir }), Math.round(p.x - 8 + DX[p.dir] * 9), Math.round(p.y - 8 + DY[p.dir] * 9));
   if (p.sh > 0 && Math.floor(G.time * 12) % 2) { c.fillStyle = G.pal[2]; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + G.time * 3; c.fillRect(Math.round(p.x + Math.cos(a) * 10), Math.round(p.y - 3 + Math.sin(a) * 10), 2, 2); } }
@@ -218,6 +230,10 @@ function drawPlayer(p) {
 }
 function drawProj(q) {
   const c = ctx, pal = G.pal, h = Math.abs(q.vx) > 0;
+  if (q.kind === 'swordbeam' || q.kind === 'wave') { const L = q.kind === 'wave' ? 13 : 9, hz = Math.abs(q.vx) > Math.abs(q.vy); const col = q.kind === 'wave' ? pal[1] : pal[2]; if (hz) { rectF(col, q.x - 2, q.y - L / 2, 3, L); rectF(pal[2], q.x + Math.sign(q.vx) * 2, q.y - 2, 2, 5); } else { rectF(col, q.x - L / 2, q.y - 2, L, 3); rectF(pal[2], q.x - 2, q.y + Math.sign(q.vy) * 2, 5, 2); } return; }
+  if (q.kind === 'cannon') { rectF(pal[2], q.x - 4, q.y - 4, 8, 8); rectF(pal[0], q.x - 3, q.y - 3, 6, 6); rectF(pal[2], q.x - 2, q.y - 2, 2, 2); return; }
+  if (q.kind === 'quake') { for (let k = 0; k < 4; k++) { const j = (Math.floor(G.time * 20) + k) % 3; rectF(k % 2 ? pal[2] : pal[1], q.x - 7 + k * 4, q.y + 3 - j * 3, 3, 3 + j * 2); } return; }
+  if (q.big) { rectF(pal[1], q.x - 5, q.y - 5, 10, 10); }
   if (q.kind === 'ice') { rectF(pal[2], q.x - 2, q.y - 2, 5, 5); rectF(pal[1], q.x - 1, q.y - 1, 3, 3); rectF(pal[0], q.x, q.y, 1, 1); }
   else if (q.kind === 'skull') { rectF(pal[2], q.x - 3, q.y - 3, 6, 5); rectF(pal[0], q.x - 2, q.y - 1, 1, 1); rectF(pal[0], q.x + 1, q.y - 1, 1, 1); rectF(pal[2], q.x - 2, q.y + 2, 4, 1); }
   else if (q.kind === 'thorn') { const h2 = Math.abs(q.vx) > 0; if (h2) { rectF(pal[2], q.x - 3, q.y, 7, 1); rectF(pal[1], q.x - 1, q.y - 1, 1, 3); } else { rectF(pal[2], q.x, q.y - 3, 1, 7); rectF(pal[1], q.x - 1, q.y - 1, 3, 1); } }
@@ -249,6 +265,8 @@ function drawFx(f) {
   else if (f.k === 'boom') { const r = 5 + Math.round((.35 - f.t) * 14), a = Math.floor(G.time * 30) % 2; rectF(a ? pal[2] : pal[1], f.x - r, f.y - r, r * 2, r * 2); rectF(a ? pal[1] : pal[0], f.x - r + 3, f.y - r + 3, Math.max(0, r * 2 - 6), Math.max(0, r * 2 - 6)); }
   else if (f.k === 'dust') { const r = Math.round((.4 - f.t) * 14) + 2; for (let i = 0; i < 6; i++) { const a = i * 1.047 + f.x; rectF(pal[2], f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 2, 2); } }
   else if (f.k === 'flame') { for (const [a, b] of f.tiles) c.drawImage(Spr.get('fireT', pal, { f: Math.floor(G.time * 12 + a) % 2 }), a * TS, b * TS); }
+  else if (f.k === 'zone') { if (Math.floor(G.time * 30) % 2) for (const [a, b] of f.tiles) { rectF(pal[2], a * TS + 2, b * TS + 2, 3, 3); rectF(pal[2], a * TS + 11, b * TS + 11, 3, 3); rectF(pal[1], a * TS + 6, b * TS + 6, 4, 4); } }
+  else if (f.k === 'arc') { let px_ = f.x0, py_ = f.y0; for (let i = 1; i <= 4; i++) { const x = f.x0 + (f.x1 - f.x0) * i / 4 + (i < 4 ? (i % 2 ? 4 : -4) : 0), y = f.y0 + (f.y1 - f.y0) * i / 4; pxLine(px_, py_, x, y, pal[2], 1); px_ = x; py_ = y; } }
   else if (f.k === 'spark') { rectF(pal[2], f.x - 3, f.y, 7, 1); rectF(pal[2], f.x, f.y - 3, 1, 7); }
 }
 function drawHUD() {
@@ -257,7 +275,7 @@ function drawHUD() {
   const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), mm = Math.floor(left / 60), ss = left % 60;
   const ts = mm + ':' + (ss < 10 ? '0' : '') + ss;
   const low = left <= 30 && Math.floor(G.time * 3) % 2;
-  T2(ts, 384, 6, low ? 1 : 2, 3, pal, 'c');
+  T2(G.lab ? 'LAB' : ts, 384, 6, low ? 1 : 2, 3, pal, 'c');
   const slots = [0, 168, 432, 600];
   for (let i = 0; i < 4; i++) {
     const p = G.players[i], x = slots[i];
@@ -266,14 +284,17 @@ function drawHUD() {
     if (p.escaped) { T2('ESCAPED ' + p.score, x + 22, 3, 2, 1, pal); T2(String(p.score), x + 22, 14, 2, 1, pal); continue; }
     T2(String(p.score), x + 22, 3, 2, 2, pal);
     if (!p.alive) { T2('RESPAWN ' + Math.ceil(p.respawnT), x + 22, 20, 1, 1, pal); continue; }
-    const hearts = p.maxhp / 2;
-    for (let h = 0; h < hearts; h++) { const v = p.hp - h * 2; c.drawImage(Spr.get('heartH', pal, { s: v >= 2 ? 2 : v === 1 ? 1 : 0 }), x + 3 + h * 9, 17); }
-    const w = WEAPONS[p.weapons[p.wi]]; c.drawImage(Spr.get('wicon', pal, { w: p.weapons[p.wi] }), x + 116, 0);
-    if (w.ammo) T2('x' + p.ammo, x + 134, 3, 2, 1, pal); else if (w.mana) { rectF(pal[1], x + 134, 3, 30, 6); rectF(pal[0], x + 135, 4, 28, 4); rectF(pal[2], x + 135, 4, Math.round(28 * p.mana / 100), 4); }
-    if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), x + 134, 12, 16, 16);
-    if (p.blocking || p.shieldE < p.shieldMax) { rectF(pal[1], x + 56, 24, 52, 3); rectF(pal[2], x + 56, 24, Math.round(52 * p.shieldE / p.shieldMax), 3); }
-    { const tm = []; if (p.sh > 0) tm.push('SH' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HS' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FZ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MG' + Math.ceil(p.magnet));
-      const tg = (p.power ? 'P' + p.power : '') + (p.rangeB ? 'R' + p.rangeB : '') + (p.boots ? 'S' + p.boots : ''); const line = tm.slice(0, 2).concat(tg ? [tg] : []).join(' '); if (line) T2(line, x + 50, 17, 1, 2, pal); }
+    const hearts = Math.ceil(p.maxhp / 20), step = hearts > 5 ? Math.floor(45 / hearts) : 9;
+    for (let h = 0; h < hearts; h++) { const v = p.hp - h * 20; c.drawImage(Spr.get('heartH', pal, { s: v >= 15 ? 2 : v > 0 ? 1 : 0 }), x + 3 + h * step, 17); }
+    const bar = (bx, by, w, frac, col) => { rectF(pal[1], bx, by, w, 4); rectF(pal[0], bx + 1, by + 1, w - 2, 2); rectF(col, bx + 1, by + 1, Math.max(0, Math.round((w - 2) * Math.min(1, frac))), 2); };
+    bar(x + 52, 18, 50, p.mana / CFG.mana, pal[2]); bar(x + 52, 24, 50, p.shieldE / p.shieldMax, p.shieldBreak > 0 ? pal[0] : pal[1]);
+    c.drawImage(Spr.get('wicon', pal, { w: p.weapons[p.wi] }), x + 100, 0);
+    if (p.weapons.length > 1 && p.wi > 0) T2(String(p.uses), x + 117, 4, 2, 1, pal);
+    if (p.aw) { const low = p.aw.e < 25 && Math.floor(G.time * 6) % 2; bar(x + 106, 18, 56, p.aw.e / CFG.awaken.energy, low ? pal[1] : pal[2]); rectF(pal[2], x + 106 + Math.round(54 * CFG.awaken.ultCost / CFG.awaken.energy), 17, 1, 6); T2(p.aw.used ? 'AWAKE' : p.aw.e >= CFG.awaken.ultCost ? 'ULT READY' : 'AWAKE', x + 106, 24, 2, 1, pal); }
+    else for (let k = 0; k < CFG.stones.need; k++) drawDiamond(x + 138 + k * 10, 8, k < p.stones ? pal[2] : pal[1], k < p.stones ? pal[0] : null);
+    if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), x + 146, 14, 16, 16);
+    if (!p.aw) { const tm = []; if (p.sh > 0) tm.push('SH' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HS' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FZ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MG' + Math.ceil(p.magnet));
+      const tg = (p.power ? 'P' + p.power : '') + (p.rangeB ? 'R' + p.rangeB : '') + (p.boots ? 'S' + p.boots : ''); const line = tm.slice(0, 1).concat(tg ? [tg] : []).join(' '); if (line) T2(line, x + 106, 20, 1, 1, pal); }
   }
 }
 
@@ -314,16 +335,16 @@ const MN = () => (typeof window !== 'undefined' && window.MMNative) || null;
 U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U.upd.info = null; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
-const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune', 'full', 'scale', 'crt', 'touch', 'fps', 'bench', 'upd', 'auto'];
+const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune', 'full', 'scale', 'crt', 'touch', 'fps', 'bench', 'lab', 'upd', 'auto'];
 const pct = v => Math.round(v * 100) + '%';
 function drawSettings() {
   const pal = WORLDS[U.world].pal, n = MN(), inf = U.upd.info || updInfo(), A = MSE.S;
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
   box(84, 30, 600, 482, pal);
   T2('SETTINGS', VW / 2, 50, 2, 3, pal, 'c');
-  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
-  SET_ROWS.forEach((k, i) => { const y = 78 + i * 21, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 19); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
+  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  SET_ROWS.forEach((k, i) => { const y = 76 + i * 20, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 19); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
   if (Perf.bench.last) T2('BENCH: ' + Perf.bench.last, VW / 2, 416, 1, 1, pal, 'c');
   if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else { T2('VERSION ' + (inf ? inf.ver : '?'), VW / 2, 432, 1, 1, pal, 'c'); T2('LAST CHECK ' + (inf && inf.last ? inf.last : '-'), VW / 2, 443, 1, 1, pal, 'c'); }
   T2('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'), VW / 2, 454, 1, 1, pal, 'c');
@@ -347,6 +368,7 @@ function updateSettings() {
     else if (k === 'touch') { const o = ['auto', 'on', 'off']; DISP.touch = o[(o.indexOf(DISP.touch) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); applyTouch(true); sfx('menu'); }
     else if (k === 'fps') { const o = [0, 60, 30]; DISP.fps = o[(o.indexOf(DISP.fps) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'bench' && go) { Perf.runBenchmark(60); sfx('ok'); }
+    else if (k === 'lab' && go) { startLab(); }
     else if (k === 'upd' && go) { if (!n) { U.upd.msg = 'ANDROID APP ONLY'; sfx('hurt'); } else if (!U.upd.busy) { U.upd.busy = true; U.upd.msg = 'CHECKING...'; sfx('ok'); n.update(); } }
     else if (k === 'auto' && n) { const inf = updInfo(); n.setAuto(!(inf && inf.auto)); updInfo(); sfx('menu'); }
   }
@@ -488,7 +510,7 @@ function drawControls() {
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
   box(104, 40, 560, 460, pal);
   T2('CONTROLS (DEFAULT SETUP)', VW / 2, 60, 2, 3, pal, 'c');
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'TAP: ATTACK  HOLD: CHARGE'], ['B', 'SHIELD (HOLD) / BACK'], ['X', 'TAP: SPECIAL  HOLD: CHARGED'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['L1 / R1', 'PREVIOUS / NEXT WEAPON'], ['R2 / L2', 'ATTACK / SHIELD'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'TAP: ATTACK  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['L1 / R1', 'SWAP FOUND EQUIPMENT'], ['R2 / L2', 'ATTACK / SHIELD'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
   rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 30, 2, 2, pal); T2(r[1], 330, 118 + i * 30, 1, 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
 }
@@ -509,7 +531,7 @@ function drawSelect() {
   if (U.stage === 0) {
     box(ox, iy, cw * 4 - 8, 120, pal);
     T2(cl.name, ox + 16, iy + 14, 2, 3, pal);
-    if (cl.ready) { T2('START: ' + WEAPONS[cl.start[0]].name, ox + 16, iy + 52, 1, 2, pal); T2('BONUS: ' + cl.adv, ox + 16, iy + 76, 1, 2, pal); T2('A: PICK  B: BACK', ox + cw * 4 - 24, iy + 96, 1, 1, pal, 'r'); }
+    if (cl.ready) { const kit = KITS[U.sel]; T2('A: ' + kit.normal.n + ' / ' + kit.charged.n, ox + 16, iy + 46, 2, 1, pal); T2('X: ' + kit.magic.n + ' / ' + kit.cmagic.n, ox + 16, iy + 60, 2, 1, pal); T2('B: ' + kit.def.n, ox + 16, iy + 74, 2, 1, pal); T2('3 STONES: ' + kit.form + ' - ' + kit.ult.n, ox + 16, iy + 90, 1, 1, pal); T2('A: PICK  B: BACK', ox + cw * 4 - 24, iy + 96, 1, 1, pal, 'r'); }
     else T2('COMING SOON - USE ONE OF THE FIRST FOUR', ox + 16, iy + 60, 1, 2, pal);
   } else {
     box(ox, iy, cw * 4 - 8, 120, pal);
@@ -608,6 +630,7 @@ function updateUI(dt) {
       if (Input.pressed('block') || Input.pressed('select')) { U.stage = 0; sfx('menu'); }
     }
   } else if (U.screen === 'game') {
+    if (G.lab && updateLab()) return;
     if (Input.pressed('select')) { U.zoom = (U.zoom + 1) % ZOOMS.length; U.zoomMsg = 1.2; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
     if (Input.pressed('start')) { U.screen = 'pause'; U.pauseCur = 0; sfx('menu'); return; }
     updateGame(dt);

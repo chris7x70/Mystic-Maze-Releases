@@ -1,0 +1,79 @@
+'use strict';
+// ===== Combat visuals (stones, areas, summons, awakened regalia) and the Combat Laboratory =====
+D.mstone = (g, o) => { const f = o.f || 0; // a tall rune crystal: shape and pulse set it apart from treasure gems
+  g.r(2, 7, 1, 2, 1); g.r(2, 6, 2, 4, 2); g.r(2, 5, 4, 6, 7); g.r(2, 6, 11, 4, 2); g.r(2, 7, 13, 2, 1);
+  g.r(1, 6, 4, 4, 7); g.r(0, 7, 5, 2, 5); g.p(2, 7, 6 + (f % 3)); g.p(2, 8, 8 - (f % 3));
+  if (f === 0) { g.p(2, 2, 3); g.p(2, 13, 11); } if (f === 1) { g.p(2, 13, 3); g.p(2, 2, 11); } if (f === 2) { g.p(2, 1, 7); g.p(2, 14, 7); } };
+
+function drawDiamond(x, y, col, core) {
+  rectF(col, x, y - 4, 1, 9); rectF(col, x - 1, y - 2, 3, 5); rectF(col, x - 2, y - 1, 5, 3); if (core) rectF(core, x, y - 1, 1, 3);
+}
+
+// ---------- areas on the floor: warnings, fields, mines ----------
+function drawCombatGround() {
+  const pal = G.pal, fl = Math.floor(G.time * 10) % 2;
+  for (const f of G.fields) for (const [a, b] of f.tiles) {
+    if (f.fire) ctx.drawImage(Spr.get('fireT', pal, { f: Math.floor(G.time * 10 + a) % 2 }), a * TS, b * TS);
+    else { const s = (a * 3 + b * 5 + Math.floor(G.time * 8)) % 4; rectF(pal[1], a * TS + 2 + s, b * TS + 3, 2, 2); rectF(pal[2], a * TS + 11 - s, b * TS + 10, 2, 2); rectF(pal[1], a * TS + 7, b * TS + 6 + s, 2, 2); }
+  }
+  for (const w of G.warns) for (const [a, b] of w.tiles) { rectF(pal[1], a * TS, b * TS, TS, 1); rectF(pal[1], a * TS, b * TS + 15, TS, 1); rectF(pal[1], a * TS, b * TS, 1, TS); rectF(pal[1], a * TS + 15, b * TS, 1, TS); if (fl) rectF(pal[1], a * TS + 5, b * TS + 5, 6, 6); }
+  for (const m of G.mines) { const X = m.tx * TS, Y = m.ty * TS, armed = m.arm <= 0; rectF(pal[0], X + 4, Y + 8, 9, 6); rectF(pal[2], X + 5, Y + 9, 7, 4); rectF(pal[1], X + 7, Y + 6, 3, 3); if (armed && fl) rectF(pal[2], X + 8, Y + 4, 1, 2); }
+}
+function drawMinion(m) {
+  const pal = G.pcolors ? [G.pal[0], PCOL[m.own.id], G.pal[2]] : G.pal;
+  ctx.drawImage(Spr.get('m_skeleton', m.flash > 0 ? [G.pal[2], G.pal[0], G.pal[1]] : pal, { f: Math.floor(G.time * 6) % 2 }), Math.round(m.x - 8), Math.round(m.y - 9));
+  rectF(G.pcolors ? PCOL[m.own.id] : G.pal[2], Math.round(m.x - 2), Math.round(m.y + 7), 4, 1);
+}
+
+// ---------- awakened regalia: each form combines its own two pieces ----------
+function drawAwakenBack(p) {
+  const L = kitOf(p).look, x = Math.round(p.x), y = Math.round(p.y), pal = G.pal, f = Math.floor(G.time * 6) % 2;
+  if (L.includes('wings')) for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { rectF(pal[2], x + s * (6 + i * 2) - 1, y - 10 + i * 2 - f * (i > 1 ? 1 : 0), 2, 7 - i); rectF(pal[1], x + s * (6 + i * 2) - 1, y - 4 + i - f * (i > 1 ? 1 : 0), 2, 2); }
+  if (L.includes('cloak')) { rectF(pal[1], x - 9, y - 4, 18, 9); for (let i = 0; i < 5; i++) rectF(pal[1], x - 9 + i * 4, y + 5, 2, 2 + ((i + f) % 2) * 2); }
+  if (L.includes('echo')) for (const s of [-1, 1]) { const ox = x + s * 9; rectF(pal[1], ox - 2, y - 7 + f, 4, 4); rectF(pal[1], ox - 3, y - 3 + f, 6, 7); }
+  if (L.includes('flames')) for (let i = 0; i < 7; i++) { const h = 6 + ((i * 3 + Math.floor(G.time * 14)) % 5) * 2; rectF(i % 2 ? pal[2] : pal[1], x - 10 + i * 3, y + 6 - h, 2, h); }
+}
+function drawAwakenFront(p) {
+  const L = kitOf(p).look, x = Math.round(p.x), y = Math.round(p.y), pal = G.pal, top = y - 16;
+  if (L.includes('crown')) { rectF(pal[2], x - 5, top + 2, 10, 2); for (const k of [-5, -1, 3]) rectF(pal[2], x + k, top - 1, 2, 3); rectF(pal[1], x - 1, top + 2, 2, 2); }
+  if (L.includes('horns')) for (const s of [-1, 1]) { rectF(pal[2], x + s * 6 - 1, top + 2, 2, 3); rectF(pal[2], x + s * 8 - 1, top - 1, 2, 4); }
+  if (L.includes('antlers')) for (const s of [-1, 1]) { rectF(pal[2], x + s * 4 - 1, top - 2, 1, 6); rectF(pal[2], x + s * 6 - 1, top - 1, 3, 1); rectF(pal[2], x + s * 8 - 1, top - 4, 1, 4); }
+  if (L.includes('halo')) { rectF(pal[2], x - 5, top - 3, 10, 1); rectF(pal[2], x - 7, top - 2, 2, 1); rectF(pal[2], x + 5, top - 2, 2, 1); rectF(pal[2], x - 5, top - 1, 10, 1); }
+  if (L.includes('hat')) { rectF(pal[1], x - 6, top + 2, 12, 2); rectF(pal[1], x - 3, top - 2, 6, 4); rectF(pal[1], x - 1, top - 5, 3, 3); rectF(pal[2], x - 1, top, 2, 2); }
+  if (L.includes('hood')) { rectF(pal[1], x - 5, top + 1, 10, 3); rectF(pal[1], x - 6, top + 3, 2, 6); rectF(pal[1], x + 4, top + 3, 2, 6); rectF(pal[2], x - 3, top + 6, 2, 1); rectF(pal[2], x + 1, top + 6, 2, 1); }
+  if (L.includes('pauldrons')) for (const s of [-1, 1]) { rectF(pal[2], x + s * 7 - 2, y - 5, 5, 4); rectF(pal[1], x + s * 7 - 2, y - 3, 5, 1); rectF(pal[2], x + s * 8 - 1, y - 8, 2, 3); }
+  if (L.includes('goggles')) { rectF(pal[2], x - 5, top + 6, 4, 3); rectF(pal[2], x + 1, top + 6, 4, 3); rectF(pal[0], x - 4, top + 7, 2, 1); rectF(pal[0], x + 2, top + 7, 2, 1); }
+  if (L.includes('runes')) for (let k = 0; k < 3; k++) { const a = G.time * 3 + k * 2.09; drawDiamond(Math.round(x + Math.cos(a) * 12), Math.round(y - 4 + Math.sin(a) * 6), pal[2], pal[1]); }
+}
+
+// ---------- Combat Laboratory (Settings > COMBAT LAB) ----------
+// Three dummies, breakable walls, no clock. L/R: change warrior, Y: take a Mystic Stone, START: pause/quit.
+let LAB = null;
+function startLab(cls) {
+  startMatch({ lab: true, cls: cls === undefined ? U.sel : cls, seed: 777 });
+  G.lab = true; G.dur = 1e9; G.sched = []; G.extraDropT = 1e9; G.stoneT = 1e9; G.enemies.length = 0; G.items.length = 0; G.W.traps.length = 0; G.W.spawners.length = 0; G.W.chests.length = 0; G.haz.fill(0);
+  for (let y = 2; y <= 10; y++) for (let x = 2; x <= 18; x++) setTile(x, y, T.FLOOR);
+  setTile(9, 4, T.WALL); setTile(9, 5, T.WALL); setTile(6, 8, T.CRACK); setTile(7, 8, T.CRATE); setTile(8, 8, T.BARREL);
+  const at = [[3, 5], [8, 5], [8, 3], [13, 6]];
+  G.players.forEach((p, i) => { p.x = at[i][0] * TS + 8; p.y = at[i][1] * TS + 8; p.safeX = p.x; p.safeY = p.y; p.stones = 0; p.inv = 0; p.ai = false; p.dummy = i > 0; });
+  G.players[0].dir = 1; LAB = { log: '' };
+}
+function updateLab() {
+  const p = G.players[0];
+  for (let i = 1; i < 4; i++) { const q = G.players[i]; q.cd = 1; q.sh = 0; if (q.hp < q.maxhp && (q.flash <= 0)) { q.labT = (q.labT || 0) + 1 / 60; if (q.labT > 2.5) { q.hp = q.maxhp; q.labT = 0; } } if (!q.alive) { respawn(q); q.stones = 0; q.inv = 0; } }
+  p.mana = Math.min(CFG.mana, p.mana + 8 / 60); if (p.hp < 40) p.hp = p.maxhp;
+  if (Input.pressed('nextw') || Input.pressed('prevw')) { startLab((p.cls + (Input.pressed('nextw') ? 1 : 15)) % 16); return true; }
+  if (Input.pressed('interact')) { takeStone(p); p.mana = CFG.mana; }
+  return false;
+}
+// the dummies never read the gamepad
+const _humanControl = humanControl;
+humanControl = function () { return this && this.dummy ? { mx: 0, my: 0, attack: false, spec: false, block: false, swap: 0, interact: false } : _humanControl(); };
+function drawLab() {
+  const p = G.players[0], k = kitOf(p), pal = G.pal;
+  const a = abilityFor(p, 'normal'), b = abilityFor(p, 'charged'), m = abilityFor(p, 'magic'), n = abilityFor(p, 'cmagic');
+  const row = (key, ab) => key + ' ' + ab.n + '  DMG ' + ab.d + (ab.r ? ' R' + ab.r : '') + (ab.mp ? ' MP' + ab.mp : '') + (ab.ch ? ' CHG' + ab.ch : '') + ' CD' + ab.cd;
+  box(8, VH - 112, 420, 104, pal);
+  const lines = ['COMBAT LAB - ' + k.name + (p.aw ? ' / ' + k.form : ''), row('A ', a), row('A+', b), row('X ', m), row('X+', n), 'B  ' + k.def.n + ' GUARD ' + k.def.cost, 'HP ' + Math.round(p.hp) + ' MP ' + Math.round(p.mana) + ' GUARD ' + Math.round(p.shieldE) + (p.aw ? ' ENERGY ' + Math.round(p.aw.e) : ' STONES ' + p.stones) + (G.lastHit ? '  LAST HIT ' + G.lastHit.dmg : ''), 'L/R WARRIOR  Y STONE  START QUIT'];
+  lines.forEach((s, i) => T2(s, 18, VH - 104 + i * 12, i === 0 ? 2 : 1, 1, pal));
+}

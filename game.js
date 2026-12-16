@@ -72,7 +72,7 @@ function breakTile(x, y, own) {
     setTile(x, y, T.FLOOR); sfx(t === T.CRACK ? 'boom' : 'hit');
     G.fx.push({ k: 'dust', x: x * TS + 8, y: y * TS + 8, t: .35 });
     if (t === T.BARREL) { blast(x, y, 1, 2, own, true); }
-    else if (t === T.CRATE) { if (mrand.chance(.38)) lootDrop(x * TS + 8, y * TS + 8); }
+    else if (t === T.CRATE) { if (canStone() && mrand.chance(CFG.stones.crate)) placeStone(x * TS + 8, y * TS + 8); else if (mrand.chance(.38)) lootDrop(x * TS + 8, y * TS + 8); }
     return true;
   }
   return false;
@@ -94,55 +94,39 @@ function blast(cx, cy, len, dmg, own, includeOwner) {
 
 // ---------- damage ----------
 function isFront(p, sx, sy) { const dx = sx - p.x, dy = sy - p.y; return DX[p.dir] * dx + DY[p.dir] * dy > 0; }
-function hurt(t, dmg, sx, sy, owner, kind, freeze) {
+const LEGACY_HP = [0, 20, 30, 50, 70];   // old 1..4 damage units (monsters, traps) on the 100 HP scale
+// opt = {hp: true, cat} for warrior abilities (dmg already in HP)
+function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
+  if (t.minion) { t.hp -= opt && opt.hp ? dmg : dmg * 12; return true; }
   if (t.isPlayer) {
-    if (!t.alive || t.escaped || t.inv > 0 || t.sh > 0) return false;
-    if (kind === 'fire' && t.fireRes && (owner === t || Math.random() < t.fireRes)) return false;
-    if (kind === 'blast' && t.cl.blastRes) return false;
-    if (t.blocking && t.shieldE > 0 && kind !== 'fire' && kind !== 'spike' && kind !== 'void' && isFront(t, sx, sy)) {
-      if (t.parryW > 0) {   // perfect parry: free, stuns the attacker, primes a counter-strike
-        t.parryW = 0; t.counter = 1.6; t.cd = 0; sfx('perfect_block'); t.shieldE = Math.min(t.shieldMax, t.shieldE + 20); t.mana = Math.min(100, t.mana + 10); if (!t.ai) Input.rumble(90, .2, 1); G.stop = Math.max(G.stop || 0, .09); G.shake = Math.max(G.shake || 0, .08);
-        G.fx.push({ k: 'ring', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .35 }); floatText(t.x, t.y - 14, 'PARRY!', 2);
-        if (owner && owner !== t) { if (owner.isPlayer) owner.frozen = Math.max(owner.frozen, .5); else owner.stun = Math.max(owner.stun || 0, 1); }
-        else { let be = null, bd = 18; for (const e of G.enemies) { const d = Math.hypot(e.x - sx, e.y - sy); if (d < bd) { bd = d; be = e; } } if (be) { be.stun = Math.max(be.stun || 0, 1); be.flash = .2; } }
-        return false;
-      }
-      t.shieldE -= dmg * 15; t.guardT = 1; sfx('block'); if (!t.ai) Input.rumble(60, .1, .6); G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
-      if (t.shieldE <= 0) { t.shieldE = 0; t.shieldBreak = 2.2; t.frozen = Math.max(t.frozen, .75); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); }
-      return false;
-    }
-    dmg = Math.max(1, Math.round(dmg * 5 / 3)); /* 5-heart scale: 1 hit = 1 heart (2 hp) */ t.hp -= dmg; t.inv = .75; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(160 + dmg * 60, .8, .5);
-    if (freeze) t.frozen = Math.max(t.frozen, freeze * (t.coldRes || 1));
+    if (!t.alive || t.escaped) return false;
+    if (kind === 'void' && !owner) { t.hp = 0; killPlayer(t, null, kind); return true; }   // pits and crushing gates: nothing saves you
+    const env = !owner && (kind === 'fire' || kind === 'spike' || kind === 'blast');
+    if (t.sh > 0 || t.dodge > 0 || (env ? t.envCd > 0 : t.inv > 0)) return false;
+    let d = opt && opt.hp ? dmg : LEGACY_HP[Math.min(4, Math.max(1, Math.round(dmg)))];
+    if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
+    t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
+    if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
     if (t.hp <= 0) killPlayer(t, owner, kind);
     return true;
   }
-  return hurtMonster(t, dmg, sx, sy, owner, kind, freeze);
+  return hurtMonster(t, opt && opt.hp ? dmg : dmg * 12, sx, sy, owner, kind, freeze);
 }
 function addScore(p, n, label) { if (!p || !p.isPlayer) return; p.score += n; if (label) floatText(p.x, p.y - 14, '+' + n, 2); }
 function killPlayer(p, owner, kind) {
-  p.alive = false; p.hp = 0; p.stats.deaths++; sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
+  p.alive = false; p.hp = 0; p.stats.deaths++; { const k = owner && owner.isPlayer ? "warrior" : kind || "other"; (G.causes || (G.causes = {}))[k] = (G.causes[k] || 0) + 1; } endAwaken(p, true); for (; p.stones > 0; p.stones--) placeStone(p.x, p.y, p); sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
   G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 });
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (p.key) { spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
-  if (p.weapons.length > 1 && mrand.chance(.7)) { const w = p.weapons.splice(p.wi, 1)[0]; p.wi = 0; spawnItem('w:' + w, p.x + 4, p.y); }
+  if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
   if (G.mode === 'last') { p.out = true; } else p.respawnT = 4;
 }
 function respawn(p) {
-  const s = STARTS[p.id]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 6); p.inv = 2; p.dir = 2; p.frozen = 0;
-  const c = CLASSES[p.cls]; p.weapons = c.start.slice(); p.wi = 0; p.mana = 60; p.ammo = 10 + (c.ammo || 0); p.key = null; p.shieldE = p.shieldMax; p.safeX = p.x; p.safeY = p.y;
+  const s = STARTS[p.id]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
+  const c = CLASSES[p.cls]; p.weapons = c.start.slice(); p.wi = 0; p.mana = 60; p.uses = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.armor = 0; p.bark = 0; p.stoneCd = 0; p.key = null; p.shieldE = p.shieldMax; p.safeX = p.x; p.safeY = p.y;
 }
 
 // ---------- weapons ----------
-function meleeRect(p, cx, cy, hw, dmg, brk, kind) {
-  for (const e of G.enemies.slice()) if (Math.abs(e.x - cx) < hw + e.hw && Math.abs(e.y - cy) < hw + e.hw) hurt(e, dmg, p.x, p.y, p, kind || 'melee');
-  for (const q of G.players) if (q !== p && q.alive && !q.escaped && Math.abs(q.x - cx) < hw + 5 && Math.abs(q.y - cy) < hw + 5) hurt(q, dmg, p.x, p.y, p, kind || 'melee');
-  for (let y = Math.floor((cy - hw) / TS); y <= Math.floor((cy + hw - .01) / TS); y++) for (let x = Math.floor((cx - hw) / TS); x <= Math.floor((cx + hw - .01) / TS); x++) {
-    const t = tileAt(x, y); if (t === T.CRATE || t === T.BARREL || (t === T.CRACK && brk >= 2)) breakTile(x, y, p);
-  }
-}
-function shoot(p, kind, spd, dmg, range, brk, frz) {
-  const q = { x: p.x + DX[p.dir] * 8, y: p.y + DY[p.dir] * 8, vx: DX[p.dir] * spd, vy: DY[p.dir] * spd, dmg, own: p, team: 'p', kind, rng: range * TS, brk, frz: frz || 0 }; G.projs.push(q); return q;
-}
 function assistFace(p, reach) {
   if (p.blocking || p.ai || p.aimLock) return;
   let best = null, bd = 1e9;
@@ -155,67 +139,6 @@ function assistFace(p, reach) {
 }
 function swingFx(p, wid, t) { G.fx.push({ k: 'slash', x: p.x, y: p.y, d: p.dir, t, dur: t, w: wid, flip: p.flip }); }
 function lunge(p, n) { moveEnt(p, DX[p.dir] * n, DY[p.dir] * n, 5); }
-function doAttack(p) {
-  const wid = p.weapons[p.wi], w = WEAPONS[wid];
-  if (p.cd > 0 || p.frozen > 0) return;
-  if (w.ammo && p.ammo < w.ammo) { p.cd = .35; if (!p.ai) { floatText(p.x, p.y - 14, 'NO ARROWS', 2); sfx('menu'); } return false; }
-  if (w.mana && p.mana < w.mana) { p.cd = .35; if (!p.ai) { floatText(p.x, p.y - 14, 'NO MANA', 2); sfx('menu'); } return false; }
-  if (!w.ammo && !w.mana) assistFace(p, 22);
-  const fr = p.frenzy > 0 ? 1.7 : 1;
-  p.ammo -= w.ammo || 0; p.mana -= w.mana || 0; p.cd = w.cd / fr; p.atkDur = Math.min(.26, Math.max(.14, w.cd * .6 / fr)); p.atkT = p.atkDur; p.atkW = wid; p.flip ^= 1; p.stats.attacks++;
-  const f = p.dir, pw = p.power, rb = p.rangeB, bb = p.cl.brkB || 0;
-  const fx = DX[f], fy = DY[f], lx = -DY[f], ly = DX[f];
-  switch (wid) {
-    case 'sword': case 'cutlass': case 'darksword': { const R = wid === 'darksword' ? 14 : 13, hw = wid === 'sword' ? 7 : 8; meleeRect(p, p.x + fx * R, p.y + fy * R, hw, w.dmg + pw, 1 + bb); swingFx(p, wid, p.atkDur); sfx('swing'); lunge(p, 2); break; }
-    case 'dagger': meleeRect(p, p.x + fx * 11, p.y + fy * 11, 6, w.dmg + pw, 1 + bb); swingFx(p, wid, p.atkDur); sfx('swing'); lunge(p, 2); break;
-    case 'twin': for (const o of [-5, 5]) meleeRect(p, p.x + fx * 11 + lx * o, p.y + fy * 11 + ly * o, 4, w.dmg + pw, 1 + bb); swingFx(p, wid, p.atkDur); sfx('swing'); lunge(p, 2); break;
-    case 'axe': for (const o of [-9, 0, 9]) meleeRect(p, p.x + fx * 13 + lx * o, p.y + fy * 13 + ly * o, 6, w.dmg + pw, 2, 'heavy'); swingFx(p, wid, p.atkDur); sfx('swing'); lunge(p, 1); break;
-    case 'pick': for (const o of [-8, 0, 8]) meleeRect(p, p.x + fx * 13 + lx * o, p.y + fy * 13 + ly * o, 6, w.dmg + pw, 3, 'heavy'); swingFx(p, wid, p.atkDur); sfx('swing'); lunge(p, 1); break;
-    case 'hammer': meleeRect(p, p.x + fx * 13, p.y + fy * 13, 8, w.dmg + pw, 2, 'stun'); swingFx(p, wid, p.atkDur); sfx('swing'); G.shake = Math.max(G.shake, .06); lunge(p, 1); break;
-    case 'flask': {
-      let n = 0; while (n < w.range && !solidT(tx(p) + fx * (n + 1), ty(p) + fy * (n + 1))) n++; if (n < 1) n = 1;
-      const x = tx(p) + fx * n, y = ty(p) + fy * n; G.fx.push({ k: 'lob', x0: p.x, y0: p.y, x1: x * TS + 8, y1: y * TS + 8, t: .35, dur: .35 });
-      for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { if (solidT(x + a, y + b)) { const t = tileAt(x + a, y + b); if (t === T.CRATE || t === T.BARREL) breakTile(x + a, y + b, p); continue; } G.fires.push({ tx: x + a, ty: y + b, t: 2.2, delay: .35, own: p }); }
-      sfx('menu'); break;
-    }
-    case 'bone': { const q = shoot(p, 'skull', w.spd, w.dmg + pw, w.range + rb, 1); q.home = 7; sfx('shoot'); break; }
-    case 'thorn': for (const o of [-6, 0, 6]) { const q = shoot(p, 'thorn', w.spd, w.dmg + pw, w.range + rb, 1, .5); q.x += lx * o; q.y += ly * o; } sfx('shoot'); break;
-    case 'wand': for (const o of [-4, 4]) { const q = shoot(p, 'ball', w.spd, w.dmg + pw, w.range + rb, 1); q.x += lx * o; q.y += ly * o; q.home = 2.5; } sfx('zap'); break;
-    case 'bow': shoot(p, 'arrow', w.spd, w.dmg + pw, w.range + rb * 1.5, 1); sfx('shoot'); break;
-    case 'crossbow': shoot(p, 'bolt', w.spd, w.dmg + pw, w.range + rb * 1.5, 2); sfx('shoot'); break;
-    case 'ice': shoot(p, 'ice', w.spd, w.dmg + pw, w.range + rb, 1, 2.0); sfx('ice'); break;
-    case 'lightning': {
-      sfx('zap'); const px = tx(p), py = ty(p);
-      for (let d = 0; d < 4; d++) {
-        const tiles = [];
-        for (let i = 1; i <= w.range + rb; i++) {
-          const x = px + DX[d] * i, y = py + DY[d] * i, t = tileAt(x, y);
-          if (SOLID[t]) { if (t === T.CRACK || t === T.CRATE || t === T.BARREL) breakTile(x, y, p); break; }
-          tiles.push([x, y]);
-          entsInTile(x, y, e => { if (e !== p) hurt(e, w.dmg + pw, p.x, p.y, p, 'zap'); });
-        }
-        G.fx.push({ k: 'bolt', tiles, d, ox: px, oy: py, t: .25 });
-      }
-      break;
-    }
-    case 'fire': {
-      sfx('fire');
-      for (const [a, b] of [[1, 0], [2, -1], [2, 0], [2, 1], [3, 0]]) {
-        const x = tx(p) + fx * a + lx * b, y = ty(p) + fy * a + ly * b;
-        let ok = true; for (let s = 1; s <= a; s++) if (solidT(tx(p) + fx * s, ty(p) + fy * s) && tileAt(tx(p) + fx * s, ty(p) + fy * s) !== T.CRATE && tileAt(tx(p) + fx * s, ty(p) + fy * s) !== T.BARREL) ok = false;
-        if (!ok) continue;
-        const t = tileAt(x, y); if (t === T.CRATE || t === T.BARREL) { breakTile(x, y, p); continue; } if (SOLID[t]) continue;
-        G.fires.push({ tx: x, ty: y, t: 2.6, delay: .05 * a, own: p });
-      }
-      break;
-    }
-    case 'orb': {
-      let x = tx(p), y = ty(p); for (let i = 0; i < 3; i++) { if (solidT(x + fx, y + fy)) break; x += fx; y += fy; }
-      G.orbs.push({ tx: x, ty: y, t: 1.2, own: p, len: w.range + rb, dmg: w.dmg + pw }); sfx('menu'); break;
-    }
-  }
-  return true;
-}
 function cycleWeapon(p, d) { if (p.weapons.length > 1) { p.wi = (p.wi + d + p.weapons.length) % p.weapons.length; sfx('menu'); if (!p.ai) floatText(p.x, p.y - 14, WEAPONS[p.weapons[p.wi]].name, 2); } }
 
 // ---------- pickups ----------
@@ -224,9 +147,10 @@ function collect(p, it) {
   if (t === 'gold') { addScore(p, 10, true); p.stats.gold++; sfx('gold'); return true; }
   if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; sfx('gold'); return true; }
   if (t === 'relic') { addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
-  if (t === 'heart') { if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 2); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
+  if (t === 'stone') return takeStone(p, it);
+  if (t === 'heart') { if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
-  if (t === 'arrows') { if (p.ammo >= p.ammoMax) return false; p.ammo = Math.min(p.ammoMax, p.ammo + 8); sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
+  if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'crystal') { if (p.mana >= 100) return false; p.mana = Math.min(100, p.mana + 50); sfx('pick'); floatText(p.x, p.y - 14, '+MANA', 2); return true; }
   if (t === 'power') { if (p.power >= 2) { addScore(p, 30); return true; } p.power++; sfx('pick'); floatText(p.x, p.y - 14, 'POWER UP', 2); return true; }
   if (t === 'range') { if (p.rangeB >= 2) { addScore(p, 30); return true; } p.rangeB++; sfx('pick'); floatText(p.x, p.y - 14, 'RANGE UP', 2); return true; }
@@ -235,19 +159,14 @@ function collect(p, it) {
   if (t === 'hourglass') { if (G.mode === 'last') { addScore(p, 20); return true; } G.bonusTime += 20; sfx('pick'); floatText(p.x, p.y - 14, '+20 SEC', 2); return true; }
   if (t === 'key') { if (p.key) return false; p.key = it.k; sfx('unlock'); floatText(p.x, p.y - 14, (it.k === 'mystic' ? 'MYSTIC KEY' : 'GOLDEN KEY'), 2); return true; }
   if (t === 'cursed') { sfx('warn'); announce('IT WAS CURSED!', 2); for (let i = 0; i < 3; i++) spawnEnemy(mrand.pick(worldPop().p), tx(p) + mrand.int(-1, 1), ty(p) + mrand.int(-1, 1), false); p.slow = 4; return true; }
-  if (t.startsWith('w:')) {
-    const w = t.slice(2); sfx('pick');
-    const have = p.weapons.indexOf(w);
-    if (have >= 0) { p.wi = have; if (WEAPONS[w].ammo) p.ammo = Math.min(p.ammoMax, p.ammo + 6); else if (WEAPONS[w].mana) p.mana = Math.min(100, p.mana + 40); else addScore(p, 20); }
-    else { if (p.weapons.length >= 4) p.weapons[p.wi] = w; else { p.weapons.push(w); p.wi = p.weapons.length - 1; } if (w === 'bow' || w === 'crossbow') p.ammo = Math.max(p.ammo, 10); if (WEAPONS[w].mana) p.mana = Math.max(p.mana, 60); }
-    floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true;
-  }
+  if (t.startsWith('w:')) { const w = t.slice(2); sfx('pick'); giveEquip(p, w); floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true; }
   return false;
 }
 function PNAME(p) { return 'P' + (p.id + 1); }
 function openChest(p, c) {
   c.state = 2; addScore(p, 250, true); p.stats.chests++; sfx('chest');
-  const cx = c.x, cy = c.y; const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
+  const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
+  const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
   if (c.kind === 'royal') { put('w:' + mrand.pick(['lightning', 'orb', 'crossbow', 'fire']), 1); put('power'); put('range'); put('gem', 2); put('heart'); }
   else if (c.kind === 'secret') { put('gem', 3); put('w:' + mrand.pick(WPICKS)); put('gold', 2); }
   else {
@@ -260,8 +179,9 @@ function openChest(p, c) {
 function makePlayer(i, cls, cos, ai) {
   const c = CLASSES[cls], s = STARTS[i];
   return {
-    isPlayer: true, id: i, ai, cls, cos, cl: c, coldRes: c.coldRes || 1, fireRes: c.fireRes || 0, frenzy: 0, magnet: 0, atkBuf: 0, atkDur: .2, atkW: null, flip: 0, attackHeld: false, x: s.x * TS + 8, y: s.y * TS + 8, dir: 2, hp: 10, maxhp: 10, score: 0, weapons: c.start.slice(), wi: 0,
-    ammo: 10 + (c.ammo || 0), ammoMax: 30, mana: 70, regen: c.regen || 4, speed: c.speed || 1, chestT: c.chest || .85, shieldMax: c.shield || 100, shieldE: c.shield || 100, shieldBreak: 0,
+    isPlayer: true, id: i, ai, cls, cos, cl: c, coldRes: c.coldRes || 1, fireRes: c.fireRes || 0, frenzy: 0, magnet: 0, atkBuf: 0, atkDur: .2, atkW: null, flip: 0, attackHeld: false, x: s.x * TS + 8, y: s.y * TS + 8, dir: 2, hp: CFG.hp, maxhp: CFG.hp,
+    stones: CFG.stones.start, aw: null, stoneCd: 0, uses: 0, envCd: 0, dodge: 0, armor: 0, bark: 0, root: 0, chill: 0, ccRes: 0, poison: 0, spBuf: 0, spLvl: 0, atkLvl: 0, charge: 0, sCharge: 0, spHeld: false, blockWas: false, parryW: 0, noParry: 0, plan: null, planGap: 0, score: 0, weapons: c.start.slice(), wi: 0,
+    mana: CFG.mana, regen: c.regen || 4, speed: c.speed || 1, chestT: c.chest || .85, shieldMax: c.shield || 100, shieldE: c.shield || 100, shieldBreak: 0,
     boots: 0, power: 0, rangeB: 0, sh: 0, haste: 0, slow: 0, inv: 1.5, cd: 0, atkT: 0, flash: 0, frozen: 0, blocking: false, key: null, alive: true, out: false, escaped: false,
     respawnT: 0, anim: 0, opening: null, safeX: s.x * TS + 8, safeY: s.y * TS + 8, stats: { kills: 0, deaths: 0, gold: 0, gems: 0, chests: 0, secrets: 0, attacks: 0, hurt: 0 },
     aiT: Math.random() * .3, aiGoal: null, aiPath: null, stuckT: 0, lastX: 0, lastY: 0, aiBlockT: 0, aiSkill: .6 + Math.random() * .4
@@ -279,21 +199,19 @@ function updatePlayer(p, dt) {
   p.frenzy = Math.max(0, p.frenzy - dt); p.magnet = Math.max(0, p.magnet - dt); p.atkBuf = Math.max(0, p.atkBuf - dt); if (p.cl.slowDecay && p.slow > 0) p.slow = Math.max(0, p.slow - dt * p.cl.slowDecay);
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
   p.mana = Math.min(100, p.mana + p.regen * dt);
-  if (p.poison > 0) { p.poison -= dt; p.poT = (p.poT || 0) + dt; if (p.poT >= 1.2) { p.poT = 0; if (p.sh <= 0) { p.hp -= 1; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
+  p.envCd = Math.max(0, p.envCd - dt); combatTimers(p, dt);
+  if (p.poison > 0) { p.poison -= dt; p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt); }
-  p.spCd = Math.max(0, (p.spCd || 0) - dt);
-  const ctl = p.ai ? aiControl(p, dt) : humanControl();
+  const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
   const canAct = p.frozen <= 0;
-  const wasB = p.blocking;
-  p.blocking = canAct && ctl.block && p.shieldBreak <= 0 && p.shieldE > 0;
-  p.noParry = Math.max(0, (p.noParry || 0) - dt); p.parryW = Math.max(0, (p.parryW || 0) - dt); p.counter = Math.max(0, (p.counter || 0) - dt);
-  if (p.blocking && !wasB) p.parryW = p.noParry > 0 ? 0 : .2;     // fresh block = parry window; no spamming
-  if (!p.blocking && wasB) { p.noParry = .4; p.parryW = 0; }
+  p.noParry = Math.max(0, p.noParry - dt); p.parryW = Math.max(0, p.parryW - dt);
+  p.blocking = defendPress(p, ctl);
+  if (ctl.block && !HOLD_DEF[kitOf(p).def.t]) { p.chLock = true; p.sLock = true; p.charge = 0; p.sCharge = 0; }
   // hold attack to lock aim: strafe and back-pedal without turning
-  if (ctl.attack && canAct && !p.blocking) p.holdT = (p.holdT || 0) + dt; else p.holdT = 0;
+  if (ctl.attack && canAct && !p.blocking && !p.ai) p.holdT = (p.holdT || 0) + dt; else p.holdT = 0;
   p.aimLock = p.holdT > .18;
   let mx = ctl.mx, my = ctl.my;
-  if (!canAct) { mx = my = 0; }
+  if (!canAct || p.root > 0) { if (canAct && !p.blocking && (mx || my)) p.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0); mx = my = 0; }
   if (mx || my) {
     let nd = p.dir;
     const ax = Math.abs(mx), ay = Math.abs(my);
@@ -307,7 +225,7 @@ function updatePlayer(p, dt) {
     else nd = my < 0 ? 0 : mx > 0 ? 1 : my > 0 ? 2 : 3;
     mx = Math.sign(mx); my = Math.sign(my);
     if (!p.blocking && !p.aimLock) p.dir = nd;
-    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CHG.slow : 1);
+    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.aw ? CFG.awaken.speed : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
     const ox = p.x, oy = p.y;
     moveEnt(p, mx * sp * dt, my * sp * dt, 5);
     // lane assist: in a corridor, ease onto the lane centre so you never snag on a wall edge
@@ -317,17 +235,13 @@ function updatePlayer(p, dt) {
     }
     p.anim += dt; if (p.opening && (Math.abs(p.x - ox) + Math.abs(p.y - oy) > .5)) p.opening = null;
   } else p.anim = 0;
-  if (p.ai) {
-  if (ctl.attack && !p.attackHeld) p.atkBuf = .16; p.attackHeld = ctl.attack;
-  if (canAct && !p.blocking && (ctl.attack || p.atkBuf > 0)) { const cb = p.counter > 0 && p.cd <= 0; if (cb) p.power++; const r = doAttack(p); if (cb) { p.power--; if (r === true) { p.counter = 0; floatText(p.x, p.y - 14, 'COUNTER!', 2); } } if (r !== undefined) p.atkBuf = 0; }
-    aiSpecial(p, dt);
-  } else combatInput(p, ctl, canAct, dt);
+  combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap) cycleWeapon(p, ctl.swap);
   if (canAct && ctl.interact) interact(p);
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { openChest(p, p.opening.c); p.opening = null; } }
   // tile interactions
   const px = tx(p), py = ty(p), t = tileAt(px, py);
-  if (t === T.PIT) { hurt(p, 2, p.x, p.y, null, 'void'); p.x = p.safeX; p.y = p.safeY; p.inv = Math.max(p.inv, 1); if (p.hp <= 0 && p.alive) killPlayer(p, null, 'void'); }
+  if (t === T.PIT) { hurt(p, 4, p.x, p.y, null, 'void'); return; }
   else if (!G.haz[idx(px, py)]) { p.safeX = px * TS + 8; p.safeY = py * TS + 8; }
   if (t === T.EXIT && G.exitOpen && Math.abs(p.x - (px * TS + 8)) < 6 && Math.abs(p.y - (py * TS + 8)) < 6) tryEscape(p);
   if (p.key === 'gold' || true) { const ax = px + DX[p.dir], ay = py + DY[p.dir]; if (p.key === 'gold' && tileAt(ax, ay) === T.DOOR && (ctl.mx || ctl.my)) { setTile(ax, ay, T.FLOOR); p.key = null; sfx('unlock'); announce('THE VAULT IS OPEN!', 2.5); G.fx.push({ k: 'dust', x: ax * TS + 8, y: ay * TS + 8, t: .4 }); } }
@@ -414,6 +328,7 @@ function updateProjs(dt) {
     const q = G.projs[i];
     if (q.home) { let best = null, bd = 80; const pick = o => { const d = Math.hypot(o.x - q.x, o.y - q.y); if (d < bd) { bd = d; best = o; } }; for (const e of G.enemies) pick(e); for (const o of G.players) if (o !== q.own && o.alive && !o.escaped) pick(o);
       if (best) { const sp = Math.hypot(q.vx, q.vy), a = Math.atan2(best.y - q.y, best.x - q.x), ca = Math.atan2(q.vy, q.vx); let da = ((a - ca + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; da = Math.max(-q.home * dt, Math.min(q.home * dt, da)); q.vx = Math.cos(ca + da) * sp; q.vy = Math.sin(ca + da) * sp; } }
+    if (q.a) { if (!stepAbilityProj(q, dt)) G.projs.splice(i, 1); continue; }
     const sx = q.vx * dt, sy = q.vy * dt;
     q.x += sx; q.y += sy; q.rng -= Math.abs(sx) + Math.abs(sy);
     let dead = q.rng <= 0;
@@ -427,7 +342,7 @@ function updateProjs(dt) {
       if (!dead) for (const p of G.players) {
         if (p === q.own || !p.alive || p.escaped) continue;
         if (Math.abs(p.x - q.x) < 7 && Math.abs(p.y - q.y) < 7) {
-          if (p.blocking && p.parryW > 0 && q.kind !== 'fire' && isFront(p, q.x, q.y)) { q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p'; q.dmg += 1; p.parryW = 0; p.counter = 1.6; sfx('block'); floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 }); break; }
+          if (p.blocking && p.parryW > 0 && q.kind !== 'fire' && kitOf(p).def.t === 'mirror' && isFront(p, q.x, q.y)) { q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p'; q.dmg += 1; p.parryW = 0; sfx('block'); floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 }); break; }
           hurt(p, q.dmg, q.x - q.vx, q.y - q.vy, q.own, q.kind, q.frz); dead = true; break; }
       }
     }
@@ -467,6 +382,7 @@ function dropContent(kind) {
     case 'treasure': { const r = ['gold', 'gold', 'gem', 'gem']; if (mrand.chance(.2)) r.push('relic'); return r; }
     case 'armor': return ['shieldrune', 'shieldrune'];
     case 'legendary': return ['w:' + pick(['lightning', 'orb', 'crossbow']), 'power', 'range'];
+    case 'stone': return ['stone'];
     case 'key': return ['key:gold'];
     case 'mystic': return ['key:mystic'];
     case 'cursed': return ['cursed'];
@@ -519,15 +435,17 @@ function updateDirector(dt) {
   while (G.sched.length && G.time >= G.sched[0][0]) directorEvent(G.sched.shift());
   if (G.burn > 0) { G.burn -= dt; G.burnT -= dt; if (G.burnT <= 0) { G.burnT = 1.6; const pl = dropPool(false); if (pl.length) { const [x, y] = mrand.pick(pl); G.fires.push({ tx: x, ty: y, t: 3, delay: 1.0, own: null }); } if (G.burn <= 0) for (const t of G.W.traps) t.hot = false; } }
   G.extraDropT -= dt; if (G.extraDropT <= 0 && G.time > 15) { G.extraDropT = 26 + mrand.next() * 16; addDrop(mrand.pick(['supply', 'treasure', 'weapon', 'supply', 'mystery']), false); }
+  G.stoneT -= dt; if (G.stoneT <= 0) { G.stoneT = CFG.stones.dropMin + mrand.next() * (CFG.stones.dropMax - CFG.stones.dropMin); if (canStone()) { addDrop('stone', mrand.chance(.5)); announce('MYSTIC STONE INCOMING!', 2.2); sfx('stone_fall'); } }
   // keep a minimum population
   G.popT -= dt; if (G.popT <= 0) { G.popT = 6; if (G.enemies.length < 5) { const s = G.W.spawners.filter(s => !s.sealed && s.state === 'dormant'); if (s.length) mrand.pick(s).t = 0; } }
 }
 
 // ---------- AI warriors ----------
 function aiPass(p) {
-  const canCrack = p.weapons.some(w => WEAPONS[w].brk >= 2);
+  const canCrack = canBreakStone(p);
   return (x, y) => {
     const t = tileAt(x, y);
+    if (G.mines.some(m => m.tx === x && m.ty === y && m.own !== p && m.arm <= 0)) return false;
     if (t === T.WALL || t === T.SPAWN || t === T.ARROW || t === T.GATEC || t === T.PIT) return false;
     if (t === T.CRACK) return canCrack; if (t === T.DOOR) return p.key === 'gold';
     if (G.haz[idx(x, y)] >= 1) return false;
@@ -535,10 +453,7 @@ function aiPass(p) {
   };
 }
 function hasWeapon(p, id) { return p.weapons.indexOf(id); }
-function aiSelectWeapon(p, far, needCrack) {
-  const score = w => { const W = WEAPONS[w]; if (needCrack) return W.brk >= 2 ? 10 : -1; let s = 1; if (W.ammo && p.ammo < W.ammo) return -1; if (W.mana && p.mana < W.mana) return -1; if (far) { s = W.ammo || W.mana ? 5 : 0; if (w === 'lightning') s = 4; } else { s = (!W.ammo && !W.mana) ? (W.dmg >= 2 ? 6 : 5) : W.mana ? 3 : 2; } return s; };
-  let bi = p.wi, bs = score(p.weapons[p.wi]); p.weapons.forEach((w, i) => { const s = score(w); if (s > bs) { bs = s; bi = i; } }); p.wi = bi;
-}
+function canBreakStone(p) { const a = abilityFor(p, 'charged'); return (a.brk || 1) * (a.sd || 1) >= 2; }
 function aiThink(p) {
   const x = tx(p), y = ty(p), pass = aiPass(p), B = bfs(x, y, pass, 70);
   let best = null, bs = 0;
@@ -547,20 +462,20 @@ function aiThink(p) {
   for (const it of G.items) {
     const gx = Math.floor(it.x / TS), gy = Math.floor(it.y / TS); let v = 0; const t = it.type;
     if (t === 'gold') v = 12; else if (t === 'gem') v = 40; else if (t === 'relic') v = 90; else if (t === 'heart') v = p.hp < p.maxhp ? 30 + (p.maxhp - p.hp) * 15 : 0;
-    else if (t === 'arrows') v = p.ammo < 12 && (hasWeapon(p, 'bow') >= 0 || hasWeapon(p, 'crossbow') >= 0) ? 30 : 4; else if (t === 'crystal') v = p.mana < 50 ? 25 : 4;
+    else if (t === 'stone') v = (p.aw || p.stones >= 3 || (it.from === p && it.lockT > 0)) ? 0 : 120 + p.stones * 90; else if (t === 'arrows') v = p.weapons[1] && EQUIP[p.weapons[1]].ammo ? 20 : 0; else if (t === 'crystal') v = p.mana < 50 ? 25 : 4;
     else if (t === 'boots') v = 22; else if (t === 'power' || t === 'range') v = 22; else if (t === 'shieldrune') v = 15; else if (t === 'divine') v = 45; else if (t === 'hourglass') v = 8; else if (t === 'haste' || t === 'frenzy' || t === 'magnet') v = 20;
     else if (t === 'key') v = it.k === 'mystic' ? (G.mode === 'key' ? 200 : 60) : 80; else if (t === 'cursed') v = 6;
     else if (t.startsWith('w:')) v = hasWeapon(p, t.slice(2)) >= 0 ? 6 : 38;
     if (v) consider(gx, gy, v, 'item');
   }
   for (const c of G.W.chests) if (c.state === 0) consider(c.x, c.y, 70, 'chest');
-  for (const s of G.W.secrets) if (!s.found && p.weapons.some(w => WEAPONS[w].brk >= 2)) consider(s.x, s.y, 55, 'secret');
+  for (const s of G.W.secrets) if (!s.found && canBreakStone(p)) consider(s.x, s.y, 55, 'secret');
   if (p.key === 'gold') consider(VAULT.door.x, VAULT.door.y, 120, 'door');
   if (G.exitOpen && (G.mode !== 'key' || p.key === 'mystic')) { const left = G.dur + G.bonusTime - G.time; consider(G.W.exit.x, G.W.exit.y, G.mode === 'key' ? 600 : (left < 45 ? 260 : 25), 'exit'); }
   for (const e of G.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 100) consider(tx(e), ty(e), e.elite ? 25 : 28 * p.aiSkill, 'fight'); }
-  for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < 140 && p.hp >= 5) consider(tx(q), ty(q), 38 * p.aiSkill, 'fight'); }
-  if (p.hp <= 3) { /* flee: add heart interest already weighted */ }
-  p.aiGoal = best;
+  for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (q.aw && !p.aw) continue;   // leave an awakened rival alone
+    if ((d < 140 || q.stones === 2 || p.aw) && p.hp >= 45) consider(tx(q), ty(q), (38 + (q.stones === 2 ? 70 : q.stones * 10) + (p.aw ? 80 : 0)) * p.aiSkill, 'fight'); }
+    p.aiGoal = best;
   p.aiPath = null;
   if (best) {
     const path = []; let c = idx(best.x, best.y);
@@ -569,33 +484,29 @@ function aiThink(p) {
   }
 }
 function aiControl(p, dt) {
-  const ctl = { mx: 0, my: 0, attack: false, block: false, swap: 0, interact: false };
+  const ctl = { mx: 0, my: 0, attack: false, spec: false, block: false, swap: 0, interact: false };
   p.aiT -= dt; if (p.aiT <= 0) { p.aiT = .3 + Math.random() * .2; aiThink(p); }
   const px = tx(p), py = ty(p);
   // stuck detection
   p.stuckT += dt; if (p.stuckT > 1.2) { if (Math.abs(p.x - p.lastX) + Math.abs(p.y - p.lastY) < 3) { p.aiT = 0; p.wander = .6; } p.lastX = p.x; p.lastY = p.y; p.stuckT = 0; }
-  // combat: nearest aligned target
-  let tgt = null, td = 1e9, tIsEnemy = false;
-  const wid = p.weapons[p.wi], W = WEAPONS[wid];
-  const considerT = (e, isE) => {
-    const ex = tx(e), ey = ty(e); let d = null;
-    if (ex === px && Math.abs(ey - py) <= 8 && lineClear(px, py, ex, ey)) d = Math.abs(ey - py); else if (ey === py && Math.abs(ex - px) <= 8 && lineClear(px, py, ex, ey)) d = Math.abs(ex - px); else if (Math.hypot(e.x - p.x, e.y - p.y) < 22) d = 1;
-    if (d !== null && d < td) { td = d; tgt = e; tIsEnemy = isE; }
-  };
-  for (const e of G.enemies) considerT(e, true);
-  if (p.aiSkill > .5) for (const q of G.players) if (q !== p && q.alive && !q.escaped) considerT(q, false);
-  if (tgt) {
-    const dxp = tgt.x - p.x, dyp = tgt.y - p.y;
-    p.dir = Math.abs(dxp) > Math.abs(dyp) ? (dxp > 0 ? 1 : 3) : (dyp > 0 ? 2 : 0);
-    aiSelectWeapon(p, td > 1.5, false);
-    const ww = WEAPONS[p.weapons[p.wi]];
-    if (td <= 1.6 || ww.ammo || ww.mana) { if (Math.random() < .5 + .5 * p.aiSkill) ctl.attack = true; }
-    if (td > 1 && !ww.ammo && !ww.mana) { /* approach via path */ } else if (td <= 2 && !tIsEnemy === false && p.hp <= 3) { }
-    if (p.hp <= 5 && td <= 2 && Math.random() < .02) p.aiBlockT = .5;
+  // combat: hold the planned button, then release it (same rules as a human player)
+  p.planGap = Math.max(0, p.planGap - dt);
+  if (p.plan) {
+    const pl = p.plan; if (pl.face !== undefined) p.dir = pl.face;
+    ctl[pl.btn] = true; pl.hold -= dt; if (pl.hold <= 0) { p.plan = null; p.planGap = .15 + (1 - p.aiSkill) * .6; }
+  } else if (p.planGap <= 0 && p.cd <= .05 && !p.attackHeld && !p.spHeld) {
+    let tgt = null, td = 1e9;
+    const look = e => { const d = Math.abs(tx(e) - px) + Math.abs(ty(e) - py) - (e.isPlayer ? 1 : 0); if (d < td && d <= 12 && (p.aw || !(e.isPlayer && e.aw))) { td = d; tgt = e; } };
+    for (const e of G.enemies) look(e);
+    for (const q of G.players) if (q !== p && q.alive && !q.escaped) look(q);
+    if (tgt) { const c = aiChoose(p, tgt); if (c && Math.random() < .35 + .5 * p.aiSkill) p.plan = c; else p.planGap = .2; }
   }
-  // block incoming projectiles
-  for (const q of G.projs) if (q.own !== p) { const dx = q.x - p.x, dy = q.y - p.y; if (Math.hypot(dx, dy) < 50 && ((Math.abs(dx) < 8 && q.vy * dy < 0) || (Math.abs(dy) < 8 && q.vx * dx < 0))) { if (Math.random() < .03 * p.aiSkill + .01) p.aiBlockT = .5; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); } }
-  if (p.aiBlockT > 0) { p.aiBlockT -= dt; ctl.block = true; ctl.attack = false; }
+  // defend against incoming shots and rivals winding up nearby
+  let threat = null;
+  for (const q of G.projs) if (q.own !== p) { const dx = q.x - p.x, dy = q.y - p.y; if (Math.hypot(dx, dy) < 50 && ((Math.abs(dx) < 8 && q.vy * dy < 0) || (Math.abs(dy) < 8 && q.vx * dx < 0))) threat = q; }
+  if (!threat) for (const q of G.players) if (q !== p && q.alive && (q.charge > .5 || q.sCharge > .5) && Math.hypot(q.x - p.x, q.y - p.y) < 40) threat = q;
+  if (threat && p.shieldE > 25 && Math.random() < .03 * p.aiSkill + .01) { p.aiBlockT = .35; p.plan = null; const dx = threat.x - p.x, dy = threat.y - p.y; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); }
+  if (p.aiBlockT > 0) { p.aiBlockT -= dt; ctl.block = true; ctl.attack = false; ctl.spec = false; }
   // navigation
   if (p.aiPath && p.aiPath.length) {
     let [nx, ny] = p.aiPath[0];
@@ -603,8 +514,8 @@ function aiControl(p, dt) {
     if (nx !== null) {
       const t = tileAt(nx, ny);
       if (t === T.CRATE || t === T.BARREL || t === T.CRACK) {
-        const d = nx > px ? 1 : nx < px ? 3 : ny > py ? 2 : 0; p.dir = d; aiSelectWeapon(p, false, t === T.CRACK);
-        if (WEAPONS[p.weapons[p.wi]].brk >= (t === T.CRACK ? 2 : 1)) ctl.attack = true;
+        const d = nx > px ? 1 : nx < px ? 3 : ny > py ? 2 : 0; p.dir = d;
+        if (!p.plan && p.planGap <= 0 && p.cd <= .05 && !p.attackHeld) p.plan = { btn: 'attack', hold: t === T.CRACK ? chargeTime(p, 'attack') + .06 : .03, face: d };
       } else if (G.haz[idx(nx, ny)] === 1) { /* wait for hazard to pass */ }
       else if (!ctl.block) {
         const cx = nx * TS + 8, cy = ny * TS + 8, dx = cx - p.x, dy = cy - p.y;
@@ -622,7 +533,7 @@ function aiControl(p, dt) {
   }
   if (p.aiGoal && p.aiGoal.kind === 'secret' && p.aiPath && p.aiPath.length <= 1) { }
   if (p.opening) { ctl.mx = ctl.my = 0; }
-  if (Math.random() < .004) aiSelectWeapon(p, false, false);
+  if (p.weapons.length > 1 && p.wi === 0 && !p.aw && Math.random() < .02) ctl.swap = 1;
   return ctl;
 }
 
@@ -634,18 +545,22 @@ function newGame(o) {
   G = {
     seed, W, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
     banner: null, exitOpen: false, over: false, winner: null, df: [null, null, null, null], dfT: 0, haz: new Uint8Array(MW * MH), frenzy: false, burn: 0, burnT: 0, extraDropT: 30, popT: 3,
-    shake: 0, pcolors: o.pcolors !== false, paused: false, endT: 0, auto: !!o.auto
+    shake: 0, pcolors: o.pcolors !== false, paused: false, endT: 0, auto: !!o.auto, lab: !!o.lab,
+    minions: [], fields: [], mines: [], acts: [], warns: [], stoneT: CFG.stones.dropMin, stats: { stones: 0, stolen: 0, awakenings: 0, ults: 0 }
   };
   G.exitOpen = G.mode === 'key';
   // players
   const used = [o.cls]; const aiCls = []; while (aiCls.length < 3) { const c = Math.floor(Math.random() * CLASSES.length); if (c !== o.cls && !aiCls.includes(c)) aiCls.push(c); }
   for (let i = 0; i < 4; i++) { const cls = i === 0 ? o.cls : aiCls[i - 1]; G.players.push(makePlayer(i, cls, i === 0 ? o.cos : Math.floor(Math.random() * 4), i !== 0 || !!o.auto)); }
   G.quest = !!(o.quest && GameModes.quest.progression && QuestSession.cur);   // Arcade never reads a character profile
-  if (G.quest) { const pr = QuestSession.cur.p, me = G.players[0]; me.maxhp = me.hp = Experience.maxhp(pr.level); }
+  if (G.quest) { const pr = QuestSession.cur.p, me = G.players[0]; me.maxhp = me.hp = Experience.maxhp(pr.level) * 10; }
   G.W.traps.forEach(t => { t.s = t.type === 'fall' ? 'solid' : 'dormant'; if (t.type !== 'fall') t.t = (t.t || 0) + 1; });
   for (const it of W.items) tileItem(it.type, it.x, it.y);
   // initial monsters
   populate();
+  { const reach = bfs(STARTS[0].x, STARTS[0].y, (x, y) => !solidT(x, y) || BREAKABLE(tileAt(x, y)) && tileAt(x, y) !== T.CRACK);
+    const pool = dropPool(false).filter(([x, y]) => reach.dist[idx(x, y)] > 8);
+    for (let i = 0; i < CFG.stones.initial && pool.length; i++) { const [x, y] = pool.splice(mrand.int(0, pool.length - 1), 1)[0]; tileItem('stone', x, y); } }
   G.sched = buildSchedule();
   G.redrawAll = () => { };
   return G;
@@ -664,7 +579,7 @@ function updateGame(dt) {
   updateDirector(dt); updateTraps(dt); updateSpawners(dt);
   for (const p of G.players) updatePlayer(p, dt);
   for (const e of G.enemies.slice()) updateEnemy(e, dt);
-  updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
+  updateCombat(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }
   // end conditions
   const alive = G.players.filter(p => p.alive && !p.escaped);
