@@ -335,27 +335,40 @@ const MN = () => (typeof window !== 'undefined' && window.MMNative) || null;
 U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U.upd.info = null; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
-const SET_ROWS = ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune', 'full', 'scale', 'crt', 'touch', 'fps', 'bench', 'lab', 'upd', 'auto'];
+const SET_CATS = [
+  { k: 'sound', name: 'SOUND', desc: 'VOLUME, SOUND CHIP AND MUSIC', rows: ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune'] },
+  { k: 'screen', name: 'SCREEN', desc: 'FULLSCREEN, SCALING, FRAME LIMIT', rows: ['full', 'scale', 'crt', 'fps'] },
+  { k: 'controls', name: 'CONTROLS', desc: 'TOUCH BUTTONS AND BUTTON GUIDE', rows: ['touch', 'guide'] },
+  { k: 'updates', name: 'UPDATES', desc: 'KEEP THE GAME CURRENT', rows: ['upd', 'auto'] },
+  { k: 'tools', name: 'TOOLS', desc: 'COMBAT LAB AND SPEED TEST', rows: ['lab', 'bench'] }
+];
+const setRows = () => U.setCat >= 0 ? SET_CATS[U.setCat].rows : SET_CATS.map(c => c.k);
 const pct = v => Math.round(v * 100) + '%';
 function drawSettings() {
   const pal = WORLDS[U.world].pal, n = MN(), inf = U.upd.info || updInfo(), A = MSE.S;
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(84, 30, 600, 482, pal);
-  T2('SETTINGS', VW / 2, 50, 2, 3, pal, 'c');
-  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
-  SET_ROWS.forEach((k, i) => { const y = 76 + i * 20, sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 4, 568, 19); T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); });
-  if (Perf.bench.last) T2('BENCH: ' + Perf.bench.last, VW / 2, 416, 1, 1, pal, 'c');
-  if (!n) T2('UPDATES WORK IN THE ANDROID APP', VW / 2, 436, 1, 1, pal, 'c'); else { T2('VERSION ' + (inf ? inf.ver : '?'), VW / 2, 432, 1, 1, pal, 'c'); T2('LAST CHECK ' + (inf && inf.last ? inf.last : '-'), VW / 2, 443, 1, 1, pal, 'c'); }
-  T2('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'), VW / 2, 454, 1, 1, pal, 'c');
-  if (U.upd.msg) T2(U.upd.msg, VW / 2, 472, 2, 1, pal, 'c');
-  T2('LEFT/RIGHT: CHANGE   A: SELECT   B: BACK', VW / 2, 490, 1, 1, pal, 'c');
+  const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null;
+  box(84, 70, 600, 400, pal);
+  T2(cat ? cat.name : 'SETTINGS', VW / 2, 90, 2, 3, pal, 'c');
+  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  setRows().forEach((k, i) => {
+    const y = 140 + i * (cat ? 26 : 40), sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 5, 568, cat ? 23 : 34);
+    if (cat) { T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); }
+    else { T2((sel ? '>' : ' ') + SET_CATS[i].name, 112, y, sel ? 0 : 2, 2, pal); T2(SET_CATS[i].desc, 654, y + 4, sel ? 0 : 1, 1, pal, 'r'); }
+  });
+  const note = y => t => T2(t, VW / 2, y, 1, 1, pal, 'c');
+  if (cat && cat.k === 'sound') note(372)('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'));
+  if (cat && cat.k === 'tools' && Perf.bench.last) note(372)('BENCH: ' + Perf.bench.last);
+  if (cat && cat.k === 'updates') { if (!n) note(372)('UPDATES WORK IN THE ANDROID APP'); else { note(362)('VERSION ' + (inf ? inf.ver : '?')); note(376)('LAST CHECK ' + (inf && inf.last ? inf.last : '-')); } if (U.upd.msg) T2(U.upd.msg, VW / 2, 400, 2, 1, pal, 'c'); }
+  T2(cat ? 'LEFT/RIGHT: CHANGE   A: SELECT   B: BACK' : 'A: OPEN   B: BACK', VW / 2, 446, 1, 1, pal, 'c');
 }
 const SCALES = ['fit', 'integer', 'stretch'];
 function updateSettings() {
-  const n = MN(), d = menuNav(); if (d) { U.setCur = (U.setCur + d + SET_ROWS.length) % SET_ROWS.length; sfx('menu'); }
-  const k = SET_ROWS[U.setCur], h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack');
-  if (h || go) {
+  const n = MN(), d = menuNav(); if (d) { U.setCur = (U.setCur + d + setRows().length) % setRows().length; sfx('menu'); }
+  const k = setRows()[U.setCur], h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack');
+  if (!(U.setCat >= 0)) { if (go || h > 0 || Input.pressed('start')) { U.setCat = U.setCur; U.setCur = 0; sfx('ok'); return; } }
+  else if (h || go) {
     const step = h || 1;
     if (['master', 'music', 'sfx', 'amb'].includes(k)) { const key = k === 'amb' ? 'amb' : k; MSE.set(key, Math.max(0, Math.min(1, Math.round((MSE.S[key] + step * .1) * 10) / 10))); sfx('menu'); }
     else if (k === 'chip') { MSE.set('chip', MSE.S.chip === 'strict' ? 'enhanced' : 'strict'); sfx('ok'); }
@@ -369,10 +382,15 @@ function updateSettings() {
     else if (k === 'fps') { const o = [0, 60, 30]; DISP.fps = o[(o.indexOf(DISP.fps) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'bench' && go) { Perf.runBenchmark(60); sfx('ok'); }
     else if (k === 'lab' && go) { startLab(); }
+    else if (k === 'guide' && go) { U.guideBack = 'settings'; U.screen = 'controls'; sfx('ok'); }
     else if (k === 'upd' && go) { if (!n) { U.upd.msg = 'ANDROID APP ONLY'; sfx('hurt'); } else if (!U.upd.busy) { U.upd.busy = true; U.upd.msg = 'CHECKING...'; sfx('ok'); n.update(); } }
     else if (k === 'auto' && n) { const inf = updInfo(); n.setAuto(!(inf && inf.auto)); updInfo(); sfx('menu'); }
   }
-  if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select')) { U.screen = 'title'; U.tuneOn = false; MSE.setWorld('default'); MSE.stop(); sfx('menu'); }
+  if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select')) {
+    if (U.tuneOn) { U.tuneOn = false; MSE.setWorld('default'); MSE.stop(); }
+    if (U.setCat >= 0) { U.setCur = U.setCat; U.setCat = -1; } else U.screen = 'title';
+    sfx('menu');
+  }
 }
 // ---------- online: name, rooms, leaderboard ----------
 const EDCH = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -610,14 +628,14 @@ function updateUI(dt) {
     }
     if (U.cur === 8 && Input.pressed('attack')) quitGame();
     else if (U.cur === 6 && Input.pressed('attack')) { U.screen = 'quest'; U.qCur = 0; U.qNew = null; sfx('ok'); }
-    else if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 7 || Input.pressed('start')) { U.screen = 'select'; U.qNew = null; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 9; sfx('menu'); } }
+    else if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.setCat = -1; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 7 || Input.pressed('start')) { U.screen = 'select'; U.qNew = null; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 9; sfx('menu'); } }
   } else if (U.screen === 'quest') { updateQuest();
   } else if (U.screen === 'qsheet') { updateQSheet();
   } else if (U.screen === 'settings') { updateSettings();
   } else if (U.screen === 'online') { updateOnline();
   } else if (U.screen === 'lobby') { updateLobby();
   } else if (U.screen === 'board') { updateBoard();
-  } else if (U.screen === 'controls') { if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select') || Input.pressed('attack')) { U.screen = 'title'; sfx('menu'); } }
+  } else if (U.screen === 'controls') { if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select') || Input.pressed('attack')) { U.screen = U.guideBack || 'title'; U.guideBack = null; sfx('menu'); } }
   else if (U.screen === 'select') {
     if (U.stage === 0) {
       let n = U.sel; if (Input.pressed('left')) n = (n % 4 + 3) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('right')) n = (n % 4 + 1) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('up')) n = (n + 12) % 16; if (Input.pressed('down')) n = (n + 4) % 16;
