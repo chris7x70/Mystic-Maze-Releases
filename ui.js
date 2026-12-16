@@ -627,7 +627,7 @@ function render() {
     case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
 }
-let last = performance.now(), acc = 0, nextR = 0, rdt = 1 / 60, rdtR = 1 / 60;
+let last = performance.now(), acc = 0, nextR = 0, rdt = 1 / 60, rdtR = 1 / 60, est = 1 / 75;
 // ---- smooth presentation: the simulation runs at a fixed 60 Hz, the picture is interpolated between the last two steps,
 //      so 144 Hz / 120 Hz / 75 Hz screens get a new position on every frame instead of repeated, uneven ones ----
 const INTERP = [['players'], ['enemies'], ['projs']];
@@ -641,11 +641,15 @@ function interpIn(al) {
 }
 function interpOut() { for (let i = 0; i < swapped.length; i += 3) { const e = swapped[i]; e.x = swapped[i + 1]; e.y = swapped[i + 2]; } swapped.length = 0; }
 function frame(now) {
-  rdt = Math.min(.1, (now - last) / 1000); acc += rdt; last = now;
+  rdt = Math.min(.1, (now - last) / 1000); last = now;
+  // screens that run at (about) 60 or 30 Hz: exactly 1 or 2 steps per refresh and draw the newest state, so no added delay and no skipped steps
+  est += (Math.min(rdt, .05) - est) * .05;
+  const lock = Math.abs(est - 1 / 60) < .001 || Math.abs(est - 1 / 30) < .002;
+  if (lock) acc = Math.max(1, Math.min(4, Math.round(rdt * 60))) / 60 + 1e-9; else acc += rdt;
   while (acc >= 1 / 60) { Input.update(); snapPrev(); updateUI(1 / 60); acc -= 1 / 60; }
   let go = true;
   if (DISP.fps) { const iv = 1000 / DISP.fps; go = now >= nextR - 1.5; if (go) nextR = (now - nextR > 2 * iv) ? now + iv : nextR + iv; }   // drift-free pacing (the old test rounded a 60 fps cap down to ~48)
-  if (go) { rdtR = Math.min(.1, Math.max(.001, (now - lastR) / 1000)); lastR = now; interpIn(acc * 60); try { render(); } finally { interpOut(); } }
+  if (go) { rdtR = Math.min(.1, Math.max(.001, (now - lastR) / 1000)); lastR = now; interpIn(lock ? 1 : acc * 60); try { render(); } finally { interpOut(); } }
   requestAnimationFrame(frame);
 }
 let lastR = 0;
