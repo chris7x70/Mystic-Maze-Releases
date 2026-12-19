@@ -24,6 +24,9 @@ function newQuest() {
   U.qBack = 'questmenu'; U.qNew = free; U.qCur = free; U.stage = 0; U.selFrom = 'questmenu'; goScreen('select');
 }
 
+// a secure website may not open plain connections to devices at home, so LAN play cannot work there
+const onWebsite = () => location.protocol === 'https:' && !window.MMNative && !window.MMDesk;
+
 const MENUS = {
   title: { rows: () => [['START GAME', 'QUEST, QUICK MATCH OR PLAY WITH FRIENDS', () => goScreen('start')],
     ['CONTINUE GAME', 'RETURN TO A SAVED ADVENTURE', () => hasSaves() ? openQuests('title') : goScreen('nosaves')],
@@ -34,7 +37,7 @@ const MENUS = {
     ['ONLINE PLAY', 'BATTLE WITH FRIENDS', () => goScreen('play')]] },
   questmenu: { name: 'QUEST MODE', back: 'start', rows: () => [['NEW QUEST', 'CREATE A NEW WARRIOR', newQuest],
     ['LOAD QUEST', hasSaves() ? 'CONTINUE A SAVED ADVENTURE' : 'NO SAVED GAMES YET', () => openQuests('questmenu')]] },
-  play: { name: 'ONLINE PLAY', back: 'start', rows: () => [['LOCAL ARCADE', 'SAME WI-FI. NO INTERNET NEEDED', () => { U.ed = null; goScreen('arcade'); }],
+  play: { name: 'ONLINE PLAY', back: 'start', rows: () => [['LOCAL ARCADE', onWebsite() ? 'NEEDS THE APP OR PC LAUNCHER' : 'SAME WI-FI. NO INTERNET NEEDED', () => { if (onWebsite()) { Sfx.play('hurt'); return; } U.ed = null; goScreen('arcade'); }],
     ['INTERNET PLAY', 'ROOMS AND LEADERBOARD ONLINE', () => { U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); goScreen('online'); }]] },
   nosaves: { name: 'NO SAVED GAMES', back: 'title', rows: () => [['NEW QUEST', 'START YOUR FIRST ADVENTURE', newQuest], ['BACK', '', () => goScreen('title')]] },
   quit: { name: 'QUIT GAME?', back: 'title', rows: () => [['NO, KEEP PLAYING', '', () => goScreen('title')], ['YES, QUIT', '', () => quitGame()]] }

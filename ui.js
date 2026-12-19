@@ -6,12 +6,13 @@ cv.width = VW; cv.height = VH;
 const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
-  const on = document.body.classList.contains('touch'), pw = on ? Math.round(Math.max(118, Math.min(230, innerWidth * .15))) : 0, iw = innerWidth - pw * 2;
+  const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
+  const on = document.body.classList.contains('touch'), pw = on ? Math.round(Math.max(118, Math.min(230, sw * .15))) : 0, iw = sw - pw * 2;
   document.documentElement.style.setProperty('--pw', pw + 'px');
-  document.documentElement.style.setProperty('--bs', Math.min([.85, 1, 1.15][DISP.bsize] ?? 1, Math.max(.6, pw / 140), Math.max(.6, innerHeight / 520)));
+  document.documentElement.style.setProperty('--bs', Math.min([.85, 1, 1.15][DISP.bsize] ?? 1, Math.max(.6, pw / 140), Math.max(.6, sh / 560)));
   document.body.classList.toggle('lefty', DISP.hand === 'left');
-  let w, h; const ax = iw / VW, ay = innerHeight / VH;
-  if (DISP.scale === 'stretch') { w = iw; h = innerHeight; }
+  let w, h; const ax = iw / VW, ay = sh / VH;
+  if (DISP.scale === 'stretch') { w = iw; h = sh; }
   else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(VW * s); h = Math.floor(VH * s); }
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const r = cv.getBoundingClientRect(); crtEl.style.display = DISP.crt ? 'block' : 'none'; crtEl.style.left = r.left + 'px'; crtEl.style.top = r.top + 'px'; crtEl.style.width = r.width + 'px'; crtEl.style.height = r.height + 'px';
