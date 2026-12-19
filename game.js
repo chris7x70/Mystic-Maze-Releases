@@ -119,7 +119,7 @@ function killPlayer(p, owner, kind) {
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (p.key) { spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
   if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
-  if (G.mode === 'last') { p.out = true; } else p.respawnT = 4;
+  if (G.mode === 'last') { p.out = true; p.outT = G.time; } else p.respawnT = 4;
 }
 function respawn(p) {
   const s = STARTS[p.id]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
@@ -251,7 +251,7 @@ function updatePlayer(p, dt) {
 }
 function tryEscape(p) {
   if (G.mode === 'key' && p.key !== 'mystic') { if (!p.warnedKey) { floatText(p.x, p.y - 14, 'NEED MYSTIC KEY', 2); p.warnedKey = 1; setTimeout(() => p.warnedKey = 0, 2000); } return; }
-  p.escaped = true; addScore(p, 1000, true); sfx('win'); announce(PNAME(p) + ' ESCAPED!', 2.5);
+  p.escaped = true; p.escT = G.time; addScore(p, 1000, true); sfx('win'); announce(PNAME(p) + ' ESCAPED!', 2.5);
   if (G.mode === 'key') G.winner = p;
 }
 function interact(p) {
@@ -593,6 +593,10 @@ function endGame() {
   if (G.over) return; G.over = true; G.endT = 0;
   const arr = G.players.slice();
   if (G.mode === 'last') { const surv = arr.filter(p => !p.out); if (surv.length === 1) { surv[0].score += 1000; } }
-  arr.sort((a, b) => b.score - a.score);
+  if (G.mode === 'last') {   // survival decides: escaped first (earliest out), then still alive (most health), then eliminated (outlasted longest). Score never decides.
+    const rk = p => p.escaped ? 3e6 - p.escT : !p.out ? 2e6 + p.hp : 1e6 + (p.outT || 0);
+    arr.sort((a, b) => rk(b) - rk(a) || b.score - a.score);
+    if (!G.winner) G.winner = arr[0];
+  } else arr.sort((a, b) => b.score - a.score);
   G.winner = G.winner || arr[0]; G.ranking = arr; sfx('win');
 }
