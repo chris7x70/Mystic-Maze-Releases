@@ -9,7 +9,8 @@ function fit() {
   const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
   const on = document.body.classList.contains('touch'), pw = on ? Math.round(Math.max(118, Math.min(230, sw * .15))) : 0, iw = sw - pw * 2;
   document.documentElement.style.setProperty('--pw', pw + 'px');
-  document.documentElement.style.setProperty('--bs', Math.min([.85, 1, 1.15][DISP.bsize] ?? 1, Math.max(.6, pw / 140), Math.max(.6, sh / 560)));
+  document.documentElement.style.setProperty('--ph', sh + 'px');
+  document.documentElement.style.setProperty('--bs', ([.85, 1, 1.15][DISP.bsize] ?? 1) * clamp(Math.min(pw / 140, sh / 520), .8, 1.35));
   document.body.classList.toggle('lefty', DISP.hand === 'left');
   let w, h; const ax = iw / VW, ay = sh / VH;
   if (DISP.scale === 'stretch') { w = iw; h = sh; }
@@ -690,45 +691,12 @@ let lastR = 0;
   const root = document.getElementById('touch'); if (!root) return;
   const show = () => { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); fit(); } };
   const hide = () => { if (document.body.classList.contains('touch')) { document.body.classList.remove('touch'); fit(); } };
-  // panels wear the current world's colours; attack and magic buttons fill as they charge
-  const css = document.documentElement.style; let worn = '';
-  setInterval(() => {
-    if (!document.body.classList.contains('touch')) return;
-    const inGame = G && /game|pause|results|versus/.test(U.screen), pal = inGame ? G.pal : WORLDS[U.world].pal;
-    if (worn !== pal.join()) { worn = pal.join(); pal.forEach((c, i) => css.setProperty('--c' + i, c)); }
-    const p = U.screen === 'game' && G.players[G.me || 0];
-    for (const [b, btn, v] of [['attack', 'attack', 'charge'], ['swap', 'spec', 'sCharge']]) { const el = root.querySelector('[data-b="' + b + '"]'), t = p && p[v] > .12 ? Math.min(1, p[v] / chargeTime(p, btn)) : 0; el.style.setProperty('--q', Math.round(t * 100) + '%'); }
-  }, 50);
   window.applyTouch = force => { if (DISP.touch === 'on') show(); else if (DISP.touch === 'off') { hide(); Input.src.touch.clear(); } else if (force) hide(); };
   let corner = [];   // escape hatch: triple-tap the top-left corner to bring the buttons back
   addEventListener('touchstart', e => { const t = e.touches && e.touches[0]; if (t && t.clientX < 70 && t.clientY < 70) { const n = Date.now(); corner = corner.filter(x => n - x < 2000); corner.push(n); if (corner.length >= 3) { corner = []; DISP.touch = 'auto'; saveDisp(); show(); } } if (DISP.touch !== 'off') show(); }, { passive: true });
   // AUTO: a controller, keyboard or the handheld's own buttons take over and the on-screen buttons disappear
   setInterval(() => { if (DISP.touch === 'auto' && document.body.classList.contains('touch') && (Input.src.kb.size || Input.src.nat.size || Input.src.pad.size)) hide(); }, 250);
   setTimeout(() => window.applyTouch && window.applyTouch(false), 0);
-  // ---- floating analog joystick (all directions); also drives menus via the digital buttons ----
-  (function () {
-    const zone = document.getElementById('joy'), base = document.getElementById('joyBase'), knob = document.getElementById('joyKnob'); if (!zone) return;
-    const R = 55, DIRS = ['up', 'down', 'left', 'right']; let pid = null, cx = 0, cy = 0;
-    const baseHome = () => { base.style.left = base.style.bottom = base.style.top = knob.style.left = knob.style.top = ''; };
-    const release = () => { pid = null; window.__joy(0, 0); DIRS.forEach(d => Input.src.touch.delete(d)); baseHome(); };
-    const move = e => {
-      let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy); if (m > R) { dx *= R / m; dy *= R / m; }
-      knob.style.left = (32 + dx) + 'px'; knob.style.top = (32 + dy) + 'px';
-      const x = dx / R, y = dy / R; window.__joy(x, y);
-      const T = Input.src.touch, big = Math.hypot(x, y) > 0.5, horiz = Math.abs(x) >= Math.abs(y);
-      DIRS.forEach(d => T.delete(d)); if (big) T.add(horiz ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
-    };
-    zone.addEventListener('pointerdown', e => {
-      e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { zone.setPointerCapture(pid); } catch (x) { } Sfx.unlock();
-      const zr = zone.getBoundingClientRect(); cx = Math.min(Math.max(e.clientX, zr.left + R), zr.right - R); cy = Math.min(Math.max(e.clientY, zr.top + R), zr.bottom - R);   // stick re-centres where you touch
-      base.style.left = (cx - zr.left - 65) + 'px'; base.style.bottom = (zr.bottom - cy - 65) + 'px'; base.style.top = '';
-      move(e);
-    });
-    zone.addEventListener('pointermove', e => { if (e.pointerId === pid) { e.preventDefault(); move(e); } });
-    zone.addEventListener('pointerup', e => { if (e.pointerId === pid) release(); });
-    zone.addEventListener('pointercancel', e => { if (e.pointerId === pid) release(); });
-    addEventListener('blur', release);
-  })();
   root.querySelectorAll('[data-b]').forEach(el => {
     const b = el.dataset.b; const on = e => { e.preventDefault(); Input.src.touch.add(b); Sfx.unlock(); el.classList.add('on'); }; const off = e => { e.preventDefault(); Input.src.touch.delete(b); el.classList.remove('on'); };
     el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);

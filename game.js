@@ -219,12 +219,16 @@ function updatePlayer(p, dt) {
     if (mx && my) {
       // analog stick: follow the dominant axis; diagonal: turn onto the other axis, unless that way is walled
       const hd = mx > 0 ? 1 : 3, vd = my > 0 ? 2 : 0, curH = p.dir === 1 || p.dir === 3;
-      if (Math.abs(ax - ay) > .3) nd = ax > ay ? hd : vd;
-      else { const turn = curH ? vd : hd, keep = curH ? hd : vd; nd = (!blocked(p.x + DX[turn] * 2, p.y + DY[turn] * 2, 5) || blocked(p.x + DX[keep] * 2, p.y + DY[keep] * 2, 5)) ? turn : keep; }
-      mx = DX[nd]; my = DY[nd];
+      if (Math.abs(ax - ay) > .3) { nd = ax > ay ? hd : vd; mx = DX[nd]; my = DY[nd]; }
+      else {
+        const openH = !blocked(p.x + DX[hd] * 2, p.y, 5), openV = !blocked(p.x, p.y + DY[vd] * 2, 5);
+        if (openH !== openV) { nd = openH ? hd : vd; mx = DX[nd]; my = DY[nd]; }
+        else { if (p.dir !== hd && p.dir !== vd) nd = curH ? vd : hd; mx = DX[hd]; my = DY[vd]; }
+      }
     }
     else nd = my < 0 ? 0 : mx > 0 ? 1 : my > 0 ? 2 : 3;
     mx = Math.sign(mx); my = Math.sign(my);
+    if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
     if (!p.blocking && !p.aimLock) p.dir = nd;
     const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.aw ? CFG.awaken.speed : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
     const ox = p.x, oy = p.y;
