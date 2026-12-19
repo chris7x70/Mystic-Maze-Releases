@@ -3,11 +3,15 @@
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 cv.width = VW; cv.height = VH;
-const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
+const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
-  let w, h; const ax = innerWidth / VW, ay = innerHeight / VH;
-  if (DISP.scale === 'stretch') { w = innerWidth; h = innerHeight; }
+  const on = document.body.classList.contains('touch'), pw = on ? Math.round(Math.max(118, Math.min(230, innerWidth * .15))) : 0, iw = innerWidth - pw * 2;
+  document.documentElement.style.setProperty('--pw', pw + 'px');
+  document.documentElement.style.setProperty('--bs', Math.min([.85, 1, 1.15][DISP.bsize] ?? 1, Math.max(.6, pw / 140), Math.max(.6, innerHeight / 520)));
+  document.body.classList.toggle('lefty', DISP.hand === 'left');
+  let w, h; const ax = iw / VW, ay = innerHeight / VH;
+  if (DISP.scale === 'stretch') { w = iw; h = innerHeight; }
   else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(VW * s); h = Math.floor(VH * s); }
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const r = cv.getBoundingClientRect(); crtEl.style.display = DISP.crt ? 'block' : 'none'; crtEl.style.left = r.left + 'px'; crtEl.style.top = r.top + 'px'; crtEl.style.width = r.width + 'px'; crtEl.style.height = r.height + 'px';
@@ -70,7 +74,7 @@ const ZOOMS = [1, 2, 3];
 function camUpdate() {
   const z = ZOOMS[U.zoom];
   if (z === 1) { G.cx = 0; G.cy = 0; G.cz = 1; return 1; }
-  const vw = VW / z, vh = MH * TS / z, p = G.players[0];
+  const vw = VW / z, vh = MH * TS / z, p = G.players[G.follow !== undefined ? G.follow : G.me || 0];
   const tX = clamp(p.x - vw / 2, 0, VW - vw), tY = clamp(p.y - vh / 2, 0, MH * TS - vh);
   if (G.cz !== z || G.cx === undefined) { G.cx = tX; G.cy = tY; G.cz = z; } else { const k = 1 - Math.pow(.8, rdtR * 60); G.cx += (tX - G.cx) * k; G.cy += (tY - G.cy) * k; }
   return z;
@@ -79,10 +83,11 @@ function camUpdate() {
 function drawArrows(z, cx, cy) {
   const pal = G.pal, fl = Math.floor(G.time * 6) % 2, targets = [];
   for (const d of G.drops) targets.push([d.tx * TS + 8, d.ty * TS + 8, pal[2], fl]);
-  for (const p of G.players) if (p !== G.players[0] && p.alive && !p.escaped) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
+  const me = G.players[G.follow !== undefined ? G.follow : G.me || 0];
+  for (const p of G.players) if (p !== me && p.alive && !p.escaped) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
   for (const e of G.enemies) if (e.guardian) targets.push([e.x, e.y, pal[2], fl]);
   for (const it of G.items) if (it.type === 'key' || it.type === 'stone') targets.push([it.x, it.y, pal[2], fl]);
-  if (G.players[0].cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - G.players[0].x, ch.y * TS + 8 - G.players[0].y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
+  if (me.cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - me.x, ch.y * TS + 8 - me.y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
   const vx0 = 0, vy0 = OY, vw = VW, vh = MH * TS, m = 10;
   for (const [wx, wy, col, blink] of targets) {
     const sx = (wx - cx) * z, sy = OY + (wy - cy) * z;
@@ -153,7 +158,7 @@ function drawGame() {
   if (z > 1) drawArrows(z, cx0, cy0);
   drawHUD();
   if (G.lab) drawLab();
-  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2('ZOOM ' + ZOOMS[U.zoom] + 'X', 8, VH - 14, 2, 1, pal); }
+  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, VH - 14, 2, 1, pal); }
   if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), y = OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], PCOL[p.id], G.pal[2]] : G.pal; }
@@ -303,6 +308,7 @@ function drawHUD() {
 function menuNav(n) {
   let d = 0; if (Input.pressed('down')) d = 1; if (Input.pressed('up')) d = -1; return d;
 }
+const TITLE_ORDER = [0, 1, 2, 3, 4, 9, 5, 6, 7, 8];   // the order rows appear on screen
 function drawTitle() {
   const wd = WORLDS[U.world], pal = wd.pal;
   rectF('#000', 0, 0, VW, VH);
@@ -311,10 +317,10 @@ function drawTitle() {
   box(bx, by, bw, bh, pal);
   T2('MYSTIC MAZE', VW / 2, by + 24, 2, 7, pal, 'c');
   T2('FOUR WARRIORS. ONE MAZE.', VW / 2, by + 86, 1, 2, pal, 'c');
-  const rows = ['MODE', 'WORLD', 'COLORS', 'CONTROLS', 'SETTINGS', 'ONLINE', 'QUEST MODE', 'START', 'QUIT GAME'];
+  const rows = ['MODE', 'WORLD', 'COLORS', 'CONTROLS', 'SETTINGS', 'ONLINE', 'QUEST MODE', 'START', 'QUIT GAME', 'LOCAL ARCADE'];
   const vals = [MODES[U.mode].name, wd.name, U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', '', '', '', '', '', ''];
-  for (let i = 0; i < rows.length; i++) {
-    const y = by + 116 + i * 22, sel = U.cur === i;
+  for (let n = 0; n < rows.length; n++) {
+    const i = TITLE_ORDER[n], y = by + 112 + n * 21, sel = U.cur === i;
     if (sel) rectF(pal[1], bx + 14, y - 3, bw - 28, 20);
     T2((sel ? '>' : ' ') + rows[i], bx + 24, y, sel ? 0 : 2, 2, pal);
     if (i < 3) { T2(vals[i], bx + 190, y, sel ? 0 : 2, 2, pal); if (sel) { T2('<', bx + 172, y, 0, 2, pal); T2('>', bx + bw - 34, y, 0, 2, pal); } }
@@ -339,9 +345,9 @@ function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSO
 const SET_CATS = [
   { k: 'sound', name: 'SOUND', desc: 'VOLUME, SOUND CHIP AND MUSIC', rows: ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune'] },
   { k: 'screen', name: 'SCREEN', desc: 'FULLSCREEN, SCALING, FRAME LIMIT', rows: ['full', 'scale', 'crt', 'fps'] },
-  { k: 'controls', name: 'CONTROLS', desc: 'TOUCH BUTTONS AND BUTTON GUIDE', rows: ['touch', 'guide'] },
+  { k: 'controls', name: 'CONTROLS', desc: 'TOUCH BUTTONS AND BUTTON GUIDE', rows: ['touch', 'hand', 'bsize', 'guide'] },
   { k: 'updates', name: 'UPDATES', desc: 'KEEP THE GAME CURRENT', rows: ['upd', 'auto'] },
-  { k: 'tools', name: 'TOOLS', desc: 'COMBAT LAB AND SPEED TEST', rows: ['lab', 'bench'] }
+  { k: 'tools', name: 'TOOLS', desc: 'COMBAT LAB AND SPEED TEST', rows: ['netov', 'netlog', 'lab', 'bench'] }
 ];
 const setRows = () => U.setCat >= 0 ? SET_CATS[U.setCat].rows : SET_CATS.map(c => c.k);
 const pct = v => Math.round(v * 100) + '%';
@@ -351,8 +357,8 @@ function drawSettings() {
   const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null;
   box(84, 70, 600, 400, pal);
   T2(cat ? cat.name : 'SETTINGS', VW / 2, 90, 2, 3, pal, 'c');
-  const val = { master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  const val = { netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'SCALING', crt: 'CRT FILTER', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   setRows().forEach((k, i) => {
     const y = 140 + i * (cat ? 26 : 40), sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 5, 568, cat ? 23 : 34);
     if (cat) { T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); }
@@ -379,6 +385,10 @@ function updateSettings() {
     else if (k === 'full') { toggleFS(); sfx('ok'); }
     else if (k === 'scale') { DISP.scale = SCALES[(SCALES.indexOf(DISP.scale) + step + 3) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'crt') { DISP.crt = DISP.crt ? 0 : 1; saveDisp(); sfx('menu'); }
+    else if (k === 'netov') { NET.toggle(); sfx('menu'); }
+    else if (k === 'netlog') { if (go) { U.screen = 'netlog'; sfx('ok'); } }
+    else if (k === 'hand') { DISP.hand = DISP.hand === 'left' ? 'right' : 'left'; saveDisp(); sfx('menu'); }
+    else if (k === 'bsize') { DISP.bsize = (DISP.bsize + (step > 0 ? 1 : 2)) % 3; saveDisp(); sfx('menu'); }
     else if (k === 'touch') { const o = ['auto', 'on', 'off']; DISP.touch = o[(o.indexOf(DISP.touch) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); applyTouch(true); sfx('menu'); }
     else if (k === 'fps') { const o = [0, 60, 30]; DISP.fps = o[(o.indexOf(DISP.fps) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'bench' && go) { Perf.runBenchmark(60); sfx('ok'); }
@@ -622,16 +632,17 @@ function musicTick(dt) {
 function updateUI(dt) {
   U.menuT += dt; try { musicTick(dt); } catch (e) { }
   if (U.screen === 'title') {
-    const d = menuNav(); if (d) { U.cur = (U.cur + d + 9) % 9; sfx('menu'); }
+    const d = menuNav(); if (d) { U.cur = TITLE_ORDER[(TITLE_ORDER.indexOf(U.cur) + d + 10) % 10]; sfx('menu'); }
     let h = 0; if (Input.pressed('left')) h = -1; if (Input.pressed('right')) h = 1;
     if (h) {
       if (U.cur === 0) { U.mode = (U.mode + h + MODES.length) % MODES.length; sfx('menu'); }
       else if (U.cur === 1) { U.world = (U.world + h + WORLDS.length) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); }
       else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); }
     }
-    if (U.cur === 8 && Input.pressed('attack')) quitGame();
+    if (U.cur === 9 && (Input.pressed('attack') || Input.pressed('start'))) { U.screen = 'arcade'; U.ed = null; sfx('ok'); }
+    else if (U.cur === 8 && Input.pressed('attack')) quitGame();
     else if (U.cur === 6 && Input.pressed('attack')) { U.screen = 'quest'; U.qCur = 0; U.qNew = null; sfx('ok'); }
-    else if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.setCat = -1; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 7 || Input.pressed('start')) { U.screen = 'select'; U.qNew = null; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = (U.cur + 1) % 9; sfx('menu'); } }
+    else if (Input.pressed('attack') || Input.pressed('start')) { if (U.cur === 3) { U.screen = 'controls'; sfx('ok'); } else if (U.cur === 4) { U.screen = 'settings'; U.setCur = 0; U.setCat = -1; U.upd.info = null; sfx('ok'); } else if (U.cur === 5) { U.screen = 'online'; U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); sfx('ok'); } else if (U.cur === 7 || Input.pressed('start')) { U.screen = 'select'; U.qNew = null; U.stage = 0; sfx('ok'); } else if (U.cur === 2) { U.pcolors = !U.pcolors; sfx('menu'); } else { U.cur = TITLE_ORDER[(TITLE_ORDER.indexOf(U.cur) + 1) % 10]; sfx('menu'); } }
   } else if (U.screen === 'quest') { updateQuest();
   } else if (U.screen === 'qsheet') { updateQSheet();
   } else if (U.screen === 'settings') { updateSettings();
@@ -701,8 +712,17 @@ let lastR = 0;
 // touch overlay
 (function () {
   const root = document.getElementById('touch'); if (!root) return;
-  const show = () => document.body.classList.add('touch');
-  const hide = () => document.body.classList.remove('touch');
+  const show = () => { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); fit(); } };
+  const hide = () => { if (document.body.classList.contains('touch')) { document.body.classList.remove('touch'); fit(); } };
+  // panels wear the current world's colours; attack and magic buttons fill as they charge
+  const css = document.documentElement.style; let worn = '';
+  setInterval(() => {
+    if (!document.body.classList.contains('touch')) return;
+    const inGame = G && /game|pause|results|versus/.test(U.screen), pal = inGame ? G.pal : WORLDS[U.world].pal;
+    if (worn !== pal.join()) { worn = pal.join(); pal.forEach((c, i) => css.setProperty('--c' + i, c)); }
+    const p = U.screen === 'game' && G.players[G.me || 0];
+    for (const [b, btn, v] of [['attack', 'attack', 'charge'], ['swap', 'spec', 'sCharge']]) { const el = root.querySelector('[data-b="' + b + '"]'), t = p && p[v] > .12 ? Math.min(1, p[v] / chargeTime(p, btn)) : 0; el.style.setProperty('--q', Math.round(t * 100) + '%'); }
+  }, 50);
   window.applyTouch = force => { if (DISP.touch === 'on') show(); else if (DISP.touch === 'off') { hide(); Input.src.touch.clear(); } else if (force) hide(); };
   let corner = [];   // escape hatch: triple-tap the top-left corner to bring the buttons back
   addEventListener('touchstart', e => { const t = e.touches && e.touches[0]; if (t && t.clientX < 70 && t.clientY < 70) { const n = Date.now(); corner = corner.filter(x => n - x < 2000); corner.push(n); if (corner.length >= 3) { corner = []; DISP.touch = 'auto'; saveDisp(); show(); } } if (DISP.touch !== 'off') show(); }, { passive: true });
@@ -713,11 +733,11 @@ let lastR = 0;
   (function () {
     const zone = document.getElementById('joy'), base = document.getElementById('joyBase'), knob = document.getElementById('joyKnob'); if (!zone) return;
     const R = 55, DIRS = ['up', 'down', 'left', 'right']; let pid = null, cx = 0, cy = 0;
-    const baseHome = () => { base.style.left = '35px'; base.style.bottom = '35px'; base.style.top = ''; knob.style.left = '35px'; knob.style.top = '35px'; };
+    const baseHome = () => { base.style.left = base.style.bottom = base.style.top = knob.style.left = knob.style.top = ''; };
     const release = () => { pid = null; window.__joy(0, 0); DIRS.forEach(d => Input.src.touch.delete(d)); baseHome(); };
     const move = e => {
       let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy); if (m > R) { dx *= R / m; dy *= R / m; }
-      knob.style.left = (35 + dx) + 'px'; knob.style.top = (35 + dy) + 'px';
+      knob.style.left = (32 + dx) + 'px'; knob.style.top = (32 + dy) + 'px';
       const x = dx / R, y = dy / R; window.__joy(x, y);
       const T = Input.src.touch, big = Math.hypot(x, y) > 0.5, horiz = Math.abs(x) >= Math.abs(y);
       DIRS.forEach(d => T.delete(d)); if (big) T.add(horiz ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
@@ -726,7 +746,7 @@ let lastR = 0;
       e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { zone.setPointerCapture(pid); } catch (x) { } Sfx.unlock();
       const zr = zone.getBoundingClientRect(); cx = Math.min(Math.max(e.clientX, zr.left + R), zr.right - R); cy = Math.min(Math.max(e.clientY, zr.top + R), zr.bottom - R);   // stick re-centres where you touch
       base.style.left = (cx - zr.left - 65) + 'px'; base.style.bottom = (zr.bottom - cy - 65) + 'px'; base.style.top = '';
-      knob.style.left = (35) + 'px'; knob.style.top = '35px'; move(e);
+      move(e);
     });
     zone.addEventListener('pointermove', e => { if (e.pointerId === pid) { e.preventDefault(); move(e); } });
     zone.addEventListener('pointerup', e => { if (e.pointerId === pid) release(); });

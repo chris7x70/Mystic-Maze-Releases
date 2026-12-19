@@ -140,7 +140,7 @@ function drawVersus() {
   G.players.forEach((p, i) => {
     const e = Math.min(1, Math.max(0, (t - .12 - i * .16) / .35)), k = 1 - (1 - e) * (1 - e);
     if (e <= 0) return;
-    const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), me = !p.ai && p.id === 0;
+    const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), me = !G.tv && p.id === (G.me || 0);
     ctx.globalAlpha = k;
     rectF(me ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6);
     rectF(PCOL[p.id], x + 3, y + 3, cw - 6, 22);
