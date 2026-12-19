@@ -77,3 +77,43 @@ function drawLab() {
   const lines = ['COMBAT LAB - ' + k.name + (p.aw ? ' / ' + k.form : ''), row('A ', a), row('A+', b), row('X ', m), row('X+', n), 'B  ' + k.def.n + ' GUARD ' + k.def.cost, 'HP ' + Math.round(p.hp) + ' MP ' + Math.round(p.mana) + ' GUARD ' + Math.round(p.shieldE) + (p.aw ? ' ENERGY ' + Math.round(p.aw.e) : ' STONES ' + p.stones) + (G.lastHit ? '  LAST HIT ' + G.lastHit.dmg : ''), 'L/R WARRIOR  Y STONE  START QUIT'];
   lines.forEach((s, i) => T2(s, 18, VH - 104 + i * 12, i === 0 ? 2 : 1, 1, pal));
 }
+
+// ---------- pre-match screen: who is in the ring ----------
+const VS_TIME = 2.6, VS_SKIP = .5;
+function startVersus() { U.screen = 'versus'; U.vsT = 0; }
+function updateVersus(dt) {
+  U.vsT += dt;
+  const any = Input.pressed('attack') || Input.pressed('start');
+  if (U.vsT >= VS_TIME || (U.vsT > VS_SKIP && any)) { U.screen = 'game'; return; }
+  if (Input.pressed('block') && U.vsT > VS_SKIP) { U.screen = 'game'; }
+}
+function drawVersus() {
+  const pal = G.pal, t = U.vsT, mode = MODES.find(m => m.id === G.mode) || MODES[0];
+  rectF(pal[0], 0, 0, VW, VH);
+  for (let i = 0; i < 70; i++) { const x = (i * 97 + Math.floor(t * 12 * (1 + i % 3))) % VW, y = (i * 53) % VH; rectF(pal[1], x, y, 2, 2); }   // drifting embers
+  rectF(pal[1], 0, 96, VW, 2); rectF(pal[1], 0, VH - 96, VW, 2);
+  T2(mode.name, VW / 2, 44, 2, 3, pal, 'c');
+  T2(WORLDS[G.worldIdx].name, VW / 2, 76, 1, 2, pal, 'c');
+  const cw = 168, gap = 12, x0 = (VW - (cw * 4 + gap * 3)) / 2, y0 = 148, ch = 240;
+  G.players.forEach((p, i) => {
+    const e = Math.min(1, Math.max(0, (t - .12 - i * .16) / .35)), k = 1 - (1 - e) * (1 - e);
+    if (e <= 0) return;
+    const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), me = !p.ai && p.id === 0;
+    ctx.globalAlpha = k;
+    rectF(me ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6);
+    rectF(PCOL[p.id], x + 3, y + 3, cw - 6, 22);
+    T2(me ? 'YOU' : p.ai ? 'CPU' : 'P' + (p.id + 1), x + cw / 2, y + 8, 0, 2, pal, 'c');
+    rectF(pal[1], x + 30, y + 36, cw - 60, cw - 60);
+    const bob = Math.floor(t * 3) % 2;
+    ctx.drawImage(Spr.get('warrior', [pal[0], PCOL[p.id], pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: bob }), x + 36, y + 42 - bob * 2, cw - 72, cw - 72);
+    const kit = KITS[p.cls];
+    T2(kit.name, x + cw / 2, y + 156, 2, 2, pal, 'c');
+    T2(kit.def.n, x + cw / 2, y + 182, 1, 1, pal, 'c');
+    T2('AWAKENS AS', x + cw / 2, y + 202, 1, 1, pal, 'c');
+    T2(kit.form, x + cw / 2, y + 214, 2, 1, pal, 'c');
+    ctx.globalAlpha = 1;
+  });
+  T2(mode.desc, VW / 2, VH - 80, 1, 2, pal, 'c');
+  T2('SEED ' + (G.seed || ''), 24, VH - 24, 1, 1, pal);
+  if (t > VS_SKIP) T2('PRESS ANY BUTTON', VW - 24, VH - 24, 1, Math.floor(t * 3) % 2 ? 1 : 2, pal, 'r');
+}

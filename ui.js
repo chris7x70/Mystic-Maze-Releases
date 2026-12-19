@@ -582,7 +582,7 @@ function drawResults() {
 function startMatch(extra) {
   const o = Object.assign({ cls: U.sel, cos: U.cos, world: U.world, mode: MODES[U.mode].id, pcolors: U.pcolors, seed: 0 }, extra || {});
   if (U.lastWorld !== o.world) { Spr.cache.clear(); U.lastWorld = o.world; }   // drop the previous world's palette variants
-  newGame(o); initLayer(); U.screen = 'game'; sfx('ok');
+  newGame(o); initLayer(); sfx('ok'); if (o.auto || o.lab) U.screen = 'game'; else startVersus();
 }
 // ---------- adaptive music director ----------
 U.tuneS = 'intro';
@@ -594,6 +594,7 @@ function musicTick(dt) {
   const s = U.screen;
   if (s === 'select') st = 'select';
   else if (s === 'board') st = 'hall';
+  else if (s === 'versus') { MSE.setWorld('w' + G.worldIdx); st = 'intro'; }
   else if (s === 'game' || s === 'pause' || s === 'results') {
     MSE.setWorld('w' + G.worldIdx);
     const hum = G.players.filter(p => !p.ai && p.alive && !p.escaped); const watch = hum.length ? hum : G.players.filter(p => p.alive && !p.escaped);
@@ -647,6 +648,7 @@ function updateUI(dt) {
       if (Input.pressed('attack') || Input.pressed('start')) startMatch();
       if (Input.pressed('block') || Input.pressed('select')) { U.stage = 0; sfx('menu'); }
     }
+  } else if (U.screen === 'versus') { updateVersus(dt);
   } else if (U.screen === 'game') {
     if (G.lab && updateLab()) return;
     if (Input.pressed('select')) { U.zoom = (U.zoom + 1) % ZOOMS.length; U.zoomMsg = 1.2; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
@@ -665,7 +667,7 @@ function render() {
   ctx.imageSmoothingEnabled = false;
   switch (U.screen) {
     case 'title': drawTitle(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
-    case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
+    case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
 }
 let last = performance.now(), acc = 0, nextR = 0, rdt = 1 / 60, rdtR = 1 / 60, est = 1 / 75;
