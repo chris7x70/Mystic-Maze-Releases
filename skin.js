@@ -6,13 +6,15 @@ const Skin = (function () {
   const root = el('div', 'position:fixed;left:0;top:0;width:0;height:0;display:none;z-index:2', document.body);
   const layer = () => el('canvas', 'position:absolute;pointer-events:none;background:none', root);
   const frame = layer(), leftC = layer(), rightC = layer();
-  const pads = [0, 1].map(() => el('div', 'position:absolute;touch-action:none', root));
+  const pads = [0, 1, 2].map(() => el('div', 'position:absolute;touch-action:none', root));   // left panel, right panel, and the stick's spill into the maze
+  const base = el('div', 'position:absolute;display:none;pointer-events:none;width:130px;height:130px;margin:-65px 0 0 -65px;box-sizing:border-box;border-radius:50%;border:3px solid var(--c2)', root);
+  const knob = el('div', 'position:absolute;width:60px;height:60px;margin:-30px 0 0 -30px;box-sizing:border-box;border-radius:50%;background:var(--c1);border:3px solid var(--c2)', base);
   const pics = {}; for (const n in SKIN_ART) { pics[n] = new Image(); pics[n].src = SKIN_ART[n].png; }
   // socket -> game command
   const CMD = { main: 'attack', special: 'swap', defend: 'block', alt: 'alt', use: 'interact', pause: 'start', zoom: 'select', hero: 'nextw' };
   let on = false, name = 'iPhone14', L = SKIN_ART.iPhone14, view = { s: 1, x: 0, y: 0 }, inset = 0;
   const owners = new Map();   // pointer id -> socket
-  let sector = -1, stick = [0, 0], frameKey = '', leftKey = '', rightKey = '';
+  let sector = -1, frameKey = '', leftKey = '', rightKey = '';
 
   const wanted = () => {
     const a = innerWidth / innerHeight;
@@ -33,6 +35,9 @@ const Skin = (function () {
     css(frame, 0, 0, W, H); css(leftC, 0, 0, wx, H); css(rightC, wx + ww, 0, W - wx - ww, H);
     css(pads[0], 0, 0, wx, H); css(pads[1], wx + ww, 0, W - wx - ww, H);
     Object.assign(cv.style, { position: 'fixed', margin: '0', left: view.x + wx * s + 'px', top: view.y + wy * s + 'px', width: ww * s + 'px', height: wh * s + 'px' });
+    // a thumb that lands just inside the maze, low on the left, still gets the stick
+    const low = L.portrait[1] + L.portrait[3];
+    css(pads[2], wx, low, 70 / s, H - low);
     // how far the notch or rounded edge reaches in from the right, in artwork pixels
     const sr = safe && safe.clientWidth ? innerWidth - safe.offsetLeft - safe.clientWidth : 0;
     inset = Math.max(0, Math.round((sr - view.x) / s));
@@ -52,16 +57,25 @@ const Skin = (function () {
   }
   const at = e => [(e.clientX - view.x) / view.s, (e.clientY - view.y) / view.s];
   const digital = list => ['right', 'down', 'left', 'up'].forEach(d => list.includes(d) ? Input.src.touch.add(d) : Input.src.touch.delete(d));
+  // the stick centres where the thumb lands and is dragged along by it, so turning back is instant; it may sit over the maze
+  const R = 46, ON = 14, OFF = 9;   // screen points
+  let cx = 0, cy = 0;
+  const float = (kx, ky) => {
+    base.style.display = 'block'; base.style.left = cx + 'px'; base.style.top = cy + 'px';
+    knob.style.left = 62 + kx + 'px'; knob.style.top = 62 + ky + 'px';
+  };
   function aim(x, y) {
-    stick = [x, y]; window.__joy(x, y); leftKey = '';
+    window.__joy(x, y); leftKey = '';
     digital([x > .5 && 'right', x < -.5 && 'left', y > .5 && 'down', y < -.5 && 'up'].filter(Boolean));
   }
   function steer(e) {
-    const [px, py] = at(e), j = L.left.joystick, dx = px - j.center[0], dy = py - j.center[1];
-    if (Math.hypot(dx, dy) / j.radius < (sector < 0 ? .2 : .14)) { if (sector >= 0) { sector = -1; aim(0, 0); } return; }
+    let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy);
+    if (m > R) { cx += dx * (1 - R / m); cy += dy * (1 - R / m); dx *= R / m; dy *= R / m; }
+    float(dx, dy);
+    if (m < (sector < 0 ? ON : OFF)) { if (sector >= 0) { sector = -1; aim(0, 0); } return; }
     const ways = U.screen === 'game' && G ? 1 : 2, turn = Math.atan2(dy, dx) / (Math.PI / 4);   // menus take four directions only
     let o = (Math.round(turn / ways) * ways + 8) % 8;
-    if (sector >= 0 && sector % ways === 0 && Math.abs(((turn - sector + 12) % 8) - 4) < .5 * ways + .12) o = sector;
+    if (sector >= 0 && sector % ways === 0 && Math.abs(((turn - sector + 12) % 8) - 4) < .5 * ways + .2) o = sector;
     if (o === sector) return;
     sector = o; const x = Math.round(Math.cos(o * Math.PI / 4)), y = Math.round(Math.sin(o * Math.PI / 4)), n = Math.hypot(x, y);
     aim(x / n, y / n);
@@ -69,7 +83,7 @@ const Skin = (function () {
   function release(pid) {
     const o = owners.get(pid); if (!o) return;
     owners.delete(pid);
-    if (o.key === 'stick') { sector = -1; aim(0, 0); return; }
+    if (o.key === 'stick') { sector = -1; base.style.display = 'none'; aim(0, 0); return; }
     rightKey = leftKey = '';
     const cmd = CMD[o.key]; if (!cmd) return;
     // a very quick tap still has to be seen by the next game step
@@ -80,18 +94,18 @@ const Skin = (function () {
   pads.forEach((pad, side) => {
     pad.addEventListener('pointerdown', e => {
       e.preventDefault(); Sfx.unlock();
-      const key = hit(...at(e)); if (!key) return;
+      const key = side === 2 ? 'stick' : hit(...at(e)); if (!key) return;
       if (key === 'full') { toggleFS(); return; }
       for (const [id, o] of owners) if (o.key === key) owners.delete(id);   // the newest finger takes over, so nothing stays stuck
       try { pad.setPointerCapture(e.pointerId); } catch (x) { }
-      owners.set(e.pointerId, { key, side, t: performance.now() }); rightKey = leftKey = '';
-      if (key === 'stick') { sector = -1; steer(e); } else Input.src.touch.add(CMD[key]);
+      owners.set(e.pointerId, { key, pad, t: performance.now() }); rightKey = leftKey = '';
+      if (key === 'stick') { sector = -1; cx = e.clientX; cy = e.clientY; steer(e); } else Input.src.touch.add(CMD[key]);
     });
     pad.addEventListener('pointermove', e => { const o = owners.get(e.pointerId); if (o && o.key === 'stick') { e.preventDefault(); steer(e); } });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => release(e.pointerId));
   });
   // phones sometimes never report a finger lifting: trust the list of fingers still down
-  const sync = e => { const t = [...e.touches].map(x => x.target); for (const [id, o] of [...owners]) if (!t.includes(pads[o.side])) release(id); };
+  const sync = e => { const t = [...e.touches].map(x => x.target); for (const [id, o] of [...owners]) if (!t.includes(o.pad)) release(id); };
   for (const n of ['touchstart', 'touchend', 'touchcancel']) addEventListener(n, e => { if (on) sync(e); }, { capture: true, passive: true });
   addEventListener('blur', drop); addEventListener('pagehide', drop); document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
 
@@ -137,9 +151,10 @@ const Skin = (function () {
   }
   // where a socket has room for its name at this height, keeping clear of the frame lines and the notch
   function nameBox(z, cy) {
-    const xs = [];
-    z.touch.forEach(([a, b], j) => { const [c, d] = z.touch[(j + 1) % z.touch.length]; if (b !== d && cy >= Math.min(b, d) && cy <= Math.max(b, d)) xs.push(a + (c - a) * (cy - b) / (d - b)); });
-    const l = Math.min(...xs) + 30, r = Math.min(Math.max(...xs), L.screen[0] - Math.max(inset, 56)) - 8;
+    const span = y => { const xs = []; z.touch.forEach(([a, b], j) => { const [c, d] = z.touch[(j + 1) % z.touch.length]; if (b !== d && y >= Math.min(b, d) && y <= Math.max(b, d)) xs.push(a + (c - a) * (y - b) / (d - b)); }); return [Math.min(...xs), Math.max(...xs)]; };
+    // both lines of a two-line name have to fit, so take the narrower of the socket above and below the middle
+    const a = span(cy - 32), b = span(cy + 32);
+    const l = Math.max(a[0], b[0]) + 30, r = Math.min(a[1] - 24, b[1] - 24, L.screen[0] - Math.max(Math.min(inset, 96), 40));
     return [(l + r) / 2, cy, r - l];
   }
   function socket(g, id, o, pal) {
@@ -151,10 +166,10 @@ const Skin = (function () {
     if (o.held) { g.globalAlpha = .3; g.fillStyle = pal[2]; path(); g.fill(); g.globalAlpha = 1; }
     if (o.q >= 1) { g.strokeStyle = pal[2]; g.lineWidth = 36; path(); g.stroke(); }
     g.restore();
-    const [ix, zy, iw, ih] = z.icon, iy = id === 'special' ? zy - Math.round(ih * .34) : zy;
+    const [ix, iy, iw, ih] = z.icon;
     g.globalAlpha = o.dim ? .35 : 1; if (o.icon) o.icon(g, [ix, iy, iw, ih]); g.globalAlpha = 1;
     if (o.level !== undefined) { g.fillStyle = pal[2]; g.fillRect(ix, iy - 16, iw, 12); g.fillStyle = pal[0]; g.fillRect(ix + 3, iy - 13, iw - 6, 6); g.fillStyle = pal[1]; g.fillRect(ix + 3, iy - 13, Math.round((iw - 6) * o.level), 6); }
-    const [cx, cy, w] = nameBox(z, id === 'special' ? iy + ih + 34 : z.label[1] + z.label[3] / 2);
+    const [cx, cy, w] = nameBox(z, id === 'special' ? iy + ih + 40 : z.label[1] + z.label[3] / 2);
     write(g, o.text, cx, cy, w, 92, pal[2], 6, id === 'special' ? iy + ih + 6 : 0);
   }
   const wicon = (pal, w) => (g, r) => sprite(g, Spr.get('wicon', pal, { w }), ...r);
@@ -181,15 +196,17 @@ const Skin = (function () {
     const pal = G && /game|pause|results|versus/.test(U.screen) ? G.pal : WORLDS[U.world].pal;
     paintFrame(pal);
     const cls = p ? p.cls : U.screen === 'select' ? U.sel : -1, cos = p ? p.cos || 0 : U.cos || 0, held = k => [...owners.values()].some(v => v.key === k);
-    const [wx, , ww, wh] = L.window, [W, H] = L.screen, lab = playing && !!G.lab;
+    const [wx, , ww, wh] = L.window, [W, H] = L.screen, lab = playing && !!G.lab, steering = held('stick');
+    pal.forEach((c, i) => root.style.setProperty('--c' + i, c));
+    pads[2].style.display = U.screen === 'game' ? 'block' : 'none';   // menus keep the maze area tappable
     // left: utility captions, portrait and stick
-    const lk = [name, pal.join(), cls, cos, !!p, lab, stick, G && G.pcolors && p ? p.id : -1, held('pause'), held('zoom')].join();
+    const lk = [name, pal.join(), cls, cos, !!p, lab, steering, G && G.pcolors && p ? p.id : -1, held('pause'), held('zoom')].join();
     if (lk !== leftKey) {
       leftKey = lk; leftC.width = wx; leftC.height = H; const g = leftC.getContext('2d'); g.imageSmoothingEnabled = false;
       for (const id of p ? ['full', 'zoom', 'pause'] : ['full']) { const [x, y, w, h] = L.left[id]; write(g, id.toUpperCase(), x + w / 2, y + h / 2, w - 36, h - 36, pal[held(id) ? 0 : 2], 4); }
       if (cls >= 0) { const [x, y, w, h] = L.portrait; sprite(g, Spr.get('warrior', G && G.pcolors && p ? [pal[0], PCOL[p.id], pal[2]] : pal, { cls, cos, dir: 2, frame: 0 }), x + 16, y + 16, w - 32, h - 32); if (lab) write(g, 'TAP: HERO', x + w / 2, y + h - 30, w - 40, 30, pal[2], 3); }
-      const j = L.left.joystick, kx = Math.round(j.center[0] + stick[0] * j.travel), ky = Math.round(j.center[1] + stick[1] * j.travel), dot = (r, c) => { g.fillStyle = c; for (let y = -r; y < r; y += 6) { const half = Math.round(Math.sqrt(r * r - (y + 3) * (y + 3)) / 6) * 6; g.fillRect(kx - half, ky + y, half * 2, 6); } };
-      dot(j.knobRadius, pal[2]); dot(j.knobRadius - 12, pal[1]);
+      const j = L.left.joystick, kx = j.center[0], ky = j.center[1], dot = (r, c) => { g.fillStyle = c; for (let y = -r; y < r; y += 6) { const half = Math.round(Math.sqrt(r * r - (y + 3) * (y + 3)) / 6) * 6; g.fillRect(kx - half, ky + y, half * 2, 6); } };
+      if (!steering) { dot(j.knobRadius, pal[2]); dot(j.knobRadius - 12, pal[1]); }
     }
     // right: nameplate and the five sockets
     const s = sockets(pal, p);
