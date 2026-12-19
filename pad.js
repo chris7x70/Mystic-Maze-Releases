@@ -40,6 +40,7 @@
   addEventListener('blur', release);
   // phones sometimes never report a finger lifting (edge swipes, alerts, app switching): trust the list of fingers still down
   function sync(e) {
+    if (document.body.classList.contains('skin')) return;   // the universal screen looks after its own fingers
     const on = [...e.touches].map(t => t.target), touched = el => on.some(t => el.contains(t));
     if (pid !== null && !touched(zone)) release();
     for (const el of root.querySelectorAll('[data-b]')) if (!touched(el)) { Input.src.touch.delete(el.dataset.b); el.classList.remove('on'); }
@@ -91,7 +92,7 @@
     const size = Math.max(8, Math.min(16, Math.round(el.offsetWidth * (el.closest('.painted') ? .13 : .11)))) + 'px'; if (el.style.fontSize !== size) el.style.fontSize = size;
   };
   function refresh() {
-    if (!document.body.classList.contains('touch')) return;
+    if (!document.body.classList.contains('touch') || document.body.classList.contains('skin')) return;
     const inMatch = G && /game|pause|results|versus/.test(U.screen), pal = inMatch ? G.pal : WORLDS[U.world].pal, css = document.documentElement.style;
     if (worn !== pal.join()) { worn = pal.join(); pal.forEach((c, i) => css.setProperty('--c' + i, c)); }
     const p = me(), cls = p ? p.cls : U.screen === 'select' ? U.sel : -1, aw = !!(p && p.aw);

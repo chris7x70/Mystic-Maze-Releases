@@ -3,9 +3,10 @@
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 cv.width = VW; cv.height = VH;
-const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
+const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1, skin: 'universal' }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
+  if (window.Skin && Skin.place()) { crtFit(); return; }
   const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
   const on = document.body.classList.contains('touch'), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(Math.min(sw * .24, sh * .5), 150, 300)) : 0, iw = sw - pw - prw;   // the action side is the wider one
   document.documentElement.style.setProperty('--pw', pw + 'px');
@@ -18,6 +19,9 @@ function fit() {
   else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(VW * s); h = Math.floor(VH * s); }
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   cv.style.marginLeft = (DISP.hand === 'left' ? prw - pw : 0) + 'px'; cv.style.marginRight = (DISP.hand === 'left' ? 0 : prw - pw) + 'px';   // centred between the panels
+  crtFit();
+}
+function crtFit() {
   const r = cv.getBoundingClientRect(); crtEl.style.display = DISP.crt ? 'block' : 'none'; crtEl.style.left = r.left + 'px'; crtEl.style.top = r.top + 'px'; crtEl.style.width = r.width + 'px'; crtEl.style.height = r.height + 'px';
 }
 function saveDisp() { try { localStorage.setItem('mm_display', JSON.stringify(DISP)); } catch (e) { } fit(); }
@@ -328,7 +332,7 @@ const SET_CATS = [
   { k: 'graphics', name: 'GRAPHICS', desc: 'COLORS, EFFECTS AND FRAME RATE', rows: ['pcolors', 'crt', 'fps'] },
   { k: 'sound', name: 'AUDIO', desc: 'MUSIC, EFFECTS AND VOLUME', rows: ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune'] },
   { k: 'controls', name: 'CONTROLS', desc: 'GAMEPAD AND KEYBOARD GUIDE', rows: ['guide'] },
-  { k: 'touch', name: 'TOUCH CONTROLS', desc: 'ARCADE PANELS AND BUTTON SIZE', rows: ['touch', 'hand', 'bsize'] },
+  { k: 'touch', name: 'TOUCH CONTROLS', desc: 'ARCADE PANELS AND BUTTON SIZE', rows: ['touch', 'skin', 'hand', 'bsize'] },
   { k: 'network', name: 'NETWORK', desc: 'LAN ROOM NAME AND DIAGNOSTICS', rows: ['room', 'netov', 'netlog'] },
   { k: 'updates', name: 'UPDATES', desc: 'VERSION AND CHECK FOR UPDATES', rows: ['upd', 'auto'] },
   { k: 'tools', name: 'DEVELOPER TOOLS', desc: 'COMBAT LAB AND SPEED TEST', rows: ['lab', 'bench', 'netlog'] }
@@ -341,8 +345,8 @@ function drawSettings() {
   const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null;
   box(84, 70, 600, 400, pal);
   T2(cat ? cat.name : 'SETTINGS', VW / 2, 90, 2, 3, pal, 'c');
-  const val = { zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  const val = { zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   setRows().forEach((k, i) => {
     const y = 138 + i * (cat ? 26 : 36), sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 5, 568, cat ? 23 : 30);
     if (cat) { T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); }
@@ -377,6 +381,7 @@ function updateSettings() {
     else if (k === 'netov') { NET.toggle(); sfx('menu'); }
     else if (k === 'netlog') { if (go) { U.screen = 'netlog'; sfx('ok'); } }
     else if (k === 'hand') { DISP.hand = DISP.hand === 'left' ? 'right' : 'left'; saveDisp(); sfx('menu'); }
+    else if (k === 'skin') { DISP.skin = DISP.skin === 'classic' ? 'universal' : 'classic'; saveDisp(); sfx('menu'); }
     else if (k === 'bsize') { DISP.bsize = (DISP.bsize + (step > 0 ? 1 : 2)) % 3; saveDisp(); sfx('menu'); }
     else if (k === 'touch') { const o = ['auto', 'on', 'off']; DISP.touch = o[(o.indexOf(DISP.touch) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); applyTouch(true); sfx('menu'); }
     else if (k === 'fps') { const o = [0, 60, 30]; DISP.fps = o[(o.indexOf(DISP.fps) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }

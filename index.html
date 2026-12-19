@@ -23,6 +23,8 @@
   :root{--c0:#100000;--c1:#d02020;--c2:#f0c890;--pw:170px;--bs:1}
   #touch{display:none;position:fixed;top:env(safe-area-inset-top);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);pointer-events:none}
   body.touch #touch{display:block}
+  /* the universal battle screen (skin.js) replaces the two side panels */
+  body.touch.skin #touch{display:none}
   .panel{position:absolute;top:0;bottom:0;width:var(--pw);box-sizing:border-box;background:var(--c0);border:0 solid var(--c1);pointer-events:auto;touch-action:none}
   #pl{left:0;border-right-width:4px} #pr{right:0;border-left-width:4px;width:var(--prw)}
   body.lefty #pl{left:auto;right:0;border-width:0 0 0 4px} body.lefty #pr{right:auto;left:0;border-width:0 4px 0 0}
@@ -99,6 +101,8 @@
 <script src="belt-art.js"></script>
 <script src="belt.js"></script>
 <script src="pad.js"></script>
+<script src="skin-art.js"></script>
+<script src="skin.js"></script>
 <script src="web.js"></script>
 <script>
 (function(){
