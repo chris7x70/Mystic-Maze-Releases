@@ -7,15 +7,17 @@ const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
   const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
-  const on = document.body.classList.contains('touch'), pw = on ? Math.round(Math.max(118, Math.min(230, sw * .15))) : 0, iw = sw - pw * 2;
+  const on = document.body.classList.contains('touch'), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(sw * .23, 176, 260)) : 0, iw = sw - pw - prw;   // the action side is the wider one
   document.documentElement.style.setProperty('--pw', pw + 'px');
+  document.documentElement.style.setProperty('--prw', prw + 'px');
   document.documentElement.style.setProperty('--ph', sh + 'px');
-  document.documentElement.style.setProperty('--bs', ([.85, 1, 1.15][DISP.bsize] ?? 1) * clamp(Math.min(pw / 140, sh / 520), .8, 1.35));
+  document.documentElement.style.setProperty('--bs', ([.85, 1, 1.15][DISP.bsize] ?? 1) * clamp(Math.min(prw / 170, sh / 400), .85, 1.4));
   document.body.classList.toggle('lefty', DISP.hand === 'left');
   let w, h; const ax = iw / VW, ay = sh / VH;
   if (DISP.scale === 'stretch') { w = iw; h = sh; }
   else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(VW * s); h = Math.floor(VH * s); }
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  cv.style.marginLeft = (DISP.hand === 'left' ? prw - pw : 0) + 'px'; cv.style.marginRight = (DISP.hand === 'left' ? 0 : prw - pw) + 'px';   // centred between the panels
   const r = cv.getBoundingClientRect(); crtEl.style.display = DISP.crt ? 'block' : 'none'; crtEl.style.left = r.left + 'px'; crtEl.style.top = r.top + 'px'; crtEl.style.width = r.width + 'px'; crtEl.style.height = r.height + 'px';
 }
 function saveDisp() { try { localStorage.setItem('mm_display', JSON.stringify(DISP)); } catch (e) { } fit(); }
@@ -296,8 +298,8 @@ function drawHUD() {
     for (let h = 0; h < hearts; h++) { const v = p.hp - h * 20; c.drawImage(Spr.get('heartH', pal, { s: v >= 15 ? 2 : v > 0 ? 1 : 0 }), x + 3 + h * step, 17); }
     const bar = (bx, by, w, frac, col) => { rectF(pal[1], bx, by, w, 4); rectF(pal[0], bx + 1, by + 1, w - 2, 2); rectF(col, bx + 1, by + 1, Math.max(0, Math.round((w - 2) * Math.min(1, frac))), 2); };
     bar(x + 52, 18, 50, p.mana / CFG.mana, pal[2]); bar(x + 52, 24, 50, p.shieldE / p.shieldMax, p.shieldBreak > 0 ? pal[0] : pal[1]);
-    c.drawImage(Spr.get('wicon', pal, { w: p.weapons[p.wi] }), x + 100, 0);
-    if (p.weapons.length > 1 && p.wi > 0) T2(String(p.uses), x + 117, 4, 2, 1, pal);
+    c.drawImage(Spr.get('wicon', pal, { w: p.weapons[p.weapons.length - 1] }), x + 100, 0);
+    if (p.weapons.length > 1) T2(String(p.uses), x + 117, 4, 2, 1, pal);
     if (p.aw) awakenHUD(p, x, pal);
     else for (let k = 0; k < CFG.stones.need; k++) drawDiamond(x + 138 + k * 10, 8, k < p.stones ? pal[2] : pal[1], k < p.stones ? pal[0] : null);
     if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), x + 146, 14, 16, 16);
@@ -526,7 +528,7 @@ function drawControls() {
   rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
   box(104, 40, 560, 460, pal);
   T2('CONTROLS (DEFAULT SETUP)', VW / 2, 60, 2, 3, pal, 'c');
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'TAP: ATTACK  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['L1 / R1', 'SWAP FOUND EQUIPMENT'], ['R2 / L2', 'ATTACK / SHIELD'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A / R2', 'MAIN WEAPON  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['R1', 'PICKED-UP WEAPON'], ['L2', 'DEFEND'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
   rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 30, 2, 2, pal); T2(r[1], 330, 118 + i * 30, 1, 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
 }

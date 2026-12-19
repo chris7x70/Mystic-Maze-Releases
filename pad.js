@@ -86,18 +86,23 @@
       for (const el of root.querySelectorAll('.round')) { el.style.setProperty('--shape', k ? SHAPE[k[0]] : SHAPE.circle); ['--face', '--rim', '--ink'].forEach((v, i) => k ? el.style.setProperty(v, k[i + 1]) : el.style.removeProperty(v)); }
       const em = btn('attack').querySelector('img'); em.style.display = k ? '' : 'none'; if (k) em.src = emblem(s);
     }
-    for (const n of ['select', 'start', 'nextw']) set(n, btn(n).dataset.label, playing());
+    for (const n of ['select', 'start']) set(n, btn(n).dataset.label, playing());
+    set('nextw', btn('nextw').dataset.label, playing() && !!G.lab);   // changing warrior only exists in the Combat Lab
     if (!p) {
-      set('attack', 'SELECT', true); set('block', 'BACK', true); set('swap', '', false); set('interact', '', false);
-      for (const n of ['attack', 'swap']) btn(n).style.setProperty('--q', '0%');
+      set('attack', 'SELECT', true); set('block', 'BACK', true); set('swap', '', false); set('interact', '', false); set('alt', '', false);
+      for (const n of ['attack', 'swap', 'alt']) btn(n).style.setProperty('--q', '0%');
       return;
     }
     const chest = G.W.chests.some(c => c.state === 0 && Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y) < 18);
-    set('attack', abilityFor(p, p.charge > .12 ? 'charged' : 'normal').n, true);
+    // main shows the warrior's own move, alternate shows what was picked up and how many uses are left
+    const other = p.weapons.length > 1 && !p.aw ? p.weapons[1] : null, hand = p.wi > 0 && other ? 'alt' : 'attack', step = hand === 'attack' && p.charge > .12 ? 'charged' : 'normal';
+    set('attack', p.aw ? abilityFor(p, step).n : kitOf(p)[step].n, true);
+    set('alt', other ? WEAPONS[other].name + ' ' + p.uses : 'NO WEAPON', true); btn('alt').style.opacity = other ? 1 : .4;
     const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic');
     set('swap', magic.n, true); btn('swap').style.opacity = magic.mp && p.mana < magic.mp ? .45 : 1;
     set('block', kitOf(p).def.n, true); set('interact', chest ? 'OPEN' : 'USE', true);
-    for (const [n, b, v] of [['attack', 'attack', 'charge'], ['swap', 'spec', 'sCharge']]) btn(n).style.setProperty('--q', Math.round((p[v] > .12 ? Math.min(1, p[v] / chargeTime(p, b)) : 0) * 100) + '%');
+    btn(hand === 'alt' ? 'attack' : 'alt').style.setProperty('--q', '0%');
+    for (const [n, b, v] of [[hand, 'attack', 'charge'], ['swap', 'spec', 'sCharge']]) btn(n).style.setProperty('--q', Math.round((p[v] > .12 ? Math.min(1, p[v] / chargeTime(p, b)) : 0) * 100) + '%');
   }
   setInterval(() => { try { refresh(); } catch (e) { } }, 50);
 })();

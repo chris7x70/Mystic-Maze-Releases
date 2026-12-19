@@ -23,7 +23,7 @@ class RNG {
 const mrand = new RNG((Date.now() ^ 0x5bd1e995) >>> 0); // non-gameplay randomness
 
 // ---------- Input (keyboard, Android native key forwarding, gamepad, touch) ----------
-const BTN = ['up', 'down', 'left', 'right', 'attack', 'block', 'swap', 'interact', 'start', 'select', 'prevw', 'nextw'];
+const BTN = ['up', 'down', 'left', 'right', 'attack', 'block', 'swap', 'interact', 'start', 'select', 'prevw', 'nextw', 'alt'];
 const Input = (() => {
   const src = { kb: new Set(), nat: new Set(), touch: new Set(), pad: new Set() };
   let held = new Set(), prev = new Set();
@@ -33,7 +33,7 @@ const Input = (() => {
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     KeyZ: 'attack', KeyJ: 'attack', Space: 'attack', KeyX: 'block', KeyK: 'block', ShiftLeft: 'block', ShiftRight: 'block',
     KeyC: 'swap', KeyL: 'swap', Tab: 'swap', KeyV: 'interact', KeyI: 'interact', KeyE: 'interact',
-    Enter: 'start', Escape: 'select', KeyQ: 'prevw', KeyR: 'nextw'
+    Enter: 'start', Escape: 'select', KeyQ: 'prevw', KeyR: 'alt'
   };
   // Android KeyEvent codes (handheld gamepads such as MagicX)
   const NAT = {
@@ -44,7 +44,7 @@ const Input = (() => {
     100: 'interact',// Y
     98: 'interact', 101: 'interact', // C / Z
     102: 'prevw',   // L1
-    103: 'nextw',   // R1
+    103: 'alt',     // R1
     104: 'block',   // L2
     105: 'attack',  // R2
     108: 'start', 82: 'start', 66: 'start',
@@ -77,7 +77,7 @@ const Input = (() => {
       padName = p.id; any = true;
       if (std) {
         if (b(0)) add('attack'); if (b(1)) add('block'); if (b(2)) add('swap'); if (b(3)) add('interact');
-        if (b(4)) add('prevw'); if (b(5)) add('nextw'); if (b(6)) add('block'); if (b(7)) add('attack');
+        if (b(4)) add('prevw'); if (b(5)) add('alt'); if (b(6)) add('block'); if (b(7)) add('attack');
         if (b(8)) add('select'); if (b(9) || b(16)) add('start');
         if (b(10)) add('swap'); if (b(11)) add('interact');                 // stick clicks
         for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block'); // C / Z / paddles
@@ -88,7 +88,7 @@ const Input = (() => {
       } else {
         // generic / DInput layout: face buttons 0-3, shoulders 4-7, 8/9 = select/start; d-pad on a hat axis
         if (b(0) || b(1)) add(b(1) ? 'attack' : 'block'); if (b(2)) add('swap'); if (b(3)) add('interact');
-        if (b(4)) add('prevw'); if (b(5)) add('nextw'); if (b(6)) add('block'); if (b(7)) add('attack');
+        if (b(4)) add('prevw'); if (b(5)) add('alt'); if (b(6)) add('block'); if (b(7)) add('attack');
         if (b(8)) add('select'); if (b(9)) add('start');
         const h = hatDir(p.axes[9]); if (h) { if (h[0] < 0) add('left'); if (h[0] > 0) add('right'); if (h[1] < 0) add('up'); if (h[1] > 0) add('down'); }
         const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];

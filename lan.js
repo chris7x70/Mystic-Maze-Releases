@@ -3,7 +3,7 @@
 // Devices never stream video. A tiny relay (PC: launcher/lan-relay.js, Android: LanServer.java) passes text between them.
 const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player' };
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net2' + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net3' + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
@@ -156,9 +156,9 @@ function lanBase() { LAN.base = G.t.slice(); }
 // a remote warrior's buttons, one queued change per simulation step so quick taps are never merged away
 function lanControl(p) {
   const n = p.net, c = n.q.length ? (n.last = n.q.shift()) : n.last;
-  if (!c) return { mx: 0, my: 0, attack: false, spec: false, block: false, swap: 0, interact: false };
+  if (!c) return { mx: 0, my: 0, attack: false, spec: false, block: false, alt: false, swap: 0, interact: false };
   const swap = n.sw === undefined ? 0 : Math.sign(c.sw - n.sw), interact = n.it !== undefined && c.it > n.it; n.sw = c.sw; n.it = c.it;
-  return { mx: clamp(+c.mx || 0, -1, 1), my: clamp(+c.my || 0, -1, 1), attack: !!c.a, spec: !!c.s, block: !!c.b, swap, interact };
+  return { mx: clamp(+c.mx || 0, -1, 1), my: clamp(+c.my || 0, -1, 1), attack: !!c.a, spec: !!c.s, block: !!c.b, alt: !!c.l, swap, interact };
 }
 {
   const local = humanControl;
@@ -206,7 +206,7 @@ function lanSendInput() {
   const idle = U.screen !== 'game' || C.quit;
   const [mx, my] = idle ? [0, 0] : Input.vec();
   if (!idle) { if (Input.pressed('nextw')) C.sw++; if (Input.pressed('prevw')) C.sw--; if (Input.pressed('interact')) C.it++; }
-  const c = { mx: Math.round(mx * 100) / 100, my: Math.round(my * 100) / 100, a: !idle && Input.down('attack') ? 1 : 0, b: !idle && Input.down('block') ? 1 : 0, s: !idle && Input.down('swap') ? 1 : 0, sw: C.sw, it: C.it };
+  const c = { mx: Math.round(mx * 100) / 100, my: Math.round(my * 100) / 100, a: !idle && Input.down('attack') ? 1 : 0, b: !idle && Input.down('block') ? 1 : 0, s: !idle && Input.down('swap') ? 1 : 0, l: !idle && Input.down('alt') ? 1 : 0, sw: C.sw, it: C.it };
   const s = JSON.stringify(c);
   if (s !== C.sent || ++C.since >= 15) { C.sent = s; C.since = 0; lanUp({ t: 'in', c }); }
 }

@@ -24,14 +24,17 @@
   #touch{display:none;position:fixed;top:env(safe-area-inset-top);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);pointer-events:none}
   body.touch #touch{display:block}
   .panel{position:absolute;top:0;bottom:0;width:var(--pw);box-sizing:border-box;background:var(--c0);border:0 solid var(--c1);pointer-events:auto;touch-action:none}
-  #pl{left:0;border-right-width:4px} #pr{right:0;border-left-width:4px}
+  #pl{left:0;border-right-width:4px} #pr{right:0;border-left-width:4px;width:var(--prw)}
   body.lefty #pl{left:auto;right:0;border-width:0 0 0 4px} body.lefty #pr{right:auto;left:0;border-width:0 4px 0 0}
   #touch .b{box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;font:bold 12px/1.15 monospace;text-align:center;touch-action:none}
   #touch .b.on{transform:scale(.91);filter:brightness(1.35)}
   #touch .sq{border-radius:8px;height:36px;min-width:0;border:2px solid var(--c2);background:var(--c0);color:var(--c2);box-shadow:0 4px 0 var(--c1);font-size:11px !important}
-  /* the four action buttons: the rim is the element, the face sits inside it, both cut to the warrior's shape */
+  /* weapons and use sit in diagonal pairs, arcade style: the left one of each pair a step lower */
+  .pair{display:flex;align-items:flex-start;justify-content:center;width:100%}
+  .pair .round:first-child{margin-top:calc(var(--ph)*.065);margin-right:-4px}
+  /* the action buttons: the rim is the element, the face sits inside it, both cut to the warrior's shape */
   #pr{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly}
-  #touch .round{--face:var(--c1);--rim:var(--c2);--ink:var(--c2);--q:0%;--shape:circle(50%);width:min(calc(var(--k)*var(--bs)),calc(var(--pw) - 14px),calc(var(--ph)*var(--f)));height:min(calc(var(--k)*var(--bs)),calc(var(--pw) - 14px),calc(var(--ph)*var(--f)));background:var(--rim);color:var(--ink);clip-path:var(--shape);padding:6px}
+  #touch .round{--face:var(--c1);--rim:var(--c2);--ink:var(--c2);--q:0%;--shape:circle(50%);width:min(calc(var(--k)*var(--bs)),calc((var(--prw) - 8px)*var(--w)),calc(var(--ph)*var(--f)));height:min(calc(var(--k)*var(--bs)),calc((var(--prw) - 8px)*var(--w)),calc(var(--ph)*var(--f)));background:var(--rim);color:var(--ink);clip-path:var(--shape);padding:6px}
   #touch .round::before{content:'';position:absolute;inset:4px;clip-path:var(--shape);background:linear-gradient(to top,var(--rim) var(--q),var(--face) var(--q))}
   #touch .round span,#touch .round img{position:relative;pointer-events:none}
   #touch .round span{text-shadow:0 1px 2px var(--face),0 0 3px var(--face)}
@@ -51,15 +54,20 @@
       <div class="b sq" id="fsbtn">FULL</div>
       <div class="b sq" data-b="select" data-label="ZOOM"><span>ZOOM</span></div>
       <div class="b sq" data-b="start" data-label="PAUSE"><span>PAUSE</span></div>
-      <div class="b sq" data-b="nextw" data-label="WPN"><span>WPN</span></div>
+      <div class="b sq" data-b="nextw" data-label="HERO"><span>HERO</span></div>
     </div>
     <div id="joy"><div id="joyBase"><div id="joyKnob"></div></div></div>
   </div>
   <div class="panel" id="pr">
-    <div class="b round" data-b="interact" style="--k:66px;--f:.16"><span>USE</span></div>
-    <div class="b round" data-b="swap" style="--k:88px;--f:.22"><span>MAGIC</span></div>
-    <div class="b round" data-b="attack" style="--k:122px;--f:.32"><img alt="" style="display:none"><span>ATTACK</span></div>
-    <div class="b round" data-b="block" style="--k:78px;--f:.19"><span>GUARD</span></div>
+    <div class="pair">
+      <div class="b round" data-b="alt" style="--k:84px;--f:.22;--w:.5"><span>ALT</span></div>
+      <div class="b round" data-b="interact" style="--k:68px;--f:.18;--w:.42"><span>USE</span></div>
+    </div>
+    <div class="pair">
+      <div class="b round" data-b="attack" style="--k:124px;--f:.31;--w:.58"><img alt="" style="display:none"><span>ATTACK</span></div>
+      <div class="b round" data-b="swap" style="--k:94px;--f:.25;--w:.46"><span>MAGIC</span></div>
+    </div>
+    <div class="b round" data-b="block" style="--k:84px;--f:.2;--w:.6"><span>GUARD</span></div>
   </div>
 </div>
 <script src="core.js"></script>

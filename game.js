@@ -190,7 +190,7 @@ function makePlayer(i, cls, cos, ai) {
 }
 function humanControl() {
   const [mx, my] = Input.vec();
-  return { mx, my, attack: Input.down('attack'), block: Input.down('block'), swap: Input.pressed('nextw') ? 1 : Input.pressed('prevw') ? -1 : 0, spec: Input.down('swap'), interact: Input.pressed('interact') };
+  return { mx, my, attack: Input.down('attack'), block: Input.down('block'), swap: Input.pressed('nextw') ? 1 : Input.pressed('prevw') ? -1 : 0, spec: Input.down('swap'), alt: Input.down('alt'), interact: Input.pressed('interact') };
 }
 const MAGNETIC = { gold: 1, gem: 1, heart: 1, arrows: 1, crystal: 1 };
 function updatePlayer(p, dt) {
@@ -204,6 +204,7 @@ function updatePlayer(p, dt) {
   if (p.poison > 0) { p.poison -= dt; p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt); }
   const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
+  if (!p.ai) useHand(p, ctl);
   const canAct = p.frozen <= 0;
   p.noParry = Math.max(0, p.noParry - dt); p.parryW = Math.max(0, p.parryW - dt);
   p.blocking = defendPress(p, ctl);
@@ -258,6 +259,11 @@ function tryEscape(p) {
   if (G.mode === 'key' && p.key !== 'mystic') { if (!p.warnedKey) { floatText(p.x, p.y - 14, 'NEED MYSTIC KEY', 2); p.warnedKey = 1; setTimeout(() => p.warnedKey = 0, 2000); } return; }
   p.escaped = true; p.escT = G.time; addScore(p, 1000, true); sfx('win'); announce(PNAME(p) + ' ESCAPED!', 2.5);
   if (G.mode === 'key') G.winner = p;
+}
+// each weapon has its own button: main always swings the warrior's own, alternate always the picked-up one
+function useHand(p, ctl) {
+  if (ctl.alt && !p.aw && p.weapons.length > 1) { p.wi = 1; ctl.attack = true; }
+  else if (ctl.attack) p.wi = 0;
 }
 function interact(p) {
   let best = null, bd = 99;
