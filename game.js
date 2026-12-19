@@ -589,6 +589,9 @@ function newGame(o) {
     const pool = dropPool(false).filter(([x, y]) => reach.dist[idx(x, y)] > 8);
     for (let i = 0; i < CFG.stones.initial && pool.length; i++) { const [x, y] = pool.splice(mrand.int(0, pool.length - 1), 1)[0]; tileItem('stone', x, y); } }
   G.sched = buildSchedule();
+  G.quick = !!o.quick;
+  if (o.dur) { G.dur = o.dur; G.sched = G.sched.map(e => [e[0] * o.dur / 300, ...e.slice(1)]); }   // events keep their place in a shorter or longer match
+  if (o.skill !== null && o.skill !== undefined) for (const p of G.players) if (p.ai) p.aiSkill = o.skill + Math.random() * .12;
   G.redrawAll = () => { };
   return G;
 }
