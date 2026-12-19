@@ -48,71 +48,81 @@
   const drop = () => { release(); Input.src.touch.clear(); root.querySelectorAll('.on').forEach(el => el.classList.remove('on')); };
   addEventListener('pagehide', drop); document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
 
-  // ---------- warrior skins: shape, colours [face, rim, lettering] and an 8x8 emblem, in roster order ----------
-  const SHAPE = {
-    circle: 'circle(50%)', shield: 'polygon(6% 4%,94% 4%,94% 58%,76% 84%,50% 100%,24% 84%,6% 58%)', hex: 'polygon(25% 3%,75% 3%,100% 50%,75% 97%,25% 97%,0 50%)',
-    oct: 'polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)', square: 'inset(0 round 24%)', gem: 'polygon(50% 0,88% 14%,100% 50%,88% 86%,50% 100%,12% 86%,0 50%,12% 14%)',
-    arch: 'inset(0 round 50% 50% 16% 16%)', leaf: 'inset(0 round 50% 12% 50% 12%)', spike: 'polygon(50% 0,66% 13%,88% 10%,87% 34%,100% 50%,87% 66%,88% 90%,66% 87%,50% 100%,34% 87%,12% 90%,13% 66%,0 50%,13% 34%,12% 10%,34% 13%)'
-  };
-  const SKINS = [
-    ['shield', '#2450b0', '#e8d9a0', '#ffffff', '...##.../...##.../...##.../...##.../.######./...##.../...##.../..####..'],   // knight
-    ['leaf', '#2f6b2f', '#c9b37a', '#f4f0d8', '..##..../..#.#.../..#..#../########/..#..#../..#.#.../..##..../........'],   // ranger
-    ['hex', '#4a2c9a', '#8fd8ff', '#ffffff', '....##../...##.../..##..../.#####../...##.../..##..../.##...../.#......'],     // wizard
-    ['gem', '#2b2b36', '#b7f05a', '#e8ffd0', '......##/.....###/....###./...###../.####.../..##..../.#.##.../#.......'],     // rogue
-    ['spike', '#8a3418', '#f0b060', '#fff0d8', '.##..##./###..###/########/###..###/.##..##./...##.../...##.../...##...'],  // barbarian
-    ['arch', '#e9e2c6', '#c99a1e', '#4a3200', '...##.../...##.../########/########/...##.../...##.../...##.../...##...'],     // paladin
-    ['oct', '#1d2a22', '#7dffb0', '#d8ffe8', '..####../.######./##.##.##/##.##.##/########/.##..##./.######./..#..#..'],     // necromancer
-    ['circle', '#0f6f6a', '#ffd34d', '#eafffb', '..####../...##.../...##.../..#..#../.#....#./.######./########/.######.'],  // alchemist
-    ['leaf', '#4d5f17', '#8ee05a', '#f3ffe0', '......##/...#####/..###.##/.###.###/.##.###./.#.###../..###.../##......'],     // druid
-    ['circle', '#23202c', '#d8b04a', '#fff4cf', '.######./########/#..##..#/#..##..#/########/.##..##./#.####.#/##....##'],   // pirate
-    ['hex', '#1f6f9c', '#dff6ff', '#ffffff', '...##.../.#.##.#./..####../########/########/..####../.#.##.#./...##...'],     // frostguard
-    ['spike', '#a12a10', '#ffb31a', '#fff1c0', '...#..../...##.../..###.../..####../.##.###./.#...##./.##.###./..####..'],   // pyromancer
-    ['gem', '#241033', '#c04dff', '#f2dcff', '##....##/###..###/.######./..####../..####../.######./##.##.##/#......#'],     // assassin
-    ['square', '#6b4a2b', '#c8c8d0', '#fff2dc', '..####../.######./##.##.##/#..##..#/...##.../...##.../...##.../...##...'], // dwarf
-    ['circle', '#8c1f6b', '#ff9ee2', '#ffffff', '...##.../...##.../.######./########/..####../.######./.##..##./##....##'],  // sorceress
-    ['shield', '#161016', '#c01830', '#ffd0d0', '#..##..#/##.##.##/########/########/..####../...##.../...##.../...##...']   // dark knight
-  ];
-  const emblems = {};
-  function emblem(i) {
-    if (!emblems[i]) { const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); g.fillStyle = SKINS[i][3]; SKINS[i][4].split('/').forEach((row, y) => [...row].forEach((v, x) => { if (v === '#') g.fillRect(x, y, 1, 1); })); emblems[i] = c.toDataURL(); }
-    return emblems[i];
+  // ---------- the toolbelt: the warrior's painting fills the action panel and the buttons sit on its slots ----------
+  const SLOT = { alt: 0, interact: 1, swap: 2, attack: 3, block: 4 };
+  const pr = document.getElementById('pr'), pl = document.getElementById('pl');
+  const art = {};
+  for (const el of pr.querySelectorAll('.round')) { const c = document.createElement('canvas'); c.className = 'art'; el.prepend(c); art[el.dataset.b] = { el, c, key: '' }; }
+  const layer = el => { const c = document.createElement('canvas'); c.className = 'back'; el.prepend(c); return { el, c, key: '' }; };
+  const side = layer(pl), main = layer(pr);
+  const box = document.createElement('canvas'); box.className = 'belt'; pr.prepend(box); let boxKey = '';
+  function paint(name, pal, o, rect) {
+    const a = art[name]; o.q = Math.round((o.q || 0) * 8) / 8; if (o.level !== undefined) o.level = Math.round(o.level * 15) / 15;
+    const key = pal.join() + JSON.stringify(o, (k, v) => k === 'weapon' ? undefined : v) + (rect || '');
+    if (a.key !== key) { a.key = key; if (rect) Belt.overlay(a.c, pal, rect, o); else Belt.button(a.c, pal); }
   }
-
-  // ---------- what each button says right now ----------
-  let worn = '', skin = -2;
+  function backdrop(b, cls, aw, pal) {
+    const w = Math.ceil(b.el.clientWidth / 3), h = Math.ceil(b.el.clientHeight / 3), key = [cls, aw, pal, w, h].join();
+    if (w && h && b.key !== key) { b.key = key; Belt.panel(b.c, cls, aw, pal, w, h); }
+  }
+  // put the picture in the panel and the buttons on it; cls -1 goes back to the plain menu layout
+  function mount(cls, aw, pal) {
+    pr.classList.toggle('painted', cls >= 0);
+    const W = pr.clientWidth, H = pr.clientHeight, w = Math.min(W, Math.round(H * .36 * 1.3)), x = Math.round((W - w) / 2);
+    const key = [cls, aw, pal, W, H].join();
+    if (key === boxKey) return;
+    if (cls >= 0 && !Belt.belt(box, cls, aw, pal)) return;   // the picture is still loading
+    boxKey = key;
+    Object.assign(box.style, { left: x + 'px', width: w + 'px' });
+    for (const name in art) {
+      const st = art[name].el.style, r = cls >= 0 && Belt.rects(cls)[SLOT[name]];
+      art[name].key = '';
+      if (r) Object.assign(st, { left: x + r[0] * w / 1000 + 'px', top: r[1] * H / 1000 + 'px', width: (r[2] - r[0]) * w / 1000 + 'px', height: (r[3] - r[1]) * H / 1000 + 'px' });
+      else st.left = st.top = st.width = st.height = '';
+      const span = art[name].el.querySelector('span');   // the name sits right over the painted lettering
+      if (span) span.style.top = r ? (Belt.letters(cls)[SLOT[name]] - r[1]) * H / 1000 + 'px' : '';
+    }
+  }
+  let worn = '';
   const set = (name, text, show) => {
     const el = btn(name); if (!el) return;
     el.style.visibility = show ? '' : 'hidden'; if (!show) { Input.src.touch.delete(name); el.classList.remove('on'); }
     const span = el.querySelector('span'); if (span && span.textContent !== text) span.textContent = text;
-    const size = Math.max(9, Math.min(17, Math.round(el.offsetWidth * .125))) + 'px'; if (el.style.fontSize !== size) el.style.fontSize = size;
+    const size = Math.max(8, Math.min(16, Math.round(el.offsetWidth * (el.closest('.painted') ? .13 : .11)))) + 'px'; if (el.style.fontSize !== size) el.style.fontSize = size;
   };
   function refresh() {
     if (!document.body.classList.contains('touch')) return;
     const inMatch = G && /game|pause|results|versus/.test(U.screen), pal = inMatch ? G.pal : WORLDS[U.world].pal, css = document.documentElement.style;
     if (worn !== pal.join()) { worn = pal.join(); pal.forEach((c, i) => css.setProperty('--c' + i, c)); }
-    const p = me(), s = p && SKINS[p.cls] ? p.cls : -1;
-    if (s !== skin) {
-      skin = s; const k = SKINS[s];
-      for (const el of root.querySelectorAll('.round')) { el.style.setProperty('--shape', k ? SHAPE[k[0]] : SHAPE.circle); ['--face', '--rim', '--ink'].forEach((v, i) => k ? el.style.setProperty(v, k[i + 1]) : el.style.removeProperty(v)); }
-      const em = btn('attack').querySelector('img'); em.style.display = k ? '' : 'none'; if (k) em.src = emblem(s);
-    }
+    const p = me(), cls = p ? p.cls : U.screen === 'select' ? U.sel : -1, aw = !!(p && p.aw);
+    backdrop(side, cls, aw, pal); if (cls < 0) backdrop(main, cls, aw, pal);
+    mount(cls, aw, pal);
+    root.classList.toggle('menu', !p);
+    const rects = cls >= 0 ? Belt.rects(cls) : null, rc = name => rects && rects[SLOT[name]];
     for (const n of ['select', 'start']) set(n, btn(n).dataset.label, playing());
     set('nextw', btn('nextw').dataset.label, playing() && !!G.lab);   // changing warrior only exists in the Combat Lab
     if (!p) {
       set('attack', 'SELECT', true); set('block', 'BACK', true); set('swap', '', false); set('interact', '', false); set('alt', '', false);
-      for (const n of ['attack', 'swap', 'alt']) btn(n).style.setProperty('--q', '0%');
+      paint('attack', pal, { cls }, rc('attack')); paint('block', pal, { cls }, rc('block'));
       return;
     }
-    const chest = G.W.chests.some(c => c.state === 0 && Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y) < 18);
+    const near = G.W.chests.some(c => c.state === 0 && Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y) < 18);
+    const door = !near && G.W.spawners.some(s => !s.sealed && s.x === tx(p) + DX[p.dir] && s.y === ty(p) + DY[p.dir]);
     // main shows the warrior's own move, alternate shows what was picked up and how many uses are left
-    const other = p.weapons.length > 1 && !p.aw ? p.weapons[1] : null, hand = p.wi > 0 && other ? 'alt' : 'attack', step = hand === 'attack' && p.charge > .12 ? 'charged' : 'normal';
+    const other = p.weapons.length > 1 && !p.aw ? p.weapons[1] : null, hand = p.wi > 0 && other ? 'alt' : 'attack';
+    const part = (v, b) => p[v] > .12 ? Math.min(1, p[v] / chargeTime(p, b)) : 0, q = part('charge', 'attack'), sq = part('sCharge', 'spec');
+    const step = hand === 'attack' && p.charge > .12 ? 'charged' : 'normal';
     set('attack', p.aw ? abilityFor(p, step).n : kitOf(p)[step].n, true);
-    set('alt', other ? WEAPONS[other].name + ' ' + p.uses : 'NO WEAPON', true); btn('alt').style.opacity = other ? 1 : .4;
+    paint('attack', pal, { cls, q: hand === 'attack' ? q : 0 }, rc('attack'));
+    set('alt', other ? WEAPONS[other].name + ' ' + p.uses : 'EMPTY', true);
+    paint('alt', pal, { cls, q: hand === 'alt' ? q : 0, flip: cls >= 12, weapon: other ? Spr.get('wicon', pal, { w: other }) : null, w: other }, rc('alt'));
     const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic');
-    set('swap', magic.n, true); btn('swap').style.opacity = magic.mp && p.mana < magic.mp ? .45 : 1;
-    set('block', kitOf(p).def.n, true); set('interact', chest ? 'OPEN' : 'USE', true);
-    btn(hand === 'alt' ? 'attack' : 'alt').style.setProperty('--q', '0%');
-    for (const [n, b, v] of [[hand, 'attack', 'charge'], ['swap', 'spec', 'sCharge']]) btn(n).style.setProperty('--q', Math.round((p[v] > .12 ? Math.min(1, p[v] / chargeTime(p, b)) : 0) * 100) + '%');
+    set('swap', magic.n, true);
+    paint('swap', pal, { cls, q: sq, level: sq > 0 ? undefined : p.mana / CFG.mana, dim: !!(magic.mp && p.mana < magic.mp) }, rc('swap'));
+    set('block', p.shieldBreak > 0 ? 'BROKEN' : kitOf(p).def.n, true);
+    paint('block', pal, { cls, level: p.shieldBreak > 0 ? 0 : p.shieldE / p.shieldMax, broken: p.shieldBreak > 0 }, rc('block'));
+    set('interact', near ? 'OPEN' : door ? 'SEAL' : 'USE', true);
+    paint('interact', pal, { cls, q: near || door ? 1 : 0 }, rc('interact'));
   }
   setInterval(() => { try { refresh(); } catch (e) { } }, 50);
 })();

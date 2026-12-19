@@ -7,7 +7,7 @@ const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
   const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
-  const on = document.body.classList.contains('touch'), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(sw * .23, 176, 260)) : 0, iw = sw - pw - prw;   // the action side is the wider one
+  const on = document.body.classList.contains('touch'), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(Math.min(sw * .24, sh * .5), 150, 300)) : 0, iw = sw - pw - prw;   // the action side is the wider one
   document.documentElement.style.setProperty('--pw', pw + 'px');
   document.documentElement.style.setProperty('--prw', prw + 'px');
   document.documentElement.style.setProperty('--ph', sh + 'px');
@@ -555,8 +555,9 @@ function drawSelect() {
     box(ox, iy, cw * 4 - 8, 120, pal);
     T2('SELECT COSTUME', ox + 16, iy + 8, 2, 2, pal);
     for (let k = 0; k < 4; k++) { const x = ox + 20 + k * 150, y = iy + 30, s = U.cos === k; if (s) { rectF(pal[2], x - 4, y - 4, 56, 56); rectF(pal[0], x - 2, y - 2, 52, 52); } ctx.drawImage(selSprite(U.sel, k, pal), x, y, 48, 48); }
-    T2(COSTUMES[U.sel][U.cos], ox + 16, iy + 96, 1, 1, pal); T2('A: START  B: BACK', ox + cw * 4 - 24, iy + 96, 1, 1, pal, 'r');
+    T2(COSTUMES[U.sel][U.cos], ox + 16, iy + 96, 1, 1, pal); T2('A: START  B: BACK', VW / 2, iy + 130, 1, 1, pal, 'c');
   }
+  Belt.preview(ctx, U.sel, ox + cw * 4 - 68, iy + 2, pal);   // this warrior's toolbelt
 }
 function drawPause() {
   const pal = G.pal; box(244, 180, 280, 170, pal); T2('PAUSED', VW / 2, 196, 2, 4, pal, 'c');
