@@ -46,7 +46,7 @@ function strikeTile(x, y, ab, own) { // architecture: crates/barrels break from 
 function newAtk(p, ab) {
   let d = ab.d;
   if (p.power && (ab.cat === 'normal' || ab.cat === 'charged')) d += p.power * 2;
-  return { n: ++atkSerial, own: p, ab, d: Math.min(CFG.directCap, d), hit: new Set(), healed: 0 };
+  return { n: ++atkSerial, own: p, ab, d: Math.min(capFor(ab.slot), d), hit: new Set(), healed: 0 };
 }
 function strike(atk, e, sx, sy, amount) {
   const own = atk.own, ab = atk.ab;
@@ -67,6 +67,7 @@ function strike(atk, e, sx, sy, amount) {
 function applyStatus(e, st) {
   if (!st) return;
   const hard = st.freeze || st.stun || st.root;
+  if (e.isPlayer && e.aw) return;
   if (e.isPlayer) {
     if (hard && !(e.ccRes > 0)) {
       if (st.freeze) e.frozen = Math.max(e.frozen, Math.min(1, st.freeze));
@@ -86,7 +87,7 @@ function applyStatus(e, st) {
 function knockback(e, sx, sy, tiles) {
   const dx = e.x - sx, dy = e.y - sy, hx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0, hy = hx ? 0 : Math.sign(dy);
   if (e.isPlayer) {
-    if (e.blocking && kitOf(e).def.noKb) return;
+    if (e.aw || (e.blocking && kitOf(e).def.noKb)) return;
     for (let i = 0; i < tiles * 4; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
   } else if (e.b && e.sz < 2) {
     for (let i = 0; i < tiles; i++) { const x = e.ttx + hx, y = e.tty + hy; if (!monsterCanEnter(e, x, y)) break; e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; }
@@ -172,6 +173,7 @@ const COMP = {
       G.fx.push(ab.fire ? { k: 'flame', tiles: L.tiles, t: .45 } : { k: 'bolt', tiles: L.tiles, d, ox: sx, oy: sy, t: .25 });
     }
     hitArea(atk, all.concat([[x, y]]), p.x, p.y);
+    if (ab.ghost) for (const d of dirsOf(p, ab)) G.fx.push({ k: 'ghost', x: p.x, y: p.y, d, len: lineTiles(x, y, d, ab.r).tiles.length, own: p, t: .45, dur: .45 });
     if (ab.burnTiles) addField(p, ab, all, ab.burnD, ab.burnTiles);
     sfx(ab.fire ? 'fireball' : 'lightning'); G.shake = Math.max(G.shake, .1);
   },
@@ -246,8 +248,7 @@ function useAbility(p, slot) {
   if (ab.cat === 'ult') {
     if (!p.aw) return false;
     if (p.aw.used) return reject(p, 'ULTIMATE USED');
-    if (p.aw.e < CFG.awaken.ultCost) return reject(p, 'NOT ENOUGH ENERGY');
-    p.aw.e -= CFG.awaken.ultCost; p.aw.used = true;
+    p.aw.used = true;   // once per transformation; it never shortens the timer
   }
   let use = ab;
   if (eq) {
@@ -278,7 +279,7 @@ function giveEquip(p, w) {
 // ---------- defense ----------
 const HOLD_DEF = { block: 1, brace: 1, barrier: 1, mirror: 1 };
 function defendPress(p, ctl) { // returns true while a held guard is up
-  const def = kitOf(p).def, cost = def.cost * (p.aw ? CFG.awaken.guardMul : 1);
+  const def = kitOf(p).def, cost = def.cost;
   const down = ctl.block && p.frozen <= 0 && p.shieldBreak <= 0 && p.shieldE > 0, fresh = down && !p.blockWas;
   p.blockWas = !!ctl.block;
   if (fresh) p.parryW = p.noParry > 0 ? 0 : CFG.perfectWindow;
@@ -308,7 +309,7 @@ function defend(t, dmg, sx, sy, owner, cat) {
   const front = isFront(t, sx, sy);
   if (def.t !== 'barrier' && !front) return dmg;
   if (def.t === 'mirror' && (cat === 'normal' || cat === 'charged') && owner && Math.hypot(sx - t.x, sy - t.y) < 14) return dmg;  // ward stops projectiles and magic, not blades
-  t.shieldE -= def.cost * mul * (perfect ? CFG.perfectMul : 1) * (t.aw ? CFG.awaken.guardMul : 1); t.guardT = CFG.guardDelay;
+  t.shieldE -= def.cost * mul * (perfect ? CFG.perfectMul : 1); t.guardT = CFG.guardDelay;
   sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6);
   G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
   if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
@@ -356,21 +357,36 @@ function takeStone(p, it) {
   return true;
 }
 function awaken(p) {
-  p.stones = 0; p.aw = { e: CFG.awaken.energy, used: false };
-  p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true; p.sh = Math.max(p.sh, CFG.awaken.protect); p.shieldBreak = 0;
+  p.stones = 0; p.aw = { t: CFG.awaken.time, used: false }; p.atkBuf = 0; p.spBuf = 0; cleanse(p);
+  p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true;
   announce('P' + (p.id + 1) + ' AWAKENS: ' + kitOf(p).form + '!', 2.8); sfx('awaken'); G.shake = Math.max(G.shake, .3); G.stop = Math.max(G.stop || 0, .15);
   for (let i = 0; i < 3; i++) G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 - i * .08 });
   if (!p.ai) Input.rumble(500, .8, .8); G.stats.awakenings++;
 }
-function endAwaken(p, quiet) { if (!p.aw) return; p.aw = null; p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true; if (!quiet) { sfx('aw_end'); floatText(p.x, p.y - 14, 'AWAKENING ENDS', 2); } }
+function endAwaken(p, quiet) { if (!p.aw) return; p.aw = null; p.atkBuf = 0; p.spBuf = 0; p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true; if (!quiet) { sfx('aw_end'); floatText(p.x, p.y - 14, 'AWAKENING ENDS', 2); } }
+
+// ---------- invincibility ----------
+function cleanse(p) { p.poison = 0; p.slow = 0; p.chill = 0; p.frozen = 0; p.root = 0; p.ccRes = 0; if (p.shieldBreak > 0) { p.shieldBreak = 0; p.shieldE = p.shieldMax; } }
+// an awakened warrior who meets a pit or a closing gate is set back on safe ground, unharmed
+function rescue(p) {
+  const ok = (x, y) => x > 0 && y > 0 && x < MW - 1 && y < MH - 1 && !solidT(x, y) && tileAt(x, y) !== T.PIT;
+  let x = Math.floor(p.safeX / TS), y = Math.floor(p.safeY / TS);
+  if (!ok(x, y)) {
+    const cx = tx(p), cy = ty(p); let found = null;
+    for (let r = 1; r < 12 && !found; r++) for (let j = -r; j <= r && !found; j++) for (let i = -r; i <= r; i++) if (Math.abs(i) + Math.abs(j) === r && ok(cx + i, cy + j)) { found = [cx + i, cy + j]; break; }
+    if (found) [x, y] = found;
+  }
+  p.x = p.safeX = x * TS + 8; p.y = p.safeY = y * TS + 8; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 });
+}
 
 // ---------- per-warrior timers ----------
 function combatTimers(p, dt) {
   for (const k of ['dodge', 'armor', 'bark', 'root', 'chill', 'ccRes', 'stoneCd']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
   if (p.aw) {
-    const before = p.aw.e; p.aw.e -= CFG.awaken.energy / CFG.awaken.time * dt;
-    if (before > 20 && p.aw.e <= 20) sfx('aw_warn');
-    if (p.aw.e <= 0) endAwaken(p);
+    cleanse(p);
+    const before = p.aw.t; p.aw.t -= dt;
+    if (p.aw.t > 0 && p.aw.t <= CFG.awaken.warn && Math.ceil(before) !== Math.ceil(p.aw.t)) sfx('aw_warn');   // 3, 2, 1
+    if (p.aw.t <= 0) endAwaken(p);
   }
 }
 
@@ -483,7 +499,7 @@ function aiChoose(p, t) {
   const face = dx || dy ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0)) : p.dir;
   const reaches = ab => { const r = reachOf(ab); return (straight && len <= Math.max(r.line, man <= 1 ? 1 : 0)) || (r.around && man <= r.around && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy)); };
   const opts = [];
-  const add = (slot, btn, w) => { const ab = abilityFor(p, slot); if (ab.mp && p.mana < ab.mp) return; if (ab.cat === 'ult' && (!p.aw || p.aw.used || p.aw.e < CFG.awaken.ultCost)) return; if (ab.g === 'summon' && G.minions.filter(m => m.own === p).length >= ab.max) return; if (reaches(ab)) opts.push({ btn, hold: slot === 'normal' || slot === 'magic' ? .03 : chargeTime(p, btn) + .06, w, face }); };
+  const add = (slot, btn, w) => { const ab = abilityFor(p, slot); if (ab.mp && p.mana < ab.mp) return; if (ab.cat === 'ult' && (!p.aw || p.aw.used)) return; if (ab.g === 'summon' && G.minions.filter(m => m.own === p).length >= ab.max) return; if (reaches(ab)) opts.push({ btn, hold: slot === 'normal' || slot === 'magic' ? .03 : chargeTime(p, btn) + .06, w, face }); };
   add('normal', 'attack', 10);
   add('charged', 'attack', man > 1 ? 3 : 1.2);
   add('magic', 'spec', p.mana > 50 ? 5 : 2);

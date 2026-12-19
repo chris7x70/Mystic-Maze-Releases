@@ -263,7 +263,20 @@ function updateEnemy(e, dt) {
     chooseStep(e);
   }
 }
+// the brave (zombies, dragons, guardians, big and elite monsters) keep coming; the rest run
+const fearless = e => e.guardian || e.elite || e.sz >= 2 || e.tier >= 4 || /zombie|mummy|golem|dragon/.test(e.id);
+function fleeAwakened(e) {
+  if (fearless(e)) return false;
+  let df = null, bd = CFG.awaken.fear + 1;
+  for (let i = 0; i < 4; i++) { const p = G.players[i]; if (!p || !p.aw || !p.alive || p.escaped || !G.df[i]) continue; const d = G.df[i].dist[idx(e.ttx, e.tty)]; if (d >= 0 && d < bd) { bd = d; df = G.df[i].dist; } }
+  if (!df) return false;
+  let best = -1, bv = df[idx(e.ttx, e.tty)] - .5;
+  for (let d = 0; d < 4; d++) { const x = e.ttx + DX[d], y = e.tty + DY[d]; if (!monsterCanEnter(e, x, y)) continue; const v = df[idx(x, y)] < 0 ? 99 : df[idx(x, y)]; if (v > bv) { bv = v; best = d; } }
+  if (best >= 0) { e.dir = best; e.ttx += DX[best]; e.tty += DY[best]; }   // cornered monsters cower
+  return true;
+}
 function chooseStep(e) {
+  if (fleeAwakened(e)) return;
   const B = e.b, x = e.ttx, y = e.tty, tg = targetInfo(e);
   if (tg) { const lim = e.aware ? (B.lose || B.det * 1.8) : B.det; if (tg.dist <= lim && B.det > 0) e.aware = true; else if (e.aware && tg.dist > (B.lose || B.det * 2.2)) e.aware = false; } else e.aware = false;
   if (e.aware && tg && tryStartAttack(e, tg)) return;

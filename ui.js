@@ -201,11 +201,12 @@ function drawPlayer(p) {
   const atk = p.atkT > 0, u = atk ? 1 - p.atkT / p.atkDur : 0, melee = atk && !(WEAPONS[p.atkW] || {}).ammo && !(WEAPONS[p.atkW] || {}).mana;
   const off = melee ? Math.sin(u * Math.PI) * 2 : atk ? -Math.sin(u * Math.PI) : 0;
   const X = Math.round(p.x - 8 + DX[p.dir] * off), Y = Math.round(p.y - 11 + DY[p.dir] * off);
-  if (p.aw) drawAwakenBack(p);
-  if (p.dir === 0) drawHeld(p);
+  const held = () => { if (!p.aw) return drawHeld(p); c.save(); c.translate(p.x, p.y); c.scale(1.35, 1.35); c.translate(-p.x, -p.y); drawHeld(p); c.restore(); };   // bigger weapons
+  if (p.aw) { drawAfterimages(p, frame, f); drawAwakenBack(p); } else p.trail = null;
+  if (p.dir === 0) held();
   if (p.aw) { c.save(); c.translate(X + 8, Y + 16); c.scale(1.25, 1.25); blit(c, spr, -8, -16, p.dir === 3); c.restore(); } else blit(c, spr, X, Y, p.dir === 3);
-  if (p.dir !== 0) drawHeld(p);
-  if (p.aw) drawAwakenFront(p);
+  if (p.dir !== 0) held();
+  if (p.aw) { drawAwakenFront(p); drawAwakenTimer(p); }
   if (p.frozen > 0) { c.fillStyle = G.pal[2]; c.fillRect(X + 2, Y + 2, 12, 1); c.fillRect(X + 2, Y + 14, 12, 1); c.fillRect(X + 2, Y + 2, 1, 13); c.fillRect(X + 13, Y + 2, 1, 13); }
   if (p.aimLock && !p.blocking) { for (let k = 1; k <= 2; k++) rectF(G.pal[2], Math.round(p.x + DX[p.dir] * (10 + k * 4)), Math.round(p.y + DY[p.dir] * (10 + k * 4)), 1, 1); }
   if (p.parryW > 0) { c.fillStyle = '#fff'; c.fillRect(Math.round(p.x + DX[p.dir] * 11 - 1), Math.round(p.y + DY[p.dir] * 11 - 1), 3, 3); }
@@ -290,7 +291,7 @@ function drawHUD() {
     bar(x + 52, 18, 50, p.mana / CFG.mana, pal[2]); bar(x + 52, 24, 50, p.shieldE / p.shieldMax, p.shieldBreak > 0 ? pal[0] : pal[1]);
     c.drawImage(Spr.get('wicon', pal, { w: p.weapons[p.wi] }), x + 100, 0);
     if (p.weapons.length > 1 && p.wi > 0) T2(String(p.uses), x + 117, 4, 2, 1, pal);
-    if (p.aw) { const low = p.aw.e < 25 && Math.floor(G.time * 6) % 2; bar(x + 106, 18, 56, p.aw.e / CFG.awaken.energy, low ? pal[1] : pal[2]); rectF(pal[2], x + 106 + Math.round(54 * CFG.awaken.ultCost / CFG.awaken.energy), 17, 1, 6); T2(p.aw.used ? 'AWAKE' : p.aw.e >= CFG.awaken.ultCost ? 'ULT READY' : 'AWAKE', x + 106, 24, 2, 1, pal); }
+    if (p.aw) awakenHUD(p, x, pal);
     else for (let k = 0; k < CFG.stones.need; k++) drawDiamond(x + 138 + k * 10, 8, k < p.stones ? pal[2] : pal[1], k < p.stones ? pal[0] : null);
     if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), x + 146, 14, 16, 16);
     if (!p.aw) { const tm = []; if (p.sh > 0) tm.push('SH' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HS' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FZ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MG' + Math.ceil(p.magnet));
@@ -595,6 +596,7 @@ function musicTick(dt) {
   if (s === 'select') st = 'select';
   else if (s === 'board') st = 'hall';
   else if (s === 'versus') { MSE.setWorld('w' + G.worldIdx); st = 'intro'; }
+  else if (s === 'game' && !G.over && G.players.some(p => p.aw && p.alive && !p.escaped)) { MSE.setWorld('w' + G.worldIdx); st = 'awaken'; }   // one theme however many are awake
   else if (s === 'game' || s === 'pause' || s === 'results') {
     MSE.setWorld('w' + G.worldIdx);
     const hum = G.players.filter(p => !p.ai && p.alive && !p.escaped); const watch = hum.length ? hum : G.players.filter(p => p.alive && !p.escaped);

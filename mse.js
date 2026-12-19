@@ -204,7 +204,7 @@ const MSE = (() => {
   }
 
   // ---------- adaptive director ----------
-  const PRI = { off: 0, results: 1, menu: 1, select: 1, hall: 1, collection: 1, suddendeath: 5, intro: 2, explore: 2, combat: 3, boss: 4, showdown: 5, escape: 5, victory: 6, defeat: 6 };
+  const PRI = { off: 0, results: 1, menu: 1, select: 1, hall: 1, collection: 1, suddendeath: 5, intro: 2, explore: 2, combat: 3, boss: 4, showdown: 5, escape: 5, awaken: 5.5, victory: 6, defeat: 6 };
   const MINDUR = { combat: 6, boss: 8, showdown: 10, escape: 8 };
   const ONESHOT = { victory: 1, defeat: 1, intro: 1 };
   const D = { set: 'infernal', state: 'off', since: 0, want: null };
@@ -271,7 +271,7 @@ const MSE = (() => {
     awaken: { p: 5, ch: 'A', cd: .3, ops: [Q([mf('C4'), mf('G4'), mf('C5'), mf('E5'), mf('G5'), mf('C6'), mf('G5'), mf('C6')], .085, 'p25', .7), T('tri', 65, 130, .7, .9), N(.5, .5, 'lowpass', 900)] },
     ult_charge: { p: 4, ch: 'A', cd: .3, ops: [T('saw', 110, 880, .45, .4)] },
     ult: { p: 5, ch: 'A', cd: .3, ops: [Q([mf('C6'), mf('C5'), mf('G5'), mf('C4')], .06, 'saw', .6), N(.6, .9, 'lowpass', 1400), T('tri', 120, 34, .55, .9)] },
-    aw_warn: { p: 3, ch: 'B', cd: .3, ops: [Q([mf('A5'), mf('A5'), mf('A5')], .12, 'p50', .4)] },
+    aw_warn: { p: 4, ch: 'B', cd: .3, ops: [T('p50', 880, 880, .12, .55), N(.05, .3, 'highpass', 4000)] },
     aw_end: { p: 3, ch: 'A', cd: .2, ops: [Q([mf('G5'), mf('E5'), mf('C5'), mf('G4')], .08, 'tri', .6)] },
     nomana: { p: 2, ch: 'B', cd: .2, ops: [T('p50', 160, 120, .12, .5)] },
     charge_n: { p: 2, ch: 'A', cd: .2, ops: [T('p25', 300, 700, .25, .25)] },

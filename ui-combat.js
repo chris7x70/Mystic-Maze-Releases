@@ -12,6 +12,10 @@ function drawDiamond(x, y, col, core) {
 // ---------- areas on the floor: warnings, fields, mines ----------
 function drawCombatGround() {
   const pal = G.pal, fl = Math.floor(G.time * 10) % 2;
+  for (const g of G.fx) if (g.k === 'ghost') { // Phantom Army: duplicates rushing out along the corridors
+    const q = g.own, far = (1 - g.t / g.dur) * g.len * TS, spr = Spr.get('warrior', [pal[1], pal[2], pal[1]], { cls: q.cls, cos: q.cos, dir: g.d === 3 ? 1 : g.d, frame: fl });
+    for (const lag of [0, 14]) if (far > lag) blit(ctx, spr, Math.round(g.x + DX[g.d] * (far - lag) - 8), Math.round(g.y + DY[g.d] * (far - lag) - 11), g.d === 3);
+  }
   for (const f of G.fields) for (const [a, b] of f.tiles) {
     if (f.fire) ctx.drawImage(Spr.get('fireT', pal, { f: Math.floor(G.time * 10 + a) % 2 }), a * TS, b * TS);
     else { const s = (a * 3 + b * 5 + Math.floor(G.time * 8)) % 4; rectF(pal[1], a * TS + 2 + s, b * TS + 3, 2, 2); rectF(pal[2], a * TS + 11 - s, b * TS + 10, 2, 2); rectF(pal[1], a * TS + 7, b * TS + 6 + s, 2, 2); }
@@ -23,6 +27,44 @@ function drawMinion(m) {
   const pal = G.pcolors ? [G.pal[0], PCOL[m.own.id], G.pal[2]] : G.pal;
   ctx.drawImage(Spr.get('m_skeleton', m.flash > 0 ? [G.pal[2], G.pal[0], G.pal[1]] : pal, { f: Math.floor(G.time * 6) % 2 }), Math.round(m.x - 8), Math.round(m.y - 9));
   rectF(G.pcolors ? PCOL[m.own.id] : G.pal[2], Math.round(m.x - 2), Math.round(m.y + 7), 4, 1);
+}
+
+// ---------- awakened presentation: afterimages, countdown, HUD ----------
+function drawAfterimages(p, frame, f) { // hard-edged single-colour silhouettes of where the warrior just was
+  const t = p.trail || (p.trail = []), last = t[t.length - 1];
+  if (!last || G.time - last.at > .06 || G.time < last.at) { t.push({ x: p.x, y: p.y, at: G.time }); if (t.length > 4) t.shift(); }
+  const spr = Spr.get('warrior', [G.pal[1], G.pal[1], G.pal[1]], { cls: p.cls, cos: p.cos, dir: f, frame });
+  for (let i = 0; i < t.length - 1; i += 2) { const o = t[i]; if (Math.hypot(o.x - p.x, o.y - p.y) < 3) continue; ctx.save(); ctx.translate(Math.round(o.x), Math.round(o.y + 5)); ctx.scale(1.25, 1.25); blit(ctx, spr, -8, -16, p.dir === 3); ctx.restore(); }
+}
+const awBlink = p => p.aw.t <= CFG.awaken.warn && Math.floor(G.time * 8) % 2;
+function drawAwakenTimer(p) { // everyone on screen can see how long to keep running
+  T2(String(Math.ceil(p.aw.t)), Math.round(p.x), Math.round(p.y - 30), awBlink(p) ? 1 : 2, 1, G.pal, 'c');
+}
+function awakenHUD(p, x, pal) {
+  const col = awBlink(p) ? 1 : 2;
+  T2(Math.max(0, p.aw.t).toFixed(1), x + 122, 1, col, 2, pal);
+  rectF(pal[1], x + 104, 17, 84, 7); rectF(pal[0], x + 105, 18, 82, 5); rectF(pal[col], x + 105, 18, Math.max(0, Math.round(82 * p.aw.t / CFG.awaken.time)), 5);
+  T2(p.aw.used ? 'INVINCIBLE' : 'ULT READY', x + 146, 25, 2, 1, pal, 'c');
+}
+
+// ---------- the Awakening motif, transposed into each world's key ----------
+{
+  const run = (notes, du, step) => notes.map((n, i) => [i * step, n, du]);
+  MSE.register({ format: 'MMS', version: 1, id: 'awakening', title: 'Mystic Awakening', state: 'awaken', bpm: 176, stepsPerBeat: 4, beatsPerBar: 4, loopStartBar: 0, loopEndBar: 4,
+    channels: { pulse1: { instrument: 'dark_lead', order: ['A', 'B', 'A', 'C'] }, pulse2: { instrument: 'hollow_organ', order: ['R', 'S', 'R', 'S'], volume: .7 }, triangle: { instrument: 'dungeon_bass', order: ['T', 'U', 'T', 'U'] }, noise: { instrument: 'battle_drums', order: ['N', 'N', 'N', 'N'] } },
+    patterns: {
+      pulse1: { A: [[0, 'D5', 3], [3, 'D5', 1], [4, 'A5', 4], [8, 'G5', 2], [10, 'A5', 2], [12, 'D6', 4]], B: [[0, 'C6', 3], [3, 'C6', 1], [4, 'A#5', 4], [8, 'A5', 2], [10, 'G5', 2], [12, 'A5', 4]], C: [[0, 'D6', 2], [2, 'C6', 2], [4, 'A#5', 2], [6, 'A5', 2], [8, 'C#6', 8]] },
+      pulse2: { R: run(['D4', 'A4', 'D5', 'A4', 'D4', 'A4', 'D5', 'A4', 'D4', 'A4', 'D5', 'A4', 'D4', 'A4', 'D5', 'A4'], 1, 1), S: run(['A#3', 'F4', 'A#4', 'F4', 'A#3', 'F4', 'A#4', 'F4', 'A3', 'E4', 'A4', 'E4', 'A3', 'E4', 'A4', 'E4'], 1, 1) },
+      triangle: { T: run(['D2', 'D3', 'D2', 'D3', 'D2', 'D3', 'D2', 'D3'], 2, 2), U: run(['A#2', 'A#3', 'A#2', 'A#3', 'A2', 'A3', 'A2', 'A3'], 2, 2) },
+      noise: { N: [[0, 'KCK', 1], [2, 'HAT', 1], [4, 'SNR', 1], [6, 'HAT', 1], [8, 'KCK', 1], [10, 'KCK', 1], [12, 'SNR', 1], [14, 'HAT', 1]] }
+    } });
+  const PITCH = { C: 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4, F: 5, 'F#': 6, GB: 6, G: 7, 'G#': 8, AB: 8, A: 9, 'A#': 10, BB: 10, B: 11 };
+  for (const set of Object.values(MSE.sets())) {
+    const e = set.explore, song = MSE.songs[typeof e === 'string' ? e : e && e.id];
+    const root = song && song.key ? PITCH[String(song.key).split(' ')[0].toUpperCase()] : undefined;
+    let tr = root === undefined ? 0 : root - 2 + ((e && e.tr) || 0); tr = ((tr % 12) + 17) % 12 - 5;
+    set.awaken = { id: 'awakening', tr };
+  }
 }
 
 // ---------- awakened regalia: each form combines its own two pieces ----------
@@ -74,7 +116,7 @@ function drawLab() {
   const a = abilityFor(p, 'normal'), b = abilityFor(p, 'charged'), m = abilityFor(p, 'magic'), n = abilityFor(p, 'cmagic');
   const row = (key, ab) => key + ' ' + ab.n + '  DMG ' + ab.d + (ab.r ? ' R' + ab.r : '') + (ab.mp ? ' MP' + ab.mp : '') + (ab.ch ? ' CHG' + ab.ch : '') + ' CD' + ab.cd;
   box(8, VH - 112, 420, 104, pal);
-  const lines = ['COMBAT LAB - ' + k.name + (p.aw ? ' / ' + k.form : ''), row('A ', a), row('A+', b), row('X ', m), row('X+', n), 'B  ' + k.def.n + ' GUARD ' + k.def.cost, 'HP ' + Math.round(p.hp) + ' MP ' + Math.round(p.mana) + ' GUARD ' + Math.round(p.shieldE) + (p.aw ? ' ENERGY ' + Math.round(p.aw.e) : ' STONES ' + p.stones) + (G.lastHit ? '  LAST HIT ' + G.lastHit.dmg : ''), 'L/R WARRIOR  Y STONE  START QUIT'];
+  const lines = ['COMBAT LAB - ' + k.name + (p.aw ? ' / ' + k.form : ''), row('A ', a), row('A+', b), row('X ', m), row('X+', n), 'B  ' + k.def.n + ' GUARD ' + k.def.cost, 'HP ' + Math.round(p.hp) + ' MP ' + Math.round(p.mana) + ' GUARD ' + Math.round(p.shieldE) + (p.aw ? ' TIME ' + p.aw.t.toFixed(1) : ' STONES ' + p.stones) + (G.lastHit ? '  LAST HIT ' + G.lastHit.dmg : ''), 'L/R WARRIOR  Y STONE  START QUIT'];
   lines.forEach((s, i) => T2(s, 18, VH - 104 + i * 12, i === 0 ? 2 : 1, 1, pal));
 }
 

@@ -100,6 +100,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
   if (t.minion) { t.hp -= opt && opt.hp ? dmg : dmg * 12; return true; }
   if (t.isPlayer) {
     if (!t.alive || t.escaped) return false;
+    if (t.aw) { if (kind === 'void' && !owner) rescue(t); return false; }   // awakened: nothing can harm or interrupt
     if (kind === 'void' && !owner) { t.hp = 0; killPlayer(t, null, kind); return true; }   // pits and crushing gates: nothing saves you
     const env = !owner && (kind === 'fire' || kind === 'spike' || kind === 'blast');
     if (t.sh > 0 || t.dodge > 0 || (env ? t.envCd > 0 : t.inv > 0)) return false;
@@ -454,8 +455,32 @@ function aiPass(p) {
 }
 function hasWeapon(p, id) { return p.weapons.indexOf(id); }
 function canBreakStone(p) { const a = abilityFor(p, 'charged'); return (a.brk || 1) * (a.sd || 1) >= 2; }
+// run from awakened rivals: pick ground I reach before they do, far from them and out of their line
+function aiFlee(p, pass) {
+  const foes = G.players.filter(q => q !== p && q.aw && q.alive && !q.escaped);
+  if (!foes.length) return false;
+  const x = tx(p), y = ty(p), walk = (a, b) => !solidT(a, b) && tileAt(a, b) !== T.PIT;
+  const F = foes.map(q => ({ q, R: bfs(tx(q), ty(q), walk, 40) }));
+  const threat = (a, b) => Math.min(...F.map(f => { const d = f.R.dist[idx(a, b)]; return d < 0 ? 40 : d; }));
+  const here = threat(x, y); if (here > CFG.awaken.fear) return false;
+  const B = bfs(x, y, (a, b) => pass(a, b) && threat(a, b) > Math.min(2, here - 1), 16);
+  let best = null, bs = -1e9;
+  for (let b = 1; b < MH - 1; b++) for (let a = 1; a < MW - 1; a++) {
+    const d = B.dist[idx(a, b)]; if (d < 0) continue;
+    const t = threat(a, b), seen = F.some(f => sightClear(tx(f.q), ty(f.q), a, b) && (a === tx(f.q) || b === ty(f.q)));
+    let exits = 0; for (let k = 0; k < 4; k++) if (walk(a + DX[k], b + DY[k])) exits++;
+    const s = t - .35 * d - (seen ? 4 : 0) - (d >= t ? 8 : 0) + (exits > 1 ? 1.5 : -2);
+    if (s > bs) { bs = s; best = { x: a, y: b, d, kind: 'flee' }; }
+  }
+  if (!best) return false;
+  p.aiGoal = best; const path = []; let c = idx(best.x, best.y);
+  while (c >= 0 && c !== idx(x, y)) { path.push([c % MW, (c / MW) | 0]); c = B.par[c]; }
+  p.aiPath = path.reverse(); return true;
+}
 function aiThink(p) {
-  const x = tx(p), y = ty(p), pass = aiPass(p), B = bfs(x, y, pass, 70);
+  const x = tx(p), y = ty(p), pass = aiPass(p);
+  if (!p.aw && aiFlee(p, pass)) return;
+  const B = bfs(x, y, pass, 70);
   let best = null, bs = 0;
   const reach = (gx, gy) => B.dist[idx(gx, gy)];
   const consider = (gx, gy, val, d2) => { const d = reach(gx, gy); if (d < 0) return; const s = val / (d + 4) * (.8 + Math.random() * .4); if (s > bs) { bs = s; best = { x: gx, y: gy, d, kind: d2 }; } };
@@ -474,7 +499,8 @@ function aiThink(p) {
   if (G.exitOpen && (G.mode !== 'key' || p.key === 'mystic')) { const left = G.dur + G.bonusTime - G.time; consider(G.W.exit.x, G.W.exit.y, G.mode === 'key' ? 600 : (left < 45 ? 260 : 25), 'exit'); }
   for (const e of G.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 100) consider(tx(e), ty(e), e.elite ? 25 : 28 * p.aiSkill, 'fight'); }
   for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (q.aw && !p.aw) continue;   // leave an awakened rival alone
-    if ((d < 140 || q.stones === 2 || p.aw) && p.hp >= 45) consider(tx(q), ty(q), (38 + (q.stones === 2 ? 70 : q.stones * 10) + (p.aw ? 80 : 0)) * p.aiSkill, 'fight'); }
+    if (p.aw && !q.aw) consider(tx(q), ty(q), 320 * p.aiSkill, 'fight');   // hunt, whatever my health
+    else if (!p.aw && (d < 140 || q.stones === 2) && p.hp >= 45) consider(tx(q), ty(q), (38 + (q.stones === 2 ? 70 : q.stones * 10)) * p.aiSkill, 'fight'); }
     p.aiGoal = best;
   p.aiPath = null;
   if (best) {
@@ -496,10 +522,11 @@ function aiControl(p, dt) {
     ctl[pl.btn] = true; pl.hold -= dt; if (pl.hold <= 0) { p.plan = null; p.planGap = .15 + (1 - p.aiSkill) * .6; }
   } else if (p.planGap <= 0 && p.cd <= .05 && !p.attackHeld && !p.spHeld) {
     let tgt = null, td = 1e9;
-    const look = e => { const d = Math.abs(tx(e) - px) + Math.abs(ty(e) - py) - (e.isPlayer ? 1 : 0); if (d < td && d <= 12 && (p.aw || !(e.isPlayer && e.aw))) { td = d; tgt = e; } };
+    const look = e => { const d = Math.abs(tx(e) - px) + Math.abs(ty(e) - py) - (e.isPlayer ? 1 : 0); if (d < td && d <= 12 && !(e.isPlayer && e.aw)) { td = d; tgt = e; } };   // nobody can hurt an awakened warrior
     for (const e of G.enemies) look(e);
     for (const q of G.players) if (q !== p && q.alive && !q.escaped) look(q);
-    if (tgt) { const c = aiChoose(p, tgt); if (c && Math.random() < .35 + .5 * p.aiSkill) p.plan = c; else p.planGap = .2; }
+    if (p.aiGoal && p.aiGoal.kind === 'flee' && td > 2) tgt = null;   // running: only swat what is in the way
+    if (tgt) { const c = aiChoose(p, tgt); if (c && (p.aw || Math.random() < .35 + .5 * p.aiSkill)) p.plan = c; else p.planGap = .2; }
   }
   // defend against incoming shots and rivals winding up nearby
   let threat = null;
