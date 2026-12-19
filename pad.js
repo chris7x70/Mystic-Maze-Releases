@@ -31,12 +31,22 @@
   }
   const release = () => { pid = null; aim(-1); base.style.left = base.style.bottom = ''; };
   zone.addEventListener('pointerdown', e => {
-    e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { zone.setPointerCapture(pid); } catch (x) { } Sfx.unlock();
+    e.preventDefault(); pid = e.pointerId;   // the newest touch always takes over, so a stick can never stay locked to a lost one
+    try { zone.setPointerCapture(pid); } catch (x) { } Sfx.unlock();
     const r = zone.getBoundingClientRect(); cx = Math.min(Math.max(e.clientX, r.left + R), r.right - R); cy = Math.min(Math.max(e.clientY, r.top + R), r.bottom - R); place(); move(e);
   });
   zone.addEventListener('pointermove', e => { if (e.pointerId === pid) { e.preventDefault(); move(e); } });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => zone.addEventListener(n, e => { if (e.pointerId === pid) release(); }));
   addEventListener('blur', release);
+  // phones sometimes never report a finger lifting (edge swipes, alerts, app switching): trust the list of fingers still down
+  function sync(e) {
+    const on = [...e.touches].map(t => t.target), touched = el => on.some(t => el.contains(t));
+    if (pid !== null && !touched(zone)) release();
+    for (const el of root.querySelectorAll('[data-b]')) if (!touched(el)) { Input.src.touch.delete(el.dataset.b); el.classList.remove('on'); }
+  }
+  ['touchstart', 'touchend', 'touchcancel'].forEach(n => addEventListener(n, sync, { capture: true, passive: true }));
+  const drop = () => { release(); Input.src.touch.clear(); root.querySelectorAll('.on').forEach(el => el.classList.remove('on')); };
+  addEventListener('pagehide', drop); document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
 
   // ---------- warrior skins: shape, colours [face, rim, lettering] and an 8x8 emblem, in roster order ----------
   const SHAPE = {
