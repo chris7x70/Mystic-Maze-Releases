@@ -2,7 +2,7 @@
 // ===== Mystic Keep and every Quest screen around an expedition, plus the in-stage party display =====
 const KEEPPAL = 12;   // the keep wears the Iron Citadel's colours
 const cname = c => CLASSES[c].name;
-const openPage = (make, back) => { U.camp = { make, back, cur: 0 }; U.screen = 'camp'; sfx('ok'); };
+const openPage = (make, back) => { U.camp = { make, back, cur: 0 }; U.screen = 'camp'; sfx('page'); };
 const hero = () => Characters.get(U.qSlot);
 
 // ---------- the keep itself: walk to a door and press A ----------
@@ -17,7 +17,7 @@ function openKeep(slot) {
   U.keep = U.keep || { x: 192, y: 128, dir: 2, anim: 0 }; U.screen = 'keep'; sfx('ok');
 }
 const doorNear = k => DOORS.find(d => Math.abs(d[1] - k.x) < 26 && Math.abs(d[2] - k.y) < 34);
-function enterDoor(d) { const make = d[3]; openPage(make, () => { U.screen = 'keep'; }); }
+function enterDoor(d) { sfx('door'); const make = d[3]; openPage(make, () => { U.screen = 'keep'; }); }
 function updateKeep(dt) {
   const k = U.keep, [mx, my] = Input.vec();
   if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'qsheet'; sfx('menu'); return; }
@@ -41,9 +41,53 @@ function drawKeep() {
   T2(near ? 'PRESS A: ' + near[0] : 'TAP A DOOR OR WALK TO IT', VW / 2, VH - 22, near ? 2 : 1, 2, pal, 'c');
 }
 
+// ---------- the right-hand panel: who or what the chosen row is about ----------
+const SX = 605;
+const sideText = (s, text, y, col, max) => wrap(text, 232).slice(0, max || 3).forEach((l, i) => T2(l, SX, y + i * 18, col === undefined ? s.l : col, 2, s.pal, 'c'));
+const pips = (s, have, of, y) => { for (let i = 0; i < of; i++) plate(SX - of * 14 + i * 28 + 2, y, 24, 16, i < have ? s.l : s.stone, i < have ? s.red : s.d); };
+const meter = (s, have, of, y) => { rectF(s.stone, SX - 101, y, 202, 14); rectF(s.d, SX - 99, y + 2, 198, 10); rectF(s.gold, SX - 99, y + 2, Math.round(198 * Math.min(1, have / of)), 10); };
+function stand(s, c, y) { glow(SX, y + 44, 80, s.m, .45); rectF(s.stone, SX - 56, y + 82, 112, 8); rectF(s.gold, SX - 44, y + 78, 88, 4); warrior(KEEPPAL, c, c === hero().cls ? hero().cos : 0, SX, y - 6, 88); }
+function fighterSide(c) {
+  return (s, y) => { const p = hero(), m = Fellow.entry(p, c), b = Fellow.bonus(p, c);
+    stand(s, c, y + 16); sideText(s, cname(c), y + 116, s.l, 1); sideText(s, 'LEVEL ' + m.level, y + 136, s.gold, 1);
+    sideText(s, Fellow.maxhp(p, c) / 20 + ' HEARTS', y + 164, s.l, 1); sideText(s, '+' + Math.round(b.dmg * 100) + '% DAMAGE', y + 184, s.l, 1); sideText(s, Math.round(b.dr * 100) + '% LESS HARM', y + 204, s.l, 1);
+    ['weapon', 'armor', 'amulet'].forEach((slot, i) => { const g = gearById(m.gear[slot]), x = SX - 66 + i * 66; plate(x - 28, y + 232, 56, 56, g ? s.gold : s.stone, s.d); gearIcon(s, slot, x, y + 260, g ? s.l : s.stone); }); };
+}
+function gearIcon(s, slot, x, y, col, k) {
+  k = k || 1; const r = (dx, dy, w, h, c) => rectF(c || col, x + dx * k, y + dy * k, w * k, h * k);
+  if (slot === 'weapon') { r(-3, -20, 6, 28); r(-1, -23, 2, 3); r(-12, 8, 24, 5); r(-2, 13, 4, 8); r(-4, 20, 8, 3); }
+  else if (slot === 'armor') { r(-18, -18, 12, 12); r(6, -18, 12, 12); r(-12, -14, 24, 34); r(-4, -18, 8, 6, s.d); r(-2, -6, 4, 18, s.d); }
+  else { r(-14, -20, 3, 16); r(11, -20, 3, 16); r(-11, -6, 6, 6); r(5, -6, 6, 6); r(-8, 0, 16, 18); r(-4, 4, 8, 8, s.d); }
+}
+function itemSide(g, under) {
+  return (s, y) => { if (!g) return emptySide(s, y);
+    glow(SX, y + 88, 90, s.m, .5); plate(SX - 62, y + 26, 124, 124, s.gold, s.d); gearIcon(s, g.slot, SX, y + 88, s.l, 2);
+    sideText(s, g.name, y + 164, s.l, 2); pips(s, g.tier, 6, y + 208); sideText(s, fxText(g.fx), y + 240, s.gold, 3); if (under) sideText(s, under, y + 304, s.dim, 2); };
+}
+const emptySide = (s, y) => { plate(SX - 62, y + 60, 124, 100, s.stone, s.d); rectF(s.gold, SX - 40, y + 96, 80, 8); rectF(s.stone, SX - 44, y + 104, 88, 44); rectF(s.gold, SX - 7, y + 104, 14, 16); sideText(s, 'TREASURE AND TRADE', y + 184, s.dim, 2); };
+function partySide(s, y) {
+  const p = hero(), F = p.fw; glow(SX, y + 80, 110, s.m, .4);
+  Fellow.party(p).forEach((c, i) => warrior(KEEPPAL, c, i ? 0 : p.cos, SX + [0, -74, 74][i], y + (i ? 56 : 24), i ? 56 : 80, PCOL[i]));
+  sideText(s, F.name, y + 148, s.l, 2); sideText(s, 'RECRUITED ' + F.recruited.length + ' OF 15', y + 196, s.gold, 1); meter(s, F.recruited.length, 15, y + 222);
+}
+function trophySide(s, y) {
+  const T_ = hero().fw.total; glow(SX, y + 80, 100, s.m, .5 + .1 * Math.sin(U.menuT * 3));
+  rectF(s.gold, SX - 36, y + 30, 72, 44); rectF(s.gold, SX - 26, y + 74, 52, 14); rectF(s.gold, SX - 7, y + 88, 14, 30); rectF(s.gold, SX - 30, y + 118, 60, 12); rectF(s.l, SX - 28, y + 36, 8, 32);
+  for (const d of [-1, 1]) { rectF(s.gold, SX + d * 36 - (d < 0 ? 16 : 0), y + 36, 16, 6); rectF(s.gold, SX + d * 52 - (d < 0 ? 0 : 6), y + 36, 6, 28); rectF(s.gold, SX + d * 36 - (d < 0 ? 16 : 0), y + 58, 16, 6); }
+  sideText(s, 'EXPEDITIONS ' + T_.done, y + 156, s.l, 1); sideText(s, 'BEST SCORE ' + T_.best, y + 182, s.gold, 1); sideText(s, 'MONSTERS ' + T_.kills, y + 208, s.l, 1); sideText(s, 'LEGENDS ' + T_.legend, y + 234, s.l, 1);
+}
+function trainSide(c) {
+  return (s, y) => { const m = Fellow.entry(hero(), c); stand(s, c, y + 16); sideText(s, BRANCH[c], y + 124, s.l, 2); pips(s, m.rank, 5, y + 168);
+    sideText(s, m.rank >= 5 ? 'MASTERED' : 'NEXT: ' + fxText(SKILLFX[c][m.rank]), y + 204, s.gold, 3); sideText(s, 'SKILL POINTS ' + m.sp, y + 270, m.sp ? s.l : s.dim, 1); };
+}
+function questSide(i) {
+  return (s, y) => { const g = GOALS[i], m = Fellow.entry(hero(), i), have = Math.min(m[g[2]], g[3]); stand(s, i, y + 16);
+    sideText(s, cname(i), y + 116, s.l, 1); sideText(s, g[1], y + 142, s.gold, 2); meter(s, have, g[3], y + 186); sideText(s, m.goal ? 'COMPLETE' : have + ' OF ' + g[3], y + 208, s.l, 1); sideText(s, 'REWARD: ' + g[4], y + 242, s.dim, 3); };
+}
+
 // ---------- list pages ----------
 function updateCamp() {
-  if (Backup.open) return;
+  if (Backup.open || Cloud.open) return;
   const C = U.camp, pg = C.make(), n = pg.rows.length; C.cur = Math.min(C.cur, n - 1);
   const d = menuNav(); if (d) { C.cur = (C.cur + d + n) % n; sfx('menu'); }
   if (Input.pressed('block') || Input.pressed('select')) { (pg.back || C.back)(); sfx('menu'); return; }
@@ -58,7 +102,7 @@ function wrap(s, width) {
 }
 // where each visible row sits: shared by drawing and tapping
 function campLayout(pg, cur) {
-  const W = pg.art === undefined ? PAGE.w : 440;
+  const W = pg.art === undefined && !pg.side ? PAGE.w : 440;
   const info = pg.info.flatMap(s => wrap(s, PAGE.w - 40)), top = 78 + info.length * 18 + 6 + (pg.road ? 58 : 0);
   const rows = pg.rows.map(r => { const lines = wrap(r[0], W - 72).map(s => [s, 1]).concat(r[1] ? wrap(r[1], W - 72).map(s => [s, 0]) : []); return { lines, h: lines.length * 18 + 12 }; });
   let first = cur, used = rows[cur].h;
@@ -66,17 +110,18 @@ function campLayout(pg, cur) {
   let end = cur + 1; while (end < rows.length && used + rows[end].h <= PAGE.bottom - top) used += rows[end++].h;
   while (first > 0 && used + rows[first - 1].h <= PAGE.bottom - top) used += rows[--first].h;
   let y = top; const vis = []; for (let i = first; i < end; i++) { vis.push({ i, y, h: rows[i].h, lines: rows[i].lines }); y += rows[i].h; }
-  return { info, vis, more: [first > 0, end < rows.length] };
+  return { info, vis, top, W, more: [first > 0, end < rows.length] };
 }
 function drawCamp() {
   const pal = WORLDS[KEEPPAL].pal, C = U.camp, pg = C.make(), cur = Math.min(C.cur, pg.rows.length - 1), L = campLayout(pg, cur);
-  const s = page(KEEPPAL, pg.title, PAGE.x, 18, PAGE.w, 510), art = pg.art !== undefined, W = art ? 440 : PAGE.w, mid = art ? PAGE.x + W / 2 : VW / 2;
+  const s = page(KEEPPAL, pg.title, PAGE.x, 18, PAGE.w, 510), art = pg.art !== undefined, W = L.W, mid = W < PAGE.w ? PAGE.x + W / 2 : VW / 2;
   L.info.forEach((t, i) => T2(t, VW / 2, 62 + i * 18, i ? 1 : 2, 2, pal, 'c'));
   if (pg.road) journey(s, pg.road.route, pg.road.stage, 68 + L.info.length * 18);
   if (art) { panel(478, 96, 254, 396, s); const B = BOSSES[pg.art === null ? 0 : pg.art], sb = shades(B.w), bob = Math.round(Math.sin(U.menuT * 2) * 3); glow(605, 240, 120, sb.m, .55); rectF(sb.stone, 520, 330, 170, 14); ctx.drawImage(bossSprite(B.w, sb.pal), 521, 152 + bob, 168, 168); wrap(B.name, 236).forEach((l, i) => T2(l, 605, 356 + i * 20, s.l, 2, s.pal, 'c')); wrap('WEAK TO ' + B.weakText.toUpperCase(), 236).forEach((l, i) => T2(l, 605, 410 + i * 18, s.gold, 2, s.pal, 'c')); }
+  if (pg.side) { panel(478, L.top, 254, 494 - L.top, s); pg.side(s, L.top, cur); }
   for (const r of L.vis) {
     const sel = r.i === cur; plate(PAGE.x + 12, r.y, W - 24, r.h - 3, sel ? s.l : s.stone, sel ? s.red : s.lo);
-    r.lines.forEach(([s, head], j) => T2((sel && !j ? '> ' : '') + s, mid, r.y + 5 + j * 18, sel ? 2 : head ? 2 : 1, 2, pal, 'c'));
+    r.lines.forEach(([s, head], j) => T2((sel && !j ? '> ' : '') + s, mid, r.y + 5 + j * 18, sel || head ? 2 : shades(KEEPPAL).dim, 2, pal, 'c'));
   }
   if (L.more[0]) T2('^', PAGE.x + W - 28, L.vis[0].y, 2, 2, pal); if (L.more[1]) T2('v', PAGE.x + W - 28, PAGE.bottom - 18, 2, 2, pal);
   T2('A: OK   B: BACK', VW / 2, 508, 1, 2, pal, 'c');
@@ -96,39 +141,44 @@ function foundPage() {
 function guildPage() {
   const p = hero(), F = p.fw, pick = i => { let c = F.comps[i]; do c = (c + 1) % 16; while (c === p.cls || c === F.comps[1 - i]); F.comps[i] = c; Fellow.entry(p, c); SaveManager.save(); sfx('menu'); };
   const line = c => { const m = Fellow.entry(p, c); return 'LEVEL ' + m.level + '  ' + (F.recruited.includes(c) ? 'RECRUITED' : 'PROVISIONAL'); };
-  return { title: 'GUILD HALL', info: ['RECRUITED ' + F.recruited.length + ' OF 15 COMPANIONS', 'HERO: ' + cname(p.cls) + '  LEVEL ' + Fellow.entry(p, p.cls).level], rows: [
-    ['FIRST COMPANION: ' + cname(F.comps[0]), line(F.comps[0]) + '  - A TO CHANGE', () => pick(0)], ['SECOND COMPANION: ' + cname(F.comps[1]), line(F.comps[1]) + '  - A TO CHANGE', () => pick(1)],
+  return { side: partySide, title: 'GUILD HALL', info: ['RECRUITED ' + F.recruited.length + ' OF 15 COMPANIONS', 'HERO: ' + cname(p.cls) + '  LEVEL ' + Fellow.entry(p, p.cls).level + '.  A CHANGES A COMPANION.'], rows: [
+    ['FIRST COMPANION: ' + cname(F.comps[0]), line(F.comps[0]), () => pick(0)], ['SECOND COMPANION: ' + cname(F.comps[1]), line(F.comps[1]), () => pick(1)],
     ['PERSONAL QUESTS', 'ONE FOR EVERY WARRIOR, EACH WITH A LEGENDARY REWARD', () => sub(questsPage)], backRow()] };
 }
 function questsPage() {
   const p = hero();
-  return { title: 'PERSONAL QUESTS', info: ['A WARRIOR MAKES PROGRESS WHILE IN YOUR PARTY'], rows: GOALS.map((g, i) => { const m = Fellow.entry(p, i); return [g[0] + (m.goal ? '  - DONE' : ''), g[1] + '  (' + Math.min(m[g[2]], g[3]) + '/' + g[3] + ')  REWARD: ' + g[4], () => { }]; }).concat([backRow()]) };
+  const at = U.camp ? Math.min(U.camp.cur, GOALS.length - 1) : 0;
+  return { side: questSide(at), title: 'PERSONAL QUESTS', info: ['A WARRIOR MAKES PROGRESS WHILE IN YOUR PARTY'], rows: GOALS.map((g, i) => { const m = Fellow.entry(p, i); return [g[0] + (m.goal ? '  - DONE' : ''), g[1] + '  (' + Math.min(m[g[2]], g[3]) + '/' + g[3] + ')  REWARD: ' + g[4], () => { }]; }).concat([backRow()]) };
 }
 function armoryPage() {
   const p = hero();
-  return { title: 'ARMORY', info: ['CHOOSE WHO TO OUTFIT'], rows: Fellow.party(p).map(c => { const m = Fellow.entry(p, c), b = Fellow.bonus(p, c); return [cname(c) + '  LV ' + m.level, Fellow.maxhp(p, c) / 20 + ' HEARTS  +' + Math.round(b.dmg * 100) + '% DAMAGE  ' + Math.round(b.dr * 100) + '% LESS HARM', () => sub(() => outfitPage(c))]; }).concat([backRow()]) };
+  const who = Fellow.party(p)[U.camp ? U.camp.cur : 0];
+  return { side: fighterSide(who === undefined ? p.cls : who), title: 'ARMORY', info: ['CHOOSE WHO TO OUTFIT'], rows: Fellow.party(p).map(c => { const m = Fellow.entry(p, c), b = Fellow.bonus(p, c); return [cname(c) + '  LV ' + m.level, Fellow.maxhp(p, c) / 20 + ' HEARTS  +' + Math.round(b.dmg * 100) + '% DAMAGE', () => sub(() => outfitPage(c))]; }).concat([backRow()]) };
 }
 function outfitPage(c) {
   const p = hero(), m = Fellow.entry(p, c), F = p.fw;
   const worn = ['weapon', 'armor', 'amulet'].map(slot => { const g = gearById(m.gear[slot]); return [slot.toUpperCase() + ': ' + (g ? g.name + ' ' + ROMAN[g.tier] : '-'), g ? fxText(g.fx) + '  - A TO REMOVE' : 'EMPTY', () => { Fellow.unequip(p, c, slot); sfx('menu'); }]; });
-  const own = F.inv.map((id, i) => [id, i]).filter(([id]) => { const g = gearById(id); return g.only === undefined || g.only === c; }).map(([id, i]) => { const g = gearById(id); return ['EQUIP ' + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { Fellow.equip(p, c, i); sfx('pick'); }]; });
-  return { title: cname(c), info: [own.length ? 'PICK AN ITEM FROM THE VAULT TO WEAR IT' : 'NOTHING IN THE VAULT FITS. BUY OR FIND EQUIPMENT.'], rows: worn.concat(own, [backRow()]) };
+  const own = F.inv.map((id, i) => [id, i]).filter(([id]) => { const g = gearById(id); return g.only === undefined || g.only === c; }).map(([id, i]) => { const g = gearById(id); return ['EQUIP ' + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { Fellow.equip(p, c, i); sfx('equip'); }]; });
+  return { side: fighterSide(c), title: cname(c), info: [own.length ? 'PICK AN ITEM FROM THE VAULT TO WEAR IT' : 'NOTHING IN THE VAULT FITS. BUY OR FIND EQUIPMENT.'], rows: worn.concat(own, [backRow()]) };
 }
 function merchantPage() {
   const p = hero();
-  return { title: 'MERCHANT', info: ['YOUR GOLD: ' + p.fw.bank, 'THE SHELVES CHANGE AFTER EVERY EXPEDITION'], rows: Fellow.stock(p).map(g => [g.name + ' ' + ROMAN[g.tier] + '  -  ' + g.price + ' GOLD', g.slot.toUpperCase() + ': ' + fxText(g.fx), () => { sfx(Fellow.buy(p, g.id) ? 'chest' : 'hurt'); }]).concat([backRow()]) };
+  const pick = Fellow.stock(p)[U.camp ? U.camp.cur : 0];
+  return { side: itemSide(pick, pick && (p.fw.bank >= pick.price ? 'PRICE ' + pick.price : 'YOU NEED ' + (pick.price - p.fw.bank) + ' MORE GOLD')), title: 'MERCHANT', info: ['YOUR GOLD: ' + p.fw.bank, 'THE SHELVES CHANGE AFTER EVERY EXPEDITION'], rows: Fellow.stock(p).map(g => [g.name + ' ' + ROMAN[g.tier] + '  -  ' + g.price + ' GOLD', g.slot.toUpperCase() + ': ' + fxText(g.fx), () => { sfx(Fellow.buy(p, g.id) ? 'gold' : 'denied'); }]).concat([backRow()]) };
 }
 function vaultPage() {
   const p = hero(), F = p.fw;
-  return { title: 'TREASURE VAULT', info: ['YOUR GOLD: ' + F.bank, F.inv.length ? 'PRESS A TWICE TO SELL AN ITEM' : 'THE VAULT IS EMPTY'], rows: F.inv.map((id, i) => { const g = gearById(id), armed = U.sell === i; return [(armed ? 'SELL FOR ' + Math.floor((g.price || 1000) / 3) + '? ' : '') + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { if (armed) { Fellow.sell(p, i); U.sell = -1; sfx('gold'); } else { U.sell = i; sfx('menu'); } }]; }).concat([backRow()]) };
+  const held = gearById(F.inv[U.camp ? U.camp.cur : 0]);
+  return { side: itemSide(held, held && 'SELLS FOR ' + Math.floor((held.price || 1000) / 3)), title: 'TREASURE VAULT', info: ['YOUR GOLD: ' + F.bank, F.inv.length ? 'PRESS A TWICE TO SELL AN ITEM' : 'THE VAULT IS EMPTY'], rows: F.inv.map((id, i) => { const g = gearById(id), armed = U.sell === i; return [(armed ? 'SELL FOR ' + Math.floor((g.price || 1000) / 3) + '? ' : '') + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { if (armed) { Fellow.sell(p, i); U.sell = -1; sfx('gold'); } else { U.sell = i; sfx('menu'); } }]; }).concat([backRow()]) };
 }
 function trainPage() {
   const p = hero();
-  return { title: 'TRAINING GROUNDS', info: ['SPEND SKILL POINTS. EACH BRANCH HAS FIVE RANKS.'], rows: Fellow.party(p).map(c => { const m = Fellow.entry(p, c); return [cname(c) + ': ' + BRANCH[c] + '  ' + m.rank + '/5', (m.rank >= 5 ? 'MASTERED' : 'NEXT: ' + fxText(SKILLFX[c][m.rank])) + '   POINTS ' + m.sp, () => { sfx(Fellow.train(p, c) ? 'win' : 'hurt'); }]; }).concat([['SPAR IN THE MAZE', 'AN ORDINARY MATCH THAT EARNS XP', () => { QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }], backRow()]) };
+  const who = Fellow.party(p)[U.camp ? U.camp.cur : 0];
+  return { side: trainSide(who === undefined ? p.cls : who), title: 'TRAINING GROUNDS', info: ['SPEND SKILL POINTS. EACH BRANCH HAS FIVE RANKS.'], rows: Fellow.party(p).map(c => { const m = Fellow.entry(p, c); return [cname(c) + ': ' + BRANCH[c] + '  ' + m.rank + '/5', (m.rank >= 5 ? 'MASTERED' : 'NEXT: ' + fxText(SKILLFX[c][m.rank])) + '   POINTS ' + m.sp, () => { sfx(Fellow.train(p, c) ? 'train' : 'denied'); }]; }).concat([['SPAR IN THE MAZE', 'AN ORDINARY MATCH THAT EARNS XP', () => { QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }], backRow()]) };
 }
 function hallPage() {
   const p = hero(), F = p.fw, T_ = F.total;
-  return { title: 'HALL OF LEGENDS', info: [F.name + '   EXPEDITIONS COMPLETED ' + T_.done + '   RECRUITED ' + F.recruited.length + '/15', 'LIFETIME SCORE ' + T_.score + '   BEST ' + T_.best + '   MONSTERS ' + T_.kills + '   LEGENDS FOUND ' + T_.legend],
+  return { side: trophySide, title: 'HALL OF LEGENDS', info: [F.name + '   EXPEDITIONS COMPLETED ' + T_.done + '   RECRUITED ' + F.recruited.length + '/15', 'LIFETIME SCORE ' + T_.score + '   BEST ' + T_.best + '   MONSTERS ' + T_.kills + '   LEGENDS FOUND ' + T_.legend],
     rows: F.hall.map(h => ['EXPEDITION ' + h.n + '  -  ' + (h.win ? 'RETURNED HOME' : 'LOST AT STAGE ' + (h.stages + 1)), h.stages + '/8 STAGES  SCORE ' + h.score + '  ' + h.party.map(cname).join(', '), () => { }]).concat([backRow()]) };
 }
 function gatePage() {
@@ -188,7 +238,7 @@ function drawStageGround() {
 cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
   if (U.screen === 'keep') { const d = DOORS.find(d => Math.abs(d[1] * 2 - x) < 70 && Math.abs(OY + d[2] * 2 - y) < 70); if (d) { Sfx.unlock(); enterDoor(d); } }
-  else if (U.screen === 'camp' && !Backup.open) { const C = U.camp, pg = C.make(), row = campLayout(pg, Math.min(C.cur, pg.rows.length - 1)).vis.find(r => y >= r.y && y < r.y + r.h);
-    if (row && x > PAGE.x && x < PAGE.x + PAGE.w) { Sfx.unlock(); C.cur = row.i; pg.rows[row.i][2](); } }
+  else if (U.screen === 'camp' && !Backup.open && !Cloud.open) { const C = U.camp, pg = C.make(), row = campLayout(pg, Math.min(C.cur, pg.rows.length - 1)).vis.find(r => y >= r.y && y < r.y + r.h);
+    if (row && x > PAGE.x && x < PAGE.x + (pg.side || pg.art !== undefined ? 440 : PAGE.w)) { Sfx.unlock(); C.cur = row.i; pg.rows[row.i][2](); } }
   else if (U.screen === 'game' && G && G.stage && y < HUDH) { if (x > 600) Expedition.order(); else { const i = [0, 160, 458].findIndex(a => x >= a && x < a + 150); if (i >= 0) Expedition.take(i); } }
 });

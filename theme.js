@@ -8,7 +8,7 @@ const SHADES = [];
 function shades(w) {
   if (SHADES[w]) return SHADES[w];
   const [d, m, l] = WORLDS[w].pal;
-  return SHADES[w] = { pal: WORLDS[w].pal, d, m, l, bg: mix(d, m, .05), lo: mix(d, m, .14), stone: mix(d, m, .28), hi: mix(d, m, .5), gold: mix(m, l, .6), dim: mix(d, l, .58), red: mix(m, d, .18) };
+  return SHADES[w] = { pal: WORLDS[w].pal, d, m, l, bg: mix(d, m, .05), lo: mix(d, m, .14), stone: mix(d, m, .28), hi: mix(d, m, .5), gold: mix(m, l, .6), dim: mix(d, l, .7), red: mix(m, d, .18) };
 }
 const hash = n => { n = Math.imul(n ^ (n >>> 15), 2246822519); n = Math.imul(n ^ (n >>> 13), 3266489917); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 
@@ -121,6 +121,7 @@ function drawTitle() {
   rows.forEach((r, i) => { const y = 188 + i * 66; button(36, y, 304, 52, s, i === c, r[0], '', 3); hit(36, y, 304, 52, () => { U.menuCur.title = i; r[2](); }); });
   wrap(rows[c][1], 320).forEach((l, i) => T2(l, 188, 454 + i * 20, s.dim, 2, s.pal, 'c'));
   T2('A: SELECT', 188, 500, s.gold, 2, s.pal, 'c');
+  if (Cloud.badge()) T2(Cloud.badge(), 754, 12, s.l, 2, s.pal, 'r');
   ctx.globalAlpha = 1; particles(U.world, s);
   if (t < .45) { rectF('#000', 0, 0, VW, VH); torch(384, 290, s, 0, 2.4 * clamp(t / .4, .2, 1)); }
 }
@@ -199,7 +200,7 @@ function drawSelect() {
   warrior(w, U.sel, U.stage ? U.cos : 0, X + 86, 70, 120);
   T2(cl.name, X + 118, 208, s.l, textW(cl.name, 3) > 216 ? 2 : 3, s.pal, 'c');
   if (U.stage === 0) {
-    [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 242 + i * 44; T2(k, X + 118, y, s.gold, 1, s.pal, 'c'); T2(v, X + 118, y + 14, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
+    [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 242 + i * 44; T2(k, X + 118, y - 2, s.gold, textW(k, 2) > 216 ? 1 : 2, s.pal, 'c'); T2(v, X + 118, y + 17, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
   } else {
     T2('COSTUME', X + 118, 250, s.gold, 2, s.pal, 'c');
     for (let k = 0; k < 4; k++) { const x = X + 12 + k * 54, on = U.cos === k; plate(x, 278, 50, 56, on ? s.l : s.stone, on ? s.red : s.lo); warrior(w, U.sel, k, x + 25, 284, 44); hit(x, 278, 50, 56, () => { U.cos = k; sfx('menu'); }); }
@@ -226,7 +227,7 @@ function drawQuest() {
     hit(60, y, 648, 96, () => { U.qCur = i; if (p) { U.qSlot = i; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; } else { U.qNew = i; U.selFrom = 'quest'; U.screen = 'select'; U.stage = 0; } sfx('ok'); });
   }
   button(294, 444, 180, 40, s, U.qCur === 3, 'BACK', '', 2); hit(294, 444, 180, 40, () => { U.screen = U.qBack || 'title'; sfx('menu'); });
-  T2(SaveManager.err || 'SAVED ON THIS DEVICE. ARCADE MATCHES ARE NOT AFFECTED.', VW / 2, 500, s.dim, 1, s.pal, 'c');
+  wrap(SaveManager.err || 'SAVED ON THIS DEVICE. ARCADE MATCHES ARE NOT AFFECTED.', 620).forEach((l, i) => T2(l, VW / 2, 496 + i * 18, s.dim, 2, s.pal, 'c'));
 }
 
 // ---------- settings: categories on the left, the chosen category on the right ----------

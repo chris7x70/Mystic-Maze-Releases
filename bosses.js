@@ -5,7 +5,7 @@ const BMV = (k, o) => Object.assign({ k }, o || {});
 const BOSSKIT = [
   { spd: 2.0, weak: ['ice', 10], m: [BMV('cross', { n: 5, d: 20, fire: 1 }), BMV('leap', { r: 1, d: 40 })], m2: [BMV('lob', { n: 5, d: 20, fire: 1 })] },
   { spd: 2.0, weak: ['fire', 11], m: [BMV('shot', { d: 20, big: 1, freeze: .6 }), BMV('slam', { r: 2, d: 20, freeze: .8 })], m2: [BMV('summon', { id: 'bat', n: 3 })] },
-  { spd: 1.5, weak: ['fire', 11], m: [BMV('cross', { n: 7, d: 20 }), BMV('slam', { r: 2, d: 40 })], m2: [BMV('lob', { n: 4, d: 20, root: 1 })] },
+  { spd: 1.5, weak: ['fire', 11], m: [BMV('cross', { n: 7, d: 20 }), BMV('slam', { r: 2, d: 20 })], m2: [BMV('lob', { n: 4, d: 20, root: 1 })] },
   { spd: 2.6, ghost: 1, weak: ['heavy', 4, 13], m: [BMV('slam', { r: 1, d: 40 }), BMV('leap', { r: 1, d: 20 })], m2: [BMV('summon', { id: 'skeleton', n: 3 })] },
   { spd: 1.6, weak: ['bolt', 2], m: [BMV('beam', { n: 9, d: 20 }), BMV('fan', { d: 20, slow: 1 })], m2: [BMV('pull', { n: 8, d: 20 })] },
   { spd: 1.8, weak: ['fire', 11], m: [BMV('beam', { n: 8, d: 40 }), BMV('summon', { id: 'mummy', n: 2 })], m2: [BMV('lob', { n: 6, d: 20, slow: 1 })] },

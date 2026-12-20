@@ -1,4 +1,4 @@
-// Online layer: Supabase anonymous auth, profile/level, leaderboard, and a self-healing Realtime room channel.
+// Online layer: Supabase auth (anonymous, or an email account), profile/level, leaderboard, and a self-healing Realtime room channel.
 // Only the public (publishable) key lives here; the database rules (RLS) keep each player's data theirs.
 const ONLINE = (() => {
   const URL = 'https://klebcacwefvarnklppmx.supabase.co', KEY = 'sb_publishable_Tqh9RHCM6H5J-7DhDSGO9g_jfz4rxOa';
@@ -16,14 +16,23 @@ const ONLINE = (() => {
       return j;
     } finally { clearTimeout(to); }
   }
-  function keep(j) { sess = { at: j.access_token, rt: j.refresh_token, exp: j.expires_at || (now() + (j.expires_in || 3600)), uid: j.user.id }; LSET('mm_sess', JSON.stringify(sess)); }
+  const drop = () => { sess = null; try { localStorage.removeItem('mm_sess'); } catch (e) { } O.profile = null; O.state = 'offline'; };
+  function keep(j) { sess = { at: j.access_token, rt: j.refresh_token, exp: j.expires_at || (now() + (j.expires_in || 3600)), uid: j.user.id, email: j.user.is_anonymous ? '' : (j.user.email || '') }; LSET('mm_sess', JSON.stringify(sess)); }
   // always returns a valid access token (refresh / re-register as needed)
-  async function token() {
-    if (sess && sess.exp > now() + 60) return sess.at;
-    if (sess && sess.rt) { try { keep(await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: sess.rt } })); return sess.at; } catch (e) { if (!e.status) throw e; } }
+  // one request at a time: a refresh token can only be used once
+  let pending = null;
+  const token = () => (sess && sess.exp > now() + 60) ? Promise.resolve(sess.at) : (pending = pending || renew().finally(() => { pending = null; }));
+  async function renew() {
+    if (sess && sess.rt) {
+      try { keep(await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: sess.rt } })); return sess.at; }
+      catch (e) {
+        if (![400, 401, 403].includes(e.status)) throw e;     // no network or a server fault: keep the session
+        if (sess.email) { drop(); O.expired = true; const x = new Error('SIGN IN AGAIN'); x.status = 401; throw x; }   // never swap an account for a new anonymous player
+      }
+    }
     keep(await raw('/auth/v1/signup', { method: 'POST', body: {} })); return sess.at;
   }
-  async function db(path, opt) { const t = await token(); try { return await raw('/rest/v1/' + path, opt, t); } catch (e) { if (e.status === 401) { sess = null; return raw('/rest/v1/' + path, opt, await token()); } throw e; } }
+  async function db(path, opt) { const t = await token(); try { return await raw('/rest/v1/' + path, opt, t); } catch (e) { if (e.status === 401 && sess) { if (sess.email) sess.exp = 0; else sess = null; return raw('/rest/v1/' + path, opt, await token()); } throw e; } }
 
   // retry wrapper: flaky Wi-Fi shouldn't lose a score
   async function retry(fn, n = 3) { let last; for (let i = 0; i < n; i++) { try { return await fn(); } catch (e) { last = e; if (e.status >= 400 && e.status < 500) throw e; await new Promise(r => setTimeout(r, 700 * (i + 1))); } } throw last; }
@@ -41,6 +50,25 @@ const ONLINE = (() => {
   O.name = () => (O.profile && O.profile.name) || LS('mm_name') || 'WARRIOR';
   O.setName = async n => { n = (n || 'WARRIOR').trim().slice(0, 12) || 'WARRIOR'; LSET('mm_name', n); if (O.profile) { O.profile.name = n; try { await db('profiles?id=eq.' + sess.uid, { method: 'PATCH', body: { name: n, updated_at: new Date().toISOString() } }); } catch (e) { } } };
   O.levelOf = xp => Math.floor(Math.sqrt(xp / 120)) + 1;
+  // ---------- email account ----------
+  const PAGE_URL = 'https://mystic-maze.vercel.app/account.html';      // where the links in the emails land
+  const mail = path => path + '?redirect_to=' + encodeURIComponent(PAGE_URL);
+  const signedIn = async j => { keep(j); O.expired = false; O.profile = null; O.state = 'offline'; await O.connect(); };
+  O.account = () => sess && sess.email ? { email: sess.email, uid: sess.uid } : null;
+  // step 1: attach the email to this player (keeping the anonymous profile) and send the confirmation link
+  O.register = async email => { const t = await token(); await raw(mail('/auth/v1/user'), { method: 'PUT', body: { email } }, t); };
+  // step 2, after the link was opened: set the password
+  O.finishRegister = async password => {
+    const t = await token(), user = await raw('/auth/v1/user', {}, t);
+    if (!user.email || user.is_anonymous) throw new Error('OPEN THE LINK IN THE EMAIL FIRST');
+    await raw('/auth/v1/user', { method: 'PUT', body: { password } }, t);
+    await signedIn(await raw('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: user.email, password } }));
+  };
+  O.signIn = async (email, password) => signedIn(await raw('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } }));
+  O.recover = async email => { await raw(mail('/auth/v1/recover'), { method: 'POST', body: { email } }); };
+  O.signOut = async () => { const at = sess && sess.at; drop(); if (at) { try { await raw('/auth/v1/logout?scope=local', { method: 'POST' }, at); } catch (e) { } } };
+  O.db = db;
+
   // post a finished match: leaderboard row + XP/level on the profile
   O.submit = async ({ mode, world, warrior, score }) => {
     if (O.state !== 'ready') await O.connect(); if (O.state !== 'ready') return null;

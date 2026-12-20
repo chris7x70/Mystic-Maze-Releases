@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mystic Maze account</title>
+<style>body{margin:0;background:#120a1c;color:#f2e9d8;font:18px/1.5 monospace;display:flex;justify-content:center;padding:32px 16px}main{max-width:420px;width:100%}input,button{font:18px monospace;padding:12px;width:100%;box-sizing:border-box;margin:6px 0}button{background:#e8b84a;border:0;font-weight:bold}</style>
+<main>
+<h1>Mystic Maze</h1>
+<p id="msg">Checking your link...</p>
+<form id="reset" hidden>
+  <input id="pw" type="password" minlength="8" required autocomplete="new-password" placeholder="New password (8 or more)">
+  <button>Save password</button>
+</form>
+</main>
+<script>
+// Where the account emails land: confirms an address, or lets a forgotten password be replaced.
+const URL_ = 'https://klebcacwefvarnklppmx.supabase.co', KEY = 'sb_publishable_Tqh9RHCM6H5J-7DhDSGO9g_jfz4rxOa';
+const q = new URLSearchParams(location.hash.slice(1));
+history.replaceState(null, '', location.pathname);   // keep the sign-in token out of the address bar and history
+const msg = document.getElementById('msg'), form = document.getElementById('reset');
+if (q.get('error_description')) msg.textContent = q.get('error_description') + '. Ask the game to send a new email.';
+else if (q.get('type') === 'recovery' && q.get('access_token')) { msg.textContent = 'Choose a new password.'; form.hidden = false; }
+else if (q.get('access_token') || q.get('message')) msg.textContent = 'Email confirmed. Go back to the game to finish.';
+else msg.textContent = 'Open this page from the link in your email.';
+form.onsubmit = async e => {
+  e.preventDefault(); msg.textContent = 'Saving...';
+  try {
+    const r = await fetch(URL_ + '/auth/v1/user', { method: 'PUT', headers: { apikey: KEY, Authorization: 'Bearer ' + q.get('access_token'), 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.msg || j.message || 'The password was not accepted');
+    form.hidden = true; msg.textContent = 'Password saved. Sign in from the game.';
+  } catch (er) { msg.textContent = er.message; }
+};
+</script>

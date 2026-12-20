@@ -28,7 +28,7 @@ function newQuest() {
 const onWebsite = () => location.protocol === 'https:' && !window.MMNative && !window.MMDesk;
 
 const MENUS = {
-  title: { rows: () => [['START GAME', 'QUEST, QUICK MATCH OR PLAY WITH FRIENDS', () => goScreen('start')],
+  title: { rows: () => [['START GAME', 'QUEST, QUICK MATCH OR PLAY WITH FRIENDS', () => { U.screen = 'start'; sfx('stir'); }],
     ['CONTINUE GAME', 'RETURN TO A SAVED ADVENTURE', () => hasSaves() ? openQuests('title') : goScreen('nosaves')],
     ['SETTINGS', 'DISPLAY, SOUND, CONTROLS AND MORE', () => { U.setCur = 0; U.setCat = -1; U.upd.info = null; goScreen('settings'); }],
     ['QUIT GAME', 'LEAVE MYSTIC MAZE', () => goScreen('quit')]] },
@@ -38,7 +38,8 @@ const MENUS = {
     ['ONLINE PLAY', 'BATTLE WITH FRIENDS', () => goScreen('play')]] },
   questmenu: { name: 'QUEST MODE BETA', back: 'start', rows: () => [['NEW QUEST', 'CREATE A NEW WARRIOR', newQuest],
     ['LOAD QUEST', hasSaves() ? 'CONTINUE A SAVED ADVENTURE' : 'NO SAVED GAMES YET', () => openQuests('questmenu')],
-    ['SAVE BACKUP', 'EXPORT, IMPORT OR RESTORE YOUR CAMPAIGN', () => openPage(backupPage, () => { U.screen = 'questmenu'; })]] },
+    ['SAVE BACKUP', 'EXPORT, IMPORT OR RESTORE YOUR CAMPAIGN', () => openPage(backupPage, () => { U.screen = 'questmenu'; })],
+    ['CLOUD SAVE', Cloud.label(), () => openPage(cloudPage, () => { U.screen = 'questmenu'; })]] },
   play: { name: 'ONLINE PLAY', back: 'start', rows: () => [['LOCAL ARCADE', onWebsite() ? 'NEEDS THE APP OR PC LAUNCHER' : 'SAME WI-FI. NO INTERNET NEEDED', () => { if (onWebsite()) { Sfx.play('hurt'); return; } U.ed = null; goScreen('arcade'); }],
     ['INTERNET PLAY', 'ROOMS AND LEADERBOARD ONLINE', () => { U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); goScreen('online'); }]] },
   nosaves: { name: 'NO SAVED GAMES', back: 'title', rows: () => [['NEW QUEST', 'START YOUR FIRST ADVENTURE', newQuest], ['BACK', '', () => goScreen('title')]] },
