@@ -13,7 +13,7 @@ function lanPack() {
   for (const list of [G.enemies, G.projs, G.minions]) for (const e of list) if (!e.uid) e.uid = ++LAN.uid;
   const tiles = []; for (let i = 0; i < G.t.length; i++) if (G.t[i] !== LAN.base[i]) tiles.push(i, G.t[i]);
   const s = {
-    time: G.time, bonusTime: G.bonusTime, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
+    time: G.time, bonusTime: G.bonusTime, lost: !!G.lost, wave: G.wave, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
     players: G.players, enemies: G.enemies, items: G.items, projs: G.projs, fx: G.fx, fires: G.fires, orbs: G.orbs, drops: G.drops, minions: G.minions, fields: G.fields, mines: G.mines, warns: G.warns,
     traps: G.W.traps, chests: G.W.chests, spawners: G.W.spawners, secrets: G.W.secrets, tiles,
     winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
@@ -39,7 +39,7 @@ function lanApply(s) {
   const redraw = G.exitOpen !== s.exitOpen; G.exitOpen = s.exitOpen;
   for (let i = 0; i < s.tiles.length; i += 2) if (G.t[s.tiles[i]] !== s.tiles[i + 1]) { const at = s.tiles[i]; setTile(at % MW, (at / MW) | 0, s.tiles[i + 1]); }
   if (redraw) G.redrawAll();
-  for (const k of ['time', 'bonusTime', 'over', 'endT', 'frenzy', 'shake', 'banner', 'paused']) G[k] = s[k];
+  for (const k of ['lost', 'wave', 'time', 'bonusTime', 'over', 'endT', 'frenzy', 'shake', 'banner', 'paused']) G[k] = s[k];
   G.winner = s.winner === null ? null : P[s.winner]; G.ranking = s.ranking ? s.ranking.map(i => P[i]) : undefined;
 }
 function lanSmooth() {

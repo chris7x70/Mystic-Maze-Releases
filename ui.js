@@ -93,11 +93,11 @@ function drawArrows(z, cx, cy) {
   for (const d of G.drops) targets.push([d.tx * TS + 8, d.ty * TS + 8, pal[2], fl]);
   const me = G.players[G.follow !== undefined ? G.follow : G.me || 0];
   for (const p of G.players) if (p !== me && p.alive && !p.escaped) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
-  for (const e of G.enemies) if (e.guardian || e.quarry) targets.push([e.x, e.y, pal[2], fl]);
+  for (const e of G.enemies) if (e.guardian || e.quarry || e.portal) targets.push([e.x, e.y, pal[2], fl]);
   if (G.stage && (G.stage.type === 'escape' || G.stage.type === 'key')) targets.push([G.W.exit.x * TS + 8, G.W.exit.y * TS + 8, pal[2], fl]);
-  if (G.stage && G.stage.type === 'portals') for (const s of G.W.spawners) if (!s.sealed) targets.push([s.x * TS + 8, s.y * TS + 8, pal[1], 1]);
+  if (G.W.shrine && G.players[G.follow !== undefined ? G.follow : G.me || 0].relic) targets.push([G.W.shrine[0] * TS + 8, G.W.shrine[1] * TS + 8, pal[2], 1]);
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
-  for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || (G.stage && it.type === 'relic')) targets.push([it.x, it.y, pal[2], fl]);
+  for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
   if (me.cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - me.x, ch.y * TS + 8 - me.y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
   const vx0 = 0, vy0 = OY, vw = VW, vh = MH * TS, m = 10;
   for (const [wx, wy, col, blink] of targets) {
@@ -121,6 +121,7 @@ function itemSprite(it) {
   if (t === 'power' || t === 'range') return Spr.get('rune', pal, { k: t });
   if (t === 'shieldrune' || t === 'divine') return Spr.get('rune', pal, { k: 'shield' });
   if (t === 'key') return Spr.get('key', pal, { k: it.k });
+  if (t === 'artifact') return Spr.get('relic', pal);
   if (t === 'cursed') return Spr.get('gem', pal);
   return Spr.get(t, pal);
 }
@@ -152,6 +153,7 @@ function drawGame() {
   }
   drawCombatGround();
   drawStageGround();
+  drawModeGround();
   for (const it of G.items) { const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
   for (const f of G.fires) { if (f.delay > 0) { if (fl) c.drawImage(S('fireW'), f.tx * TS, f.ty * TS); } else c.drawImage(S('fireT', { f: Math.floor(G.time * 10 + f.tx) % 2 }), f.tx * TS, f.ty * TS); }
   for (const o of G.orbs) {
@@ -169,7 +171,7 @@ function drawGame() {
   c.restore();
   if (z > 1) drawArrows(z, cx0, cy0);
   drawHUD();
-  drawBossBar();
+  drawModeHUD(); drawBossBar();
   if (G.lab) drawLab();
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, VH - 14, 2, 1, pal); }
   if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), y = OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
@@ -245,6 +247,7 @@ function drawPlayer(p) {
   c.fillStyle = G.pcolors ? PCOL[p.id] : G.pal[2]; c.fillRect(Math.round(p.x) - 3, Math.round(p.y) - 17, 7, 5);
   c.drawImage(textCanvas(String(p.id + 1), G.pal[0], 1), Math.round(p.x) - 2, Math.round(p.y) - 17, 5, 8);
   if (p.key) { c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) + 3, Math.round(p.y) - 22, 10, 10); }
+  if (p.relic) c.drawImage(Spr.get('relic', G.pal), Math.round(p.x) - 6, Math.round(p.y) - 24, 12, 12);
   if (p.opening) { const w = 14; rectF(G.pal[0], p.x - 8, p.y - 15, w + 2, 4); rectF(G.pal[2], p.x - 7, p.y - 14, Math.round(w * (1 - p.opening.t / p.chestT)), 2); }
 }
 function drawProj(q) {
@@ -303,7 +306,7 @@ function drawHUD() {
     rectF(G.pcolors ? PCOL[i] : pal[2], x + 3, 3, 14, 14); c.drawImage(textCanvas(String(i + 1), pal[0], 2), x + 4, 3, 12, 14);
     if (p.out) { T2('OUT', x + 24, 8, 1, 2, pal); continue; }
     if (p.escaped) { T2('ESCAPED ' + p.score, x + 22, 3, 2, 1, pal); T2(String(p.score), x + 22, 14, 2, 1, pal); continue; }
-    T2(String(p.score), x + 22, 3, 2, 2, pal);
+    T2(String(G.ms ? p.ms : p.score), x + 22, 3, 2, 2, pal);
     if (!p.alive) { T2('RESPAWN ' + Math.ceil(p.respawnT), x + 22, 20, 1, 1, pal); continue; }
     const hearts = Math.ceil(p.maxhp / 20), step = hearts > 5 ? Math.floor(45 / hearts) : 9;
     for (let h = 0; h < hearts; h++) { const v = p.hp - h * 20; c.drawImage(Spr.get('heartH', pal, { s: v >= 15 ? 2 : v > 0 ? 1 : 0 }), x + 3 + h * step, 17); }
@@ -593,12 +596,12 @@ function drawPause() {
 function drawResults() {
   const pal = G.pal; box(114, 90, 540, 380, pal);
   T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
-  const w = G.winner; T2((w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : 'NO WINNER'), VW / 2, 156, 1, 2, pal, 'c');
+  const w = G.winner; T2((G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? 'ALL FOUR SURVIVED!' : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : 'NO WINNER') + (G.ms ? '   (' + G.ms + ')' : ''), VW / 2, 156, 1, 2, pal, 'c');
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
     rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? PCOL[p.id] : pal[2], 144, y, 16, 16);
-    T2((i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(p.score), 620, y, 2, 2, pal, 'r');
+    T2((i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
     T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
   });
   if (G.quest && QuestSession.cur) { const S = QuestSession.cur; T2('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 418, 2, 1, pal, 'c'); }
@@ -631,6 +634,7 @@ function musicTick(dt) {
     if (G.over) st = (G.winner && G.winner.id === 0) ? 'victory' : 'defeat';
     else if (s === 'results') st = 'results';
     else if (G.time < 1.2) st = 'intro';
+    else if (G.mode === 'boss' && !G.stage) st = 'boss';
     else {
       const near = (r) => G.enemies.some(e => e.st !== 'dormant' && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < r * TS));
       const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < 11 * TS));

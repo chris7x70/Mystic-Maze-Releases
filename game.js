@@ -24,7 +24,8 @@ const ETYPES = {
   walker: { hp: 2, spd: 30, dmg: 1, pts: 100, hw: 5 }, flyer: { hp: 1, spd: 54, dmg: 1, pts: 100, hw: 5 },
   brute: { hp: 6, spd: 22, dmg: 2, pts: 300, hw: 6 }, caster: { hp: 2, spd: 24, dmg: 1, pts: 150, hw: 5 }
 };
-const MODES = [{ id: 'rush', name: 'TREASURE RUSH', desc: '5 MIN. HIGHEST SCORE WINS' }, { id: 'last', name: 'LAST WARRIOR STANDING', desc: 'NO RESPAWNS. SURVIVE.' }, { id: 'key', name: 'MYSTIC KEY', desc: 'FIRST OUT WITH THE KEY WINS' }];
+const MODES = [{ id: 'key', name: 'MYSTIC KEY', desc: 'FIRST OUT WITH THE KEY WINS' }, { id: 'last', name: 'LAST MAN STANDING', desc: 'NO RESPAWNS. THE ARENA CLOSES IN.' }, { id: 'rush', name: 'TREASURE RUSH', desc: 'HIGHEST SCORE WINS. BANK IT AT SHRINES.' }, { id: 'hunt', name: 'MONSTER HUNT', desc: 'EARN THE BIGGEST MONSTER BOUNTY' },
+  { id: 'boss', name: 'BOSS BATTLE', desc: 'MOST DAMAGE WINS IF THE BOSS FALLS' }, { id: 'survival', name: 'SURVIVAL', desc: 'FIVE WAVES. ALL FOUR ON ONE SIDE.' }, { id: 'relic', name: 'RELIC RECOVERY', desc: 'FIRST TO BANK THREE RELICS' }, { id: 'portal', name: 'PORTAL SIEGE', desc: 'DESTROY THE FOUR PORTALS' }];
 const TRAPCFG = { spike: { dorm: 1.7, warn: .6, act: .8, rec: .3 }, vent: { dorm: 3.2, warn: .9, act: 1.6, rec: .5 }, arrow: { dorm: 2.6, warn: .7, act: .12, rec: .2 }, gate: { dorm: 3.6, warn: .9, act: 2.0, rec: .3 } };
 
 let G = null;
@@ -96,7 +97,7 @@ function blast(cx, cy, len, dmg, own, includeOwner) {
 function isFront(p, sx, sy) { const dx = sx - p.x, dy = sy - p.y; return DX[p.dir] * dx + DY[p.dir] * dy > 0; }
 const LEGACY_HP = [0, 20, 30, 50, 70];   // old 1..4 damage units (monsters, traps) on the 100 HP scale
 // opt = {hp: true, cat} for warrior abilities (dmg already in HP)
-const allied = (a, b) => !!(G && G.coop && a && b && a.isPlayer && b.isPlayer && a !== b && a.team === b.team);
+const allied = (a, b) => !!(G && (G.coop || G.friendly) && a && b && a.isPlayer && b.isPlayer && a !== b && a.team === b.team);
 function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
   if (allied(owner, t)) return false;
   if (t.minion) { t.hp -= opt && opt.hp ? dmg : dmg * 12; return true; }
@@ -124,7 +125,8 @@ function killPlayer(p, owner, kind) {
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (p.key) { spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
   if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
-  if (G.mode === 'last') { p.out = true; p.outT = G.time; } else p.respawnT = 4;
+  if (G.rules && G.rules.death) G.rules.death(p);
+  if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else p.respawnT = 4;
 }
 function respawn(p) {
   const s = STARTS[p.id]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
@@ -153,6 +155,7 @@ function collect(p, it) {
   if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; G.haul += 3; sfx('gold'); return true; }
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
+  if (t === 'artifact') { if (p.relic) return false; p.relic = 1; sfx('unlock'); floatText(p.x, p.y - 14, 'RELIC! TO THE SHRINE', 2); return true; }
   if (t === 'heart') { if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
@@ -471,7 +474,7 @@ function hasWeapon(p, id) { return p.weapons.indexOf(id); }
 function canBreakStone(p) { const a = abilityFor(p, 'charged'); return (a.brk || 1) * (a.sd || 1) >= 2; }
 // run from awakened rivals: pick ground I reach before they do, far from them and out of their line
 function aiFlee(p, pass) {
-  const foes = G.players.filter(q => q !== p && q.aw && q.alive && !q.escaped);
+  const foes = G.players.filter(q => q !== p && q.aw && q.alive && !q.escaped && !allied(p, q));
   if (!foes.length) return false;
   const x = tx(p), y = ty(p), walk = (a, b) => !solidT(a, b) && tileAt(a, b) !== T.PIT;
   const F = foes.map(q => ({ q, R: bfs(tx(q), ty(q), walk, 40) }));
@@ -516,7 +519,8 @@ function aiThink(p) {
   for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (q.aw && !p.aw) continue;   // leave an awakened rival alone
     if (p.aw && !q.aw) consider(tx(q), ty(q), 320 * p.aiSkill, 'fight');   // hunt, whatever my health
     else if (!p.aw && (d < 140 || q.stones === 2) && p.hp >= 45) consider(tx(q), ty(q), (38 + (q.stones === 2 ? 70 : q.stones * 10)) * p.aiSkill, 'fight'); }
-    p.aiGoal = best;
+  if (G.rules && G.rules.ai) G.rules.ai(p, consider);
+  p.aiGoal = best;
   p.aiPath = null;
   if (best) {
     const path = []; let c = idx(best.x, best.y);
@@ -583,9 +587,10 @@ function aiControl(p, dt) {
 function newGame(o) {
   const seed = o.seed >>> 0 || ((Math.random() * 4294967295) >>> 0);
   const W = genWorld(seed);
+  shapeWorld(W, o.stage ? OBJ[o.stage.type].family : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
   const world = WORLDS[o.world || 0];
   G = {
-    seed, W, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
+    seed, W, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: (o.lab || o.quest) ? 'rush' : o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
     banner: null, exitOpen: false, over: false, winner: null, df: [null, null, null, null], dfT: 0, haz: new Uint8Array(MW * MH), frenzy: false, burn: 0, burnT: 0, extraDropT: 30, popT: 3,
     shake: 0, pcolors: o.pcolors !== false, paused: false, endT: 0, auto: !!o.auto, lab: !!o.lab,
     minions: [], fields: [], mines: [], acts: [], warns: [], stoneT: CFG.stones.dropMin, stats: { stones: 0, stolen: 0, awakenings: 0, ults: 0 }
@@ -610,6 +615,7 @@ function newGame(o) {
   G.redrawAll = () => { };
   if (o.stage) Expedition.setup(G, o.stage);
   if (o.bossFight) setupBossFight(G);
+  if (!o.stage && !o.bossFight && !o.lab && !o.quest) setupMode(G);
   return G;
 }
 function computeFields() {
@@ -631,7 +637,7 @@ function updateGame(dt) {
   // end conditions
   if (G.stage) return Expedition.tick(dt);
   if (G.bossFight) { const me = G.players[0]; if (G.bossDown || !me.alive) { me.respawnT = 0; G.winner = me.alive ? me : G.players[1]; return endGame(); } }
-  const alive = G.players.filter(p => p.alive && !p.escaped);
+  if (G.rules && G.rules.tick && G.rules.tick(G, dt)) return endGame();
   const inPlay = G.players.filter(p => !p.out && !p.escaped);
   if (G.winner) endGame();
   else if (left <= 0) endGame();
@@ -642,6 +648,8 @@ function endGame() {
   if (G.over) return; G.over = true; G.endT = 0;
   const arr = G.players.slice();
   if (G.mode === 'last') { const surv = arr.filter(p => !p.out); if (surv.length === 1) { surv[0].score += 1000; } }
+  if (G.ms) { arr.sort((a, b) => b.ms - a.ms || b.score - a.score); G.winner = G.lost ? null : arr[0]; G.ranking = arr; sfx(G.lost ? 'die' : 'win'); return; }
+  if (G.lost) { arr.sort((a, b) => b.score - a.score); G.winner = null; G.ranking = arr; sfx('die'); return; }
   if (G.mode === 'last') {   // survival decides: escaped first (earliest out), then still alive (most health), then eliminated (outlasted longest). Score never decides.
     const rk = p => p.escaped ? 3e6 - p.escT : !p.out ? 2e6 + p.hp : 1e6 + (p.outT || 0);
     arr.sort((a, b) => rk(b) - rk(a) || b.score - a.score);

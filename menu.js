@@ -3,7 +3,7 @@
 // Only navigation lives here; every destination is a screen that already existed.
 const QUICK = {
   diff: [['EASY', .25], ['NORMAL', null], ['HARD', 1.05]],   // null = the usual mix of CPU skill
-  rounds: [1, 3, 5], time: [3, 5, 8],
+  rounds: [1, 3, 5, 8], time: [3, 5, 8],
   d: 1, r: 0, t: 1, cur: 5
 };
 const quickStore = () => { try { localStorage.setItem('mm_quick', JSON.stringify({ mode: U.mode, world: U.world, d: QUICK.d, r: QUICK.r, t: QUICK.t, cls: U.sel, cos: U.cos, pcolors: U.pcolors })); } catch (e) { } };
@@ -12,7 +12,7 @@ try { // the last Quick Match comes back exactly as it was left
   if (s) {
     const n = (v, len, d) => Number.isInteger(v) && v >= 0 && v < len ? v : d;
     U.mode = n(s.mode, MODES.length, 0); U.world = n(s.world, WORLDS.length, 0); U.sel = n(s.cls, 16, 0); U.cos = n(s.cos, 4, 0);
-    QUICK.d = n(s.d, 3, 1); QUICK.r = n(s.r, 3, 0); QUICK.t = n(s.t, 3, 1); U.pcolors = s.pcolors !== false;
+    QUICK.d = n(s.d, 3, 1); QUICK.r = n(s.r, 4, 0); QUICK.t = n(s.t, 3, 1); U.pcolors = s.pcolors !== false;
   }
 } catch (e) { }
 const hasSaves = () => [0, 1, 2].some(i => Characters.get(i));
@@ -78,7 +78,7 @@ function quickChange(k, h) {
   if (k === 0) U.mode = (U.mode + h + MODES.length) % MODES.length;
   else if (k === 1) { U.world = (U.world + h + WORLDS.length) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; }
   else if (k === 2) QUICK.d = (QUICK.d + h + 3) % 3;
-  else if (k === 3) QUICK.r = (QUICK.r + h + 3) % 3;
+  else if (k === 3) QUICK.r = (QUICK.r + h + 4) % 4;
   else if (k === 4) QUICK.t = (QUICK.t + h + 3) % 3;
   quickStore(); sfx('menu');
 }
@@ -92,8 +92,8 @@ function updateQuick() {
 }
 function drawQuick() {
   const pal = WORLDS[U.world].pal; rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 40, 560, 464, pal); T2('QUICK MATCH', VW / 2, 62, 2, 4, pal, 'c');
-  const vals = [MODES[U.mode].name, WORLDS[U.world].name, QUICK.diff[QUICK.d][0], String(QUICK.rounds[QUICK.r]), QUICK.time[QUICK.t] + ' MIN'];
+  box(104, 40, 560, 464, pal); T2('QUICK MATCH', VW / 2, 54, 2, 4, pal, 'c'); T2(QUICK.rounds[QUICK.r] === 8 ? 'A NEW MODE EVERY ROUND. MOST POINTS WINS.' : MODES[U.mode].desc, VW / 2, 88, 1, 2, pal, 'c');
+  const vals = [MODES[U.mode].name, WORLDS[U.world].name, QUICK.diff[QUICK.d][0], QUICK.rounds[QUICK.r] === 8 ? 'MAYHEM: ALL 8 MODES' : String(QUICK.rounds[QUICK.r]), QUICK.time[QUICK.t] + ' MIN'];
   vals.forEach((v, i) => {
     const y = 108 + i * 62, sel = QUICK.cur === i;
     if (sel) rectF(pal[1], 124, y - 6, 520, 54);
@@ -104,18 +104,19 @@ function drawQuick() {
 }
 // start (or restart for the next round) a Quick Match with the chosen rules
 function startQuick(next) {
-  if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, wins: [0, 0, 0, 0], done: false };
-  quickStore(); startMatch({ quick: true, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] });
+  if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === 8 ? mrand.shuffle(MODES.map(m => m.id)) : null };
+  const s = U.series;
+  quickStore(); startMatch(Object.assign({ quick: true, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.order ? { mode: s.order[s.r - 1] } : {}));
 }
 function scoreRound() { // once, when the results appear
   const s = U.series; if (!s || !G.quick) return;
-  const w = G.winner || (G.ranking && G.ranking[0]); if (w) s.wins[w.id]++;
-  s.done = s.r >= s.n || Math.max(...s.wins) > s.n / 2;
+  (G.ranking || []).forEach((p, i) => { s.pts[p.id] += [5, 3, 2, 1][i] || 0; });   // placing counts, not raw score
+  s.done = s.r >= s.n;
 }
 function seriesLine() {
   const s = U.series; if (!s || !G.quick || s.n < 2) return '';
-  const best = Math.max(...s.wins), who = s.wins.map((w, i) => w === best ? 'P' + (i + 1) : '').filter(Boolean);
-  return s.done ? (who.length > 1 ? 'SERIES TIED: ' + who.join(' ') : who[0] + ' WINS THE SERIES ' + best + ' OF ' + s.r) + '   PRESS A' : 'ROUND ' + s.r + ' OF ' + s.n + '   WINS ' + s.wins.join(' - ') + '   A: NEXT ROUND';
+  const best = Math.max(...s.pts), who = s.pts.map((w, i) => w === best ? 'P' + (i + 1) : '').filter(Boolean), tally = s.pts.join(' - ');
+  return s.done ? (who.length > 1 ? 'TIED: ' + who.join(' ') : who[0] + ' IS CHAMPION') + '   POINTS ' + tally + '   PRESS A' : 'ROUND ' + s.r + ' OF ' + s.n + '   POINTS ' + tally + '   A: NEXT ROUND';
 }
 function leaveResults() {
   if (G.quest) U.screen = 'qsheet';

@@ -2,31 +2,38 @@
 // ===== The Endless Expedition: eight stages, objectives, companion AI, switching warriors =====
 const STAGES = 8;
 const OBJ = {
-  treasure: { name: 'TREASURE HUNT', tip: 'GRAB TREASURE AND OPEN CHESTS', dur: 200 },
-  key: { name: 'MYSTIC KEY', tip: 'FIND THE KEY, THEN THE EXIT', dur: 220 },
-  hunt: { name: 'MONSTER HUNT', tip: 'DESTROY THE MONSTERS', dur: 200 },
-  survive: { name: 'SURVIVAL', tip: 'STAY ALIVE UNTIL TIME RUNS OUT', dur: 80 },
-  guardian: { name: 'GUARDIAN BATTLE', tip: 'DEFEAT THE GUARDIAN', dur: 210 },
-  relic: { name: 'RELIC RECOVERY', tip: 'RECOVER THE THREE SACRED RELICS', dur: 250 },
-  portals: { name: 'PORTAL SIEGE', tip: 'FACE EACH MONSTER DOORWAY AND PRESS USE', dur: 220 },
-  horde: { name: 'THE HORDE', tip: 'BREAK THE MONSTER INVASION', dur: 220 },
-  king: { name: 'KING OF THE MAZE', tip: 'HOLD THE MARKED GROUND', dur: 210 },
-  goblin: { name: 'TREASURE GOBLIN', tip: 'CATCH THE THIEF BEFORE HE TIRES OF YOU', dur: 150 },
-  champion: { name: 'RIVAL CHAMPION', tip: 'DEFEAT THE RIVAL WARRIOR', dur: 200 },
-  escape: { name: 'DUNGEON ESCAPE', tip: 'THE DUNGEON IS COLLAPSING: REACH THE EXIT', dur: 100 },
-  awaken: { name: 'MYSTIC AWAKENING', tip: 'GATHER THREE STONES AND AWAKEN', dur: 210 },
-  cursed: { name: 'CURSED MAZE', tip: 'HUNT THE MONSTERS UNDER A CURSE', dur: 210 },
-  boss: { name: 'FINAL BOSS', tip: 'DEFEAT THE LORD OF THIS WORLD', dur: 300 }
+  treasure: { family: 'rush', name: 'TREASURE HUNT', tip: 'GRAB TREASURE AND OPEN CHESTS', dur: 200 },
+  key: { family: 'key', name: 'MYSTIC KEY', tip: 'FIND THE KEY, THEN THE EXIT', dur: 220 },
+  hunt: { family: 'hunt', name: 'MONSTER HUNT', tip: 'DESTROY THE MONSTERS', dur: 200 },
+  survive: { family: 'survival', name: 'SURVIVAL', tip: 'STAY ALIVE UNTIL TIME RUNS OUT', dur: 80 },
+  guardian: { family: 'boss', name: 'GUARDIAN BATTLE', tip: 'DEFEAT THE GUARDIAN', dur: 210 },
+  relic: { family: 'relic', name: 'RELIC RECOVERY', tip: 'CARRY THREE RELICS TO THE SHRINE', dur: 250 },
+  portals: { family: 'portal', name: 'PORTAL SIEGE', tip: 'ATTACK THE PORTALS UNTIL THEY BREAK', dur: 260 },
+  horde: { family: 'survival', name: 'THE HORDE', tip: 'BREAK THE MONSTER INVASION', dur: 220 },
+  king: { family: 'relic', name: 'KING OF THE MAZE', tip: 'HOLD THE MARKED GROUND', dur: 210 },
+  goblin: { family: 'rush', name: 'TREASURE GOBLIN', tip: 'CATCH THE THIEF BEFORE HE TIRES OF YOU', dur: 150 },
+  champion: { family: 'last', name: 'RIVAL CHAMPION', tip: 'DEFEAT THE RIVAL WARRIOR', dur: 200 },
+  escape: { family: 'key', name: 'DUNGEON ESCAPE', tip: 'THE DUNGEON IS COLLAPSING: REACH THE EXIT', dur: 100 },
+  awaken: { family: 'hunt', name: 'MYSTIC AWAKENING', tip: 'GATHER THREE STONES AND AWAKEN', dur: 210 },
+  cursed: { family: 'hunt', name: 'CURSED MAZE', tip: 'HUNT THE MONSTERS UNDER A CURSE', dur: 210 },
+  boss: { family: 'boss', name: 'FINAL BOSS', tip: 'DEFEAT THE LORD OF THIS WORLD', dur: 300 }
 };
-const CURSES = { burning: 'THE DUNGEON BURNS', swift: 'MONSTERS ARE SWIFT', famine: 'NO HEARTS APPEAR', swarm: 'MORE MONSTERS', tough: 'MONSTERS ARE TOUGHER' };
+const CURSES = { burning: 'THE DUNGEON BURNS', swift: 'MONSTERS ARE SWIFT', famine: 'NO HEARTS APPEAR', swarm: 'MORE MONSTERS', tough: 'MONSTERS ARE TOUGHER', elite: 'ELITE INVASION', nomagic: 'MAGIC IS FADING', storm: 'A MYSTIC STORM', golden: 'GOLDEN MAZE: DOUBLE GOLD' };
+const RISE = [1, 1.1, 1.2, 1.35, 1.4, 1.55, 1.7, 1.85];   // how hard each of the eight stages presses
 const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'HOLD'];
 const Expedition = {
   // the route: stage 4 is always a Guardian, stage 8 the boss, the rest are drawn at random
   plan(exp) {
-    const pool = Object.keys(OBJ).filter(k => k !== 'boss' && k !== 'guardian'), easy = ['treasure', 'hunt', 'relic', 'key'], worlds = mrand.shuffle(WORLDS.map((w, i) => i)), route = [];
-    let first = mrand.pick(easy); pool.splice(pool.indexOf(first), 1);
+    const worlds = mrand.shuffle(WORLDS.map((w, i) => i)), route = [], used = {}; let last = '';
     for (let n = 0; n < STAGES; n++) {
-      const type = n === 0 ? first : n === 3 ? 'guardian' : n === STAGES - 1 ? 'boss' : pool.splice(mrand.int(0, pool.length - 1), 1)[0];
+      let type = n === 3 ? 'guardian' : n === STAGES - 1 ? 'boss' : null;
+      if (!type) {
+        // a weighted draw: modes not yet met are likelier, none twice running, none more than twice
+        const fams = MODES.map(m => m.id).filter(f => f !== 'boss' && f !== last && (used[f] || 0) < 2 && !(n === 0 && ['last', 'portal', 'survival'].includes(f)));
+        const bag = fams.flatMap(f => used[f] ? [f] : [f, f, f]), f = mrand.pick(bag);
+        const kinds = Object.keys(OBJ).filter(k => OBJ[k].family === f && !route.some(s => s.type === k)); type = mrand.pick(kinds.length ? kinds : Object.keys(OBJ).filter(k => OBJ[k].family === f));
+      }
+      last = OBJ[type].family; used[last] = (used[last] || 0) + 1;
       const mods = []; if (type === 'cursed' || (exp >= 3 && n >= 2 && mrand.chance(Math.min(.6, .1 * exp)))) mods.push(mrand.pick(Object.keys(CURSES)));
       route.push({ type, world: worlds[n], seed: 1 + mrand.int(0, 999999), mods });
     }
@@ -47,9 +54,9 @@ const Expedition = {
   setup(G, S) {
     const p = Expedition.hero, F = p.fw, R = F.run, n = R.stage, exp = F.exp, party = Fellow.party(p), O = OBJ[S.type];
     G.stage = S; G.coop = true; G.me = 0; G.order = 0; G.dur = O.dur; G.exitOpen = false; G.haul = 0; G.killed = 0; G.zone = 0; G.stageGold = 0;
-    G.hpMul = 1 + .07 * n + .1 * (exp - 1) + (S.mods.includes('tough') ? .4 : 0);
+    G.hpMul = 1 + (RISE[n] - 1) * .6 + .1 * (exp - 1) + (S.mods.includes('tough') ? .4 : 0);
     G.spdMul = 1 + Math.min(.25, .02 * (exp - 1)) + (S.mods.includes('swift') ? .2 : 0);
-    G.budgetBase = Math.min(70, 30 + 2 * n + 3 * (exp - 1) + (S.mods.includes('swarm') ? 16 : 0));
+    G.budgetBase = Math.min(70, Math.round(30 * RISE[n]) + 3 * (exp - 1) + (S.mods.includes('swarm') ? 16 : 0));
     G.players = [];
     party.forEach((cls, i) => {
       const b = Fellow.bonus(p, cls), q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
@@ -68,8 +75,8 @@ const Expedition = {
       case 'hunt': case 'cursed': Q.need = 10 + n + Math.min(8, exp); break;
       case 'horde': Q.need = 18 + 2 * n + Math.min(12, exp * 2); G.frenzy = true; G.budget += 12; break;
       case 'survive': Q.need = O.dur; break;
-      case 'relic': Q.need = 3; G.items = G.items.filter(i => i.type !== 'relic'); G.relics = 0; for (let i = 0; i < 3; i++) { const [x, y] = far(); tileItem('relic', x, y); } break;
-      case 'portals': { for (const s of G.W.spawners) s.sealed = false; Q.need = Math.min(5, G.W.spawners.length); break; }
+      case 'relic': Q.need = 3; placeRelics(G, 3); break;
+      case 'portals': placePortals(G); Q.need = G.enemies.filter(e => e.portal).length; break;
       case 'king': { const [x, y] = far(); G.kingAt = [x, y]; Q.need = 20; break; }
       case 'goblin': { const [x, y] = far(), e = spawnEnemy('gremlin', x, y, true); if (e) { e.quarry = true; e.aware = true; e.st = 'move'; e.hp = e.maxhp = Math.round(e.maxhp * (3 + n * .4)); e.spd *= .85; } break; }
       case 'champion': { const q = G.players[3], s = STARTS[3]; q.alive = true; q.out = false; q.maxhp = q.hp = Math.round(220 * G.hpMul); q.x = q.safeX = s.x * TS + 8; q.y = q.safeY = s.y * TS + 8; q.aiSkill = .9; q.dmgMul = .8; break; }
@@ -79,6 +86,9 @@ const Expedition = {
       case 'awaken': for (let i = 0; i < 4; i++) { const [x, y] = far(); tileItem('stone', x, y); } break;
       case 'boss': { const [x, y] = far(); spawnBoss(S.world, x, y, false); G.bossDown = 0; break; }
     }
+    if (S.mods.includes('elite')) G.eliteRate = .35;
+    if (S.mods.includes('nomagic')) for (const q of G.players) q.regen *= .15;
+    if (S.mods.includes('storm')) G.sched.push([10, 'drop', 'stone'], [45, 'drop', 'stone'], [80, 'drop', 'stone']);
     if (S.mods.includes('burning')) { G.burn = O.dur; G.burnT = 6; }
     G.sched.sort((a, b) => a[0] - b[0]);
     G.stageKill = (e, owner) => {
@@ -96,13 +106,15 @@ const Expedition = {
     if (!G.players[G.me].alive && alive.length) Expedition.take(G.players.indexOf(alive[0]));
     // a companion never walks off with the key: it passes to whoever you control
     for (const p of party) if (p.key && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].key) { G.players[G.me].key = p.key; p.key = null; }
+    // relics pass to whoever you control, just as the key does
+    for (const p of party) if (p.relic && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].relic) { G.players[G.me].relic = 1; p.relic = 0; }
     if (S.mods.includes('famine')) G.items = G.items.filter(i => i.type !== 'heart');
     switch (S.type) {
       case 'treasure': Q.have = G.haul; break;
       case 'hunt': case 'cursed': case 'horde': Q.have = G.killed; break;
       case 'survive': Q.have = Math.floor(G.time); G.waveT = (G.waveT || 6) - dt; if (G.waveT <= 0) { G.waveT = 9; G.budget += 4; for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .6) s.t = 0; } break;
-      case 'relic': Q.have = G.relics; break;
-      case 'portals': Q.have = G.W.spawners.filter(s => s.sealed).length; break;
+      case 'relic': updateRelics(G); Q.have = G.relics; break;
+      case 'portals': Q.have = Q.need - G.enemies.filter(e => e.portal).length; break;
       case 'king': { const [x, y] = G.kingAt; if (alive.some(p => Math.abs(tx(p) - x) <= 2 && Math.abs(ty(p) - y) <= 2)) G.zone += dt; Q.have = Math.floor(G.zone); break; }
       case 'guardian': if (G.spawnedGuard && !G.enemies.some(e => e.guardian)) Q.have = 1; if (G.enemies.some(e => e.guardian)) G.spawnedGuard = true; break;
       case 'champion': Q.have = G.players[3].alive ? 0 : 1; if (!G.players[3].alive) G.players[3].respawnT = 0; break;
@@ -127,7 +139,7 @@ const Expedition = {
     if (G.over) return; G.over = true; G.endT = 0; G.stageWin = win; G.why = why || '';
     G.winner = G.players[win ? G.me : 3]; G.ranking = G.players.slice(); sfx(win ? 'win' : 'die');
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
-    const score = party.reduce((a, q) => a + q.score, 0), gold = Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0), xp = (G.stageXp || 0) + (win ? 40 + 15 * n : 0);
+    const score = party.reduce((a, q) => a + q.score, 0), gold = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), xp = (G.stageXp || 0) + (win ? 40 + 15 * n : 0);
     const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false };
     R.score += score; R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
     Fellow.party(p).forEach((cls, i) => {
@@ -161,6 +173,7 @@ function allyThink(p) {
   const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';
+  if (p.relic) { p.aiGoal = { x: G.W.shrine[0], y: G.W.shrine[1], kind: 'item' }; p.aiPath = []; let c = idx(G.W.shrine[0], G.W.shrine[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; }
   const ranged = BEST && kitOf(p) && abilityFor(p, 'normal').g !== 'melee';
   if (order === 'HOLD') { const hx = p.holdX === undefined ? x : p.holdX, hy = p.holdY === undefined ? y : p.holdY; const e = nearTo(hx, hy, 3); goal = e ? [tx(e), ty(e)] : [hx, hy]; }
   else {

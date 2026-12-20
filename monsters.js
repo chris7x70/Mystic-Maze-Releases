@@ -78,6 +78,7 @@ function nearestOpen(x, y) {
 }
 function spawnEnemy(id, x, y, elite) {
   const B = BEST[id]; if (!B) return null; let sx = x, sy = y;
+  if (G.eliteRate && !B.portal && !B.boss && Math.random() < G.eliteRate) elite = true;
   if (B.sz >= 2) { const w = nearestOpen(x, y); if (!w) return null; sx = w[0]; sy = w[1]; } else if (solidT(x, y)) return null;
   const hp = B.hp * (elite ? 3 : 1) * 12;   // same HP scale as warriors
   const e = {
@@ -149,6 +150,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
   if (oc && oc.undead && UNDEAD[e.id]) dmg = Math.round(dmg * 1.25);
   if (dmg <= 0) { sfx('block'); return false; }
   if (stunT) e.stun = Math.max(e.stun, stunT);
+  if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }
   G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); if (dmg >= 24 || e.hp <= dmg) { G.stop = e.hp <= dmg ? .06 : .035; }
   e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx('hit');
   if (freeze && !B.freezeImm && !B.slowImm) e.frz = Math.max(e.frz, freeze);
@@ -159,6 +161,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
 function killEnemy(e, owner) {
   const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1);
   if (G.quest && owner && owner.isPlayer && owner.id === 0) QuestSession.onKill(e);
+  if (G.rules && G.rules.kill) G.rules.kill(e, owner);
   if (owner && owner.isPlayer) { addScore(owner, e.pts, true); owner.stats.kills++; if (owner.cl.soul) owner.mana = Math.min(100, owner.mana + owner.cl.soul); }
   G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 });
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
@@ -242,6 +245,7 @@ function updateEnemy(e, dt) {
   const B = e.b;
   e.flash = Math.max(0, e.flash - dt); e.cdA = Math.max(0, e.cdA - dt); e.cdC = Math.max(0, e.cdC - dt); for (const k in e.hc) e.hc[k] -= dt;
   e.ft += dt; if (e.ft > .25) { e.ft = 0; e.f ^= 1; }
+  if (e.portal) return updatePortal(e, dt);
   if (e.boss) { e.cdB -= dt; if (e.shield > 0) e.shield = Math.max(0, e.shield - dt); }
   if (e.frz > 0) { e.frz -= dt; return; }
   if (e.stun > 0) { e.stun -= dt; return; }
@@ -342,6 +346,7 @@ function chooseStep(e) {
 
 // ---------- drawing ----------
 function drawEnemy(e) {
+  if (e.portal) return drawPortal(e);
   if (e.boss) return drawBossEnemy(e);
   const B = e.b, pal0 = G.pal, c = ctx; let pal = pal0;
   if (e.flash > 0) pal = [pal0[2], pal0[0], pal0[1]]; else if (e.frz > 0) pal = [pal0[0], pal0[2], pal0[2]]; else if (e.st === 'dormant' && B.dormantRes) pal = [pal0[0], pal0[1], pal0[1]];
