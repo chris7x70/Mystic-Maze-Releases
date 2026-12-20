@@ -134,6 +134,7 @@ function drawVersus() {
   rectF(pal[0], 0, 0, VW, VH);
   for (let i = 0; i < 70; i++) { const x = (i * 97 + Math.floor(t * 12 * (1 + i % 3))) % VW, y = (i * 53) % VH; rectF(pal[1], x, y, 2, 2); }   // drifting embers
   rectF(pal[1], 0, 96, VW, 2); rectF(pal[1], 0, VH - 96, VW, 2);
+  if (G.quick && U.series && U.series.n > 1) T2('ROUND ' + U.series.r + ' OF ' + U.series.n, VW / 2, 16, 1, 2, pal, 'c');
   T2(mode.name, VW / 2, 44, 2, 3, pal, 'c');
   T2(WORLDS[G.worldIdx].name, VW / 2, 76, 1, 2, pal, 'c');
   const cw = 168, gap = 12, x0 = (VW - (cw * 4 + gap * 3)) / 2, y0 = 148, ch = 240;

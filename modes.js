@@ -57,8 +57,16 @@ function updatePortal(e, dt) {
 }
 function drawPortal(e) {
   const pal = G.pal, x = Math.round(e.x), y = Math.round(e.y), f = Math.floor(G.time * 8) % 3, hit = e.flash > 0;
-  for (let k = 0; k < 3; k++) { const s = 9 - k * 3; rectF(pal[hit ? 2 : (k + f) % 3], x - s, y - s - 1, s * 2, s * 2); }
-  rectF(pal[0], x - 10, y - 16, 20, 4); rectF(pal[2], x - 9, y - 15, Math.max(1, Math.round(18 * e.hp / e.maxhp)), 2);
+  // a tall stone arch around a swirling door, far larger than any floor object
+  rectF(pal[2], x - 15, y - 14, 30, 30); rectF(pal[0], x - 13, y - 12, 26, 28); rectF(pal[2], x - 11, y - 18, 22, 6);
+  for (let k = 0; k < 4; k++) { const s = 11 - k * 3; rectF(pal[hit ? 2 : (k + f) % 3], x - s, y - s + 2, s * 2, s * 2); }
+  rectF(pal[0], x - 16, y - 27, 32, 7); rectF(pal[2], x - 15, y - 26, Math.max(1, Math.round(30 * e.hp / e.maxhp)), 5);
+}
+// a bouncing downward arrow: "go here"
+function beacon(x, y) {
+  const pal = G.pal, up = Math.round(Math.sin(G.time * 6) * 3), top = y - 30 + up;
+  rectF(pal[0], x - 8, top - 2, 16, 14);
+  for (let i = 0; i < 5; i++) rectF(pal[2], x - 6 + i, top + 4 + i, 12 - i * 2, 2); rectF(pal[2], x - 2, top, 4, 5);
 }
 function placeRelics(G, n) {
   G.items = G.items.filter(i => i.type !== 'relic'); G.relics = 0;
@@ -86,9 +94,9 @@ const RULES = {
     tick() { for (const p of G.players) if (p.alive && p.score > p.banked && G.W.shrines.some(([x, y]) => tx(p) === x && ty(p) === y)) { p.banked = p.score; sfx('unlock'); floatText(p.x, p.y - 14, 'BANKED', 2); } },
     death(p) { const lost = Math.floor(Math.max(0, p.score - (p.banked || 0)) * .3); if (lost) { p.score -= lost; floatText(p.x, p.y - 24, '-' + lost, 1); } },
     ai(p, consider) { if (p.score - (p.banked || 0) > 600) for (const [x, y] of G.W.shrines) consider(x, y, 140, 'item'); },
-    hud: () => 'BANK YOUR LOOT AT A SHRINE'
+    hud: () => { const p = me(); return 'SCORE ' + p.score + '   BANKED ' + (p.banked || 0); }
   },
-  key: { tick() { const c = G.players.find(p => p.alive && p.key === 'mystic'); if (c) wakeAround(c, 10); }, hud: () => G.players.some(p => p.key === 'mystic') ? 'THE KEY IS TAKEN: GET TO THE EXIT' : 'FIND THE MYSTIC KEY' },
+  key: { tick() { const c = G.players.find(p => p.alive && p.key === 'mystic'); if (c) wakeAround(c, 10); }, hud: () => { const c = G.players.find(p => p.key === 'mystic'); return c ? (c === me() ? 'YOU HAVE THE KEY: GET TO THE EXIT' : PNAME(c) + ' HAS THE KEY') : 'FIND THE MYSTIC KEY'; } },
   last: {
     setup() { noEvents(['guardian']); G.phase = 0; G.zoneT = 1; },
     // the arena closes in as the clock runs
@@ -101,7 +109,7 @@ const RULES = {
       return false;
     },
     ai(p, consider) { if (G.time / G.dur < .72) return; const z = arenaZone(); if (Math.abs(tx(p) - 23) > z[0] - 2 || Math.abs(ty(p) - 16) > z[1] - 2) for (const [x, y] of [[23, 20], [18, 16], [28, 16], [23, 9]]) consider(x, y, 3000, 'item'); },
-    hud: () => G.time / G.dur < .8 ? G.players.filter(p => !p.out).length + ' WARRIORS LEFT' : 'STAY INSIDE THE MARKED ARENA'
+    hud: () => { const n = G.players.filter(p => !p.out).length, k = G.time / G.dur; return n + ' LEFT   ' + (k < .8 ? 'ARENA CLOSES IN ' + clock(G.dur * .8 - G.time) : k < .9 ? 'SUDDEN DEATH IN ' + clock(G.dur * .9 - G.time) : 'SUDDEN DEATH'); }
   },
   hunt: {
     ms: 'BOUNTY',
@@ -117,7 +125,7 @@ const RULES = {
       share(e, value, p => p === owner ? (p.streak >= 10 ? 2 : p.streak >= 5 ? 1.5 : p.streak >= 3 ? 1.25 : 1) : 1, owner);
     },
     ai(p, consider) { for (const e of G.enemies) consider(tx(e), ty(e), 60, 'fight'); },
-    hud: () => { const p = G.players[G.me || 0]; return 'HUNT FOR BOUNTY' + (p.streak >= 3 ? '   STREAK ' + p.streak : ''); }
+    hud: () => { const p = me(); return 'BOUNTY ' + p.ms + '   STREAK ' + p.streak + '   X' + (p.streak >= 10 ? 2 : p.streak >= 5 ? 1.5 : p.streak >= 3 ? 1.25 : 1); }
   },
   boss: {
     ms: 'DAMAGE',
@@ -129,7 +137,7 @@ const RULES = {
     hurt(e, owner, dmg) { if (e.boss && !e.decoy) owner.ms += dmg; },
     kill(e, owner) { if (!owner || !owner.isPlayer) return; owner.ms += e.boss && !e.decoy ? Math.round(e.maxhp * .1) : 10; },
     ai(p, consider) { const b = bossOfMode(); if (b) consider(tx(b), ty(b), p.hp > p.maxhp * .35 ? 320 : 40, 'fight'); },
-    hud: () => 'BRING DOWN THE BOSS'
+    hud: () => { const b = bossOfMode(); return 'YOUR DAMAGE ' + me().ms + (b && b.hp < b.maxhp / 2 ? '   PHASE 2' : '   PHASE 1'); }
   },
   survival: {
     coop: true,
@@ -146,11 +154,13 @@ const RULES = {
       }
       if (into > len * .8 && w < 5 && G.budget) { G.budget = 0; announce('CATCH YOUR BREATH', 2); addDrop('supply', true); addDrop('supply', false); }
       if (!G.players.some(p => !p.out)) { G.lost = true; return true; }
-      if (w === 5 && into > 8 && !bossOfMode() && !G.enemies.some(e => e.guardian)) return true;
+      const standing = !!bossOfMode() || G.enemies.some(e => e.guardian);
+      if (w === 5 && into > 8 && !standing) return true;
+      if (w === 5 && standing && G.dur + G.bonusTime - G.time <= .1) { if (!G.overtime) { G.overtime = true; G.bonusTime += 90; announce('OVERTIME! FINISH IT!', 3); } else { G.lost = true; return true; } }
       return false;
     },
     ai(p, consider) { for (const e of G.enemies) consider(tx(e), ty(e), e.boss ? 120 : 45, 'fight'); },
-    hud: () => 'SURVIVE TOGETHER   WAVE ' + Math.max(1, G.wave) + '/5'
+    hud: () => { const len = G.dur / 5, w = Math.max(1, G.wave), alive = G.players.filter(p => p.alive).length; return (G.overtime ? 'OVERTIME ' + clock(G.dur + G.bonusTime - G.time) : 'WAVE ' + w + '/5') + '   ALIVE ' + alive + '/4' + (w < 5 ? '   NEXT ' + clock(w * len - G.time) : G.overtime ? '' : '   BOSS'); }
   },
   relic: {
     ms: 'RELICS',
@@ -166,7 +176,7 @@ const RULES = {
       for (const it of G.items) if (it.type === 'artifact') consider(Math.floor(it.x / TS), Math.floor(it.y / TS), 500, 'item');
       for (const q of G.players) if (q !== p && q.alive && q.relic) consider(tx(q), ty(q), 220, 'fight');
     },
-    hud: () => 'CARRY 3 RELICS TO THE SHRINE'
+    hud: () => { const p = me(); return 'SECURED ' + p.delivered + '/3   ' + (p.relic ? 'CARRY IT TO THE SHRINE' : 'FIND A RELIC'); }
   },
   portal: {
     ms: 'SIEGE',
@@ -175,9 +185,11 @@ const RULES = {
     hurt(e, owner, dmg) { if (e.portal) owner.ms += dmg; },
     kill(e, owner) { if (!owner || !owner.isPlayer) return; if (e.portal) { owner.ms += 200; announce(PNAME(owner) + ' DESTROYED A PORTAL!', 2.5); } else owner.ms += 10; },
     ai(p, consider) { for (const e of G.enemies) if (e.portal) consider(tx(e), ty(e), 320, 'fight'); },
-    hud: () => 'DESTROY THE PORTALS  ' + G.enemies.filter(e => e.portal).length + ' LEFT'
+    hud: () => { const l = G.enemies.filter(e => e.portal); return 'PORTALS ' + l.length + ' LEFT   ' + l.map(e => Math.ceil(100 * e.hp / e.maxhp) + '%').join('  '); }
   }
 };
+const me = () => G.players[G.me || 0];
+const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 // bounty is shared by how much of the damage each warrior did
 function share(e, value, mult, owner) {
   const by = e.by || (owner && owner.isPlayer ? { [owner.id]: 1 } : {}), total = Object.values(by).reduce((a, b) => a + b, 0);
@@ -188,10 +200,15 @@ function setupMode(G) { G.rules = RULES[G.mode]; if (!G.rules) return; G.ms = G.
 
 // ---------- what a mode draws on the floor and under the clock ----------
 function drawModeGround() {
-  const W = G.W, pal = G.pal, on = Math.floor(G.time * 4) % 2;
-  const shrine = (x, y) => { rectF(pal[2], x * TS + 1, y * TS + 1, 14, 2); rectF(pal[2], x * TS + 1, y * TS + 13, 14, 2); rectF(pal[on ? 2 : 1], x * TS + 5, y * TS + 5, 6, 6); };
-  if (W.shrine && (G.mode === 'relic' || (G.stage && G.stage.type === 'relic'))) shrine(...W.shrine);
-  if (W.shrines && G.mode === 'rush' && !G.stage) for (const s of W.shrines) shrine(...s);
+  const W = G.W, pal = G.pal, on = Math.floor(G.time * 4) % 2, type = G.stage ? G.stage.type : G.mode;
+  const ring = (cx, cy, r, c) => { rectF(c, cx - r, cy - r, r * 2, 3); rectF(c, cx - r, cy + r - 3, r * 2, 3); rectF(c, cx - r, cy - r, 3, r * 2); rectF(c, cx + r - 3, cy - r, 3, r * 2); };
+  const shrine = (tx_, ty_) => { const x = tx_ * TS + 8, y = ty_ * TS + 8; rectF(pal[1], x - 20, y - 20, 40, 40); rectF(pal[0], x - 16, y - 16, 32, 32); ring(x, y, 24, pal[on ? 2 : 1]); rectF(pal[2], x - 3, y - 11, 6, 22); rectF(pal[2], x - 11, y - 3, 22, 6); };
+  if (type === 'relic') { if (W.shrine) { shrine(...W.shrine); if (G.players.some(p => p.relic)) beacon(W.shrine[0] * TS + 8, W.shrine[1] * TS + 8); }
+    for (const it of G.items) if (it.type === 'artifact') { const x = Math.round(it.x), y = Math.round(it.y); ring(x, y, on ? 14 : 12, pal[2]); ring(x, y, 9, pal[1]); beacon(x, y); } }
+  if (type === 'rush' && W.shrines) for (const s of W.shrines) shrine(...s);
+  if (type === 'key' || type === 'escape') { const x = W.exit.x * TS + 8, y = W.exit.y * TS + 8; ring(x, y, on ? 18 : 15, pal[2]); beacon(x, y);
+    for (const it of G.items) if (it.type === 'key' && it.k === 'mystic') { ring(Math.round(it.x), Math.round(it.y), 13, pal[2]); beacon(Math.round(it.x), Math.round(it.y)); }
+    for (const p of G.players) if (p.alive && p.key === 'mystic') ring(Math.round(p.x), Math.round(p.y), 14, pal[on ? 2 : 1]); }
   if (G.mode === 'last' && !G.stage && G.time / G.dur >= .72) { const [zx, zy] = arenaZone(), x0 = (23 - zx) * TS, y0 = (16 - zy) * TS, w = (zx * 2 + 1) * TS, h = (zy * 2 + 1) * TS, c = pal[on ? 2 : 1]; rectF(c, x0, y0, w, 3); rectF(c, x0, y0 + h - 3, w, 3); rectF(c, x0, y0, 3, h); rectF(c, x0 + w - 3, y0, 3, h); }
 }
 function drawModeHUD() {

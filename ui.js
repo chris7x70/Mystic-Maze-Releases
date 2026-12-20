@@ -593,10 +593,32 @@ function drawPause() {
   if (G.stage) { box(214, 140, 340, 250, pal); T2('PAUSED', VW / 2, 154, 2, 3, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 196 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 180, 280, 170, pal); T2('PAUSED', VW / 2, 196, 2, 4, pal, 'c');
   ['RESUME', 'QUIT MATCH'].forEach((s, i) => { const y = 256 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
 }
+// championship standings between rounds, and the podium at the end
+function drawSeries(s) {
+  const pal = G.pal, order = [0, 1, 2, 3].sort((a, b) => s.pts[b] - s.pts[a]), top = s.pts[order[0]];
+  const tag = i => 'P' + (i + 1) + ' ' + CLASSES[G.players[i].cls].name;
+  const face = (i, x, y, size) => ctx.drawImage(Spr.get('warrior', [pal[0], PCOL[i], pal[2]], { cls: G.players[i].cls, cos: G.players[i].cos || 0, dir: 2, frame: Math.floor(U.menuT * 3) % 2 }), x - size / 2, y, size, size);
+  box(24, 24, 720, 496, pal);
+  if (s.done) {
+    const champs = order.filter(i => s.pts[i] === top);
+    T2(champs.length > 1 ? 'TIED AT THE TOP!' : tag(champs[0]) + ' IS CHAMPION', VW / 2, 40, 2, 3, pal, 'c');
+    [[1, 204, 96], [0, 384, 136], [2, 564, 72]].forEach(([place, x, h]) => { const i = order[place]; rectF(pal[1], x - 72, 300 - h, 144, h); rectF(pal[2], x - 72, 300 - h, 144, 5); face(i, x, 300 - h - 68, 64); T2(String(s.pts.filter(v => v > s.pts[i]).length + 1), x, 300 - h + 14, 2, 4, pal, 'c'); T2(tag(i), x, 308, 2, 2, pal, 'c'); T2(s.pts[i] + ' PTS', x, 328, 1, 2, pal, 'c'); });
+    T2('4TH  ' + tag(order[3]) + '  ' + s.pts[order[3]] + ' PTS', VW / 2, 362, 1, 2, pal, 'c');
+    const r = s.record; if (r) { T2((r.fresh ? 'NEW RECORD!  ' : '') + 'YOUR BEST ' + r.best + ' PTS', VW / 2, 406, 2, 2, pal, 'c'); T2('CHAMPIONSHIPS WON ' + r.won + ' OF ' + r.played, VW / 2, 432, 1, 2, pal, 'c'); }
+    T2('PRESS A', VW / 2, 488, 2, 2, pal, 'c'); return;
+  }
+  T2('ROUND ' + s.r + ' OF ' + s.n + '  -  ' + MODES.find(m => m.id === G.mode).name, VW / 2, 40, 2, 2, pal, 'c');
+  T2(G.failed ? 'OBJECTIVE FAILED: NO POINTS THIS ROUND' : G.mode === 'survival' ? 'THE TEAM SURVIVED: 3 POINTS EACH' : tag(G.ranking[0].id) + ' TAKES THE ROUND', VW / 2, 66, 1, 2, pal, 'c');
+  order.forEach((i, n) => { const y = 100 + n * 70; rectF(pal[1], 48, y, 672, 62); rectF(pal[0], 51, y + 3, 666, 56); rectF(PCOL[i], 58, y + 10, 8, 42); face(i, 100, y + 7, 48); T2((n + 1) + '. ' + tag(i), 136, y + 10, 2, 2, pal); T2((s.pts[i] === top ? 'LEADER' : (top - s.pts[i]) + ' BEHIND') + '   THIS ROUND +' + s.gain[i], 136, y + 36, 1, 2, pal); T2(String(s.pts[i]), 700, y + 18, 2, 4, pal, 'r'); });
+  if (s.order) { T2('NEXT: ' + MODES.find(m => m.id === s.order[s.r]).name, VW / 2, 398, 2, 3, pal, 'c'); T2(WORLDS[s.worlds[s.r]].name, VW / 2, 428, 1, 2, pal, 'c'); }
+  T2('PRESS A FOR ROUND ' + (s.r + 1), VW / 2, 488, 2, 2, pal, 'c');
+}
 function drawResults() {
+  if (G.quick && U.series && U.series.n > 1) return drawSeries(U.series);
   const pal = G.pal; box(114, 90, 540, 380, pal);
   T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
-  const w = G.winner; T2((G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? 'ALL FOUR SURVIVED!' : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : 'NO WINNER') + (G.ms ? '   (' + G.ms + ')' : ''), VW / 2, 156, 1, 2, pal, 'c');
+  const w = G.winner; const up = G.players.filter(p => p.alive).length;
+  T2((G.failed ? (G.mode === 'key' ? 'NOBODY ESCAPED' : G.mode === 'portal' ? 'SIEGE FAILED: ' + G.enemies.filter(e => e.portal).length + ' PORTALS STAND' : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);

@@ -104,14 +104,27 @@ function drawQuick() {
 }
 // start (or restart for the next round) a Quick Match with the chosen rules
 function startQuick(next) {
-  if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === 8 ? mrand.shuffle(MODES.map(m => m.id)) : null };
+  if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === 8 ? mrand.shuffle(MODES.map(m => m.id)) : null, worlds: mrand.shuffle(WORLDS.map((w, i) => i)), roster: null, gain: [0, 0, 0, 0] };
   const s = U.series;
-  quickStore(); startMatch(Object.assign({ quick: true, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.order ? { mode: s.order[s.r - 1] } : {}));
+  quickStore(); startMatch(Object.assign({ quick: true, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.roster ? { roster: s.roster } : {}, s.order ? { mode: s.order[s.r - 1], world: s.worlds[s.r - 1] } : {}));
+  if (!s.roster) s.roster = G.players.map(p => ({ cls: p.cls, cos: p.cos }));
 }
 function scoreRound() { // once, when the results appear
   const s = U.series; if (!s || !G.quick) return;
-  (G.ranking || []).forEach((p, i) => { s.pts[p.id] += [5, 3, 2, 1][i] || 0; });   // placing counts, not raw score
+  // placing counts, not raw score. A failed objective pays nothing; Survival is one team, paid alike
+  s.gain = [0, 0, 0, 0];
+  if (!G.failed) (G.ranking || []).forEach((p, i) => { s.gain[p.id] = G.mode === 'survival' ? 3 : [5, 3, 2, 1][i] || 0; });
+  s.gain.forEach((g, i) => s.pts[i] += g);
   s.done = s.r >= s.n;
+  if (s.done && s.n > 1) s.record = saveRecord(s);
+}
+// championship records kept on this device (player 1)
+const mayhemRecords = () => { try { return Object.assign({ played: 0, won: 0, best: 0 }, JSON.parse(localStorage.getItem('mm_mayhem'))); } catch (e) { return { played: 0, won: 0, best: 0 }; } };
+function saveRecord(s) {
+  const r = mayhemRecords(), top = Math.max(...s.pts), fresh = s.pts[0] > r.best;
+  r.played++; if (s.pts[0] === top) r.won++; r.best = Math.max(r.best, s.pts[0]);
+  try { localStorage.setItem('mm_mayhem', JSON.stringify(r)); } catch (e) { }
+  return Object.assign(r, { fresh });
 }
 function seriesLine() {
   const s = U.series; if (!s || !G.quick || s.n < 2) return '';

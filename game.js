@@ -598,7 +598,7 @@ function newGame(o) {
   G.exitOpen = G.mode === 'key';
   // players
   const used = [o.cls]; const aiCls = []; while (aiCls.length < 3) { const c = Math.floor(Math.random() * CLASSES.length); if (c !== o.cls && !aiCls.includes(c)) aiCls.push(c); }
-  for (let i = 0; i < 4; i++) { const cls = i === 0 ? o.cls : aiCls[i - 1]; G.players.push(makePlayer(i, cls, i === 0 ? o.cos : Math.floor(Math.random() * 4), i !== 0 || !!o.auto)); }
+  for (let i = 0; i < 4; i++) { const r = o.roster && o.roster[i], cls = r ? r.cls : i === 0 ? o.cls : aiCls[i - 1]; G.players.push(makePlayer(i, cls, r ? r.cos : i === 0 ? o.cos : Math.floor(Math.random() * 4), i !== 0 || !!o.auto)); }
   G.quest = !!(o.quest && GameModes.quest.progression && QuestSession.cur);   // Arcade never reads a character profile
   if (G.quest) { const pr = QuestSession.cur.p, me = G.players[0]; me.maxhp = me.hp = Experience.maxhp(pr.level) * 10; }
   G.W.traps.forEach(t => { t.s = t.type === 'fall' ? 'solid' : 'dormant'; if (t.type !== 'fall') t.t = (t.t || 0) + 1; });
@@ -644,9 +644,21 @@ function updateGame(dt) {
   else if (G.mode === 'last' && G.players.filter(p => !p.out).length <= 1) endGame();
   else if (inPlay.length === 0) endGame();
 }
+// objective modes: a round only has a winner when the objective was actually completed
+function judge(arr) {
+  const m = G.mode, by = k => arr.sort((a, b) => k(b) - k(a) || b.score - a.score);
+  if (!['key', 'survival', 'portal', 'boss', 'relic', 'hunt'].includes(m)) return false;
+  const failed = m === 'key' ? !G.players.some(p => p.escaped)
+    : m === 'survival' ? !!G.lost || !G.players.some(p => p.alive) || G.wave < 5 || G.enemies.some(e => (e.guardian || e.boss) && !e.decoy)
+    : m === 'portal' ? G.enemies.some(e => e.portal) : m === 'boss' ? !G.bossDown : m === 'relic' ? !G.players.some(p => p.delivered) : false;
+  G.failed = failed; if (failed && (m === 'survival' || m === 'boss')) G.lost = true;
+  if (m === 'key') by(p => p.escaped ? 1e9 - p.escT : 0); else if (G.ms) by(p => p.ms); else by(p => p.score);
+  G.winner = failed ? null : arr[0]; G.ranking = arr; sfx(failed ? 'die' : 'win'); return true;
+}
 function endGame() {
   if (G.over) return; G.over = true; G.endT = 0;
   const arr = G.players.slice();
+  if (!G.stage && !G.bossFight && judge(arr)) return;
   if (G.mode === 'last') { const surv = arr.filter(p => !p.out); if (surv.length === 1) { surv[0].score += 1000; } }
   if (G.ms) { arr.sort((a, b) => b.ms - a.ms || b.score - a.score); G.winner = G.lost ? null : arr[0]; G.ranking = arr; sfx(G.lost ? 'die' : 'win'); return; }
   if (G.lost) { arr.sort((a, b) => b.score - a.score); G.winner = null; G.ranking = arr; sfx('die'); return; }
