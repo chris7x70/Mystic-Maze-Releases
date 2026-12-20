@@ -101,7 +101,7 @@
     root.classList.toggle('menu', !p);
     const rects = cls >= 0 ? Belt.rects(cls) : null, rc = name => rects && rects[SLOT[name]];
     for (const n of ['select', 'start']) set(n, btn(n).dataset.label, playing());
-    set('nextw', btn('nextw').dataset.label, playing() && !!G.lab);   // changing warrior only exists in the Combat Lab
+    set('nextw', btn('nextw').dataset.label, playing() && !!(G.lab || G.coop));   // changing warrior: Combat Lab and expeditions
     if (!p) {
       set('attack', 'SELECT', true); set('block', 'BACK', true); set('swap', '', false); set('interact', '', false); set('alt', '', false);
       paint('attack', pal, { cls }, rc('attack')); paint('block', pal, { cls }, rc('block'));

@@ -85,6 +85,7 @@ function spawnEnemy(id, x, y, elite) {
     tier: Math.min(5, B.tier + (elite ? 1 : 0)), elite: !!elite, st: B.idle === 'ambush' ? 'dormant' : 'move', stT: 0, stun: 0, frz: 0, flash: 0, hc: {}, f: 0, ft: 0, dir: 2, cdA: 1 + Math.random(), cdC: 0, aware: false, loot: [],
     noHurt: 0, shT: 2 + Math.random() * 3, shield: 0, fleeT: 0, fled: 0, phasing: false, phT: 2 + Math.random() * 4, pauseT: 0, drained: 0, tele: null, dashSteps: 0, dashHit: false, guardian: false
   };
+  if (G.hpMul) { e.hp = e.maxhp = Math.round(e.maxhp * G.hpMul); e.spd *= G.spdMul; }
   G.enemies.push(e); G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .3 }); return e;
 }
 function worldPop() { return WPOP[G.worldIdx] || WPOP[0]; }
@@ -120,6 +121,8 @@ function populate() {
   }
 }
 function spawnGuardian() {
+  // Quick Match gets the world's named boss; an expedition asks for an ordinary Guardian with G.plainGuardian
+  if (!G.plainGuardian) { const pl = dropPool(false).filter(([x, y]) => G.players.every(p => Math.abs(tx(p) - x) + Math.abs(ty(p) - y) > 8)); if (pl.length) { const [x, y] = mrand.pick(pl); if (spawnBoss(G.worldIdx, x, y, true)) return; } }
   const wp = worldPop(), id = wp.b || mrand.pick(wp.e), B = BEST[id], elite = B.tier < 4;
   const sp = G.W.spawners.filter(s => !s.sealed); const s = sp.length ? mrand.pick(sp) : null; let q = s ? [s.x + DX[s.dir], s.y + DY[s.dir]] : mrand.pick(dropPool(false));
   const e = spawnEnemy(id, q[0], q[1], elite); if (e) { e.guardian = true; e.aware = true; e.st = 'move'; G.budget += TIERTHREAT[e.tier]; announce('A GUARDIAN HAS ENTERED: ' + (elite ? 'ELITE ' : '') + B.name + '!', 3.5); }
@@ -129,6 +132,8 @@ function spawnGuardian() {
 function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
   const B = e.b;
   if (e.hc[kind] > 0) return false;
+  if (owner && owner.dmgMul) dmg = Math.round(dmg * owner.dmgMul);
+  if (e.boss) dmg = bossDamage(e, dmg, owner, kind);
   if (kind === 'fire' || kind === 'spike' || kind === 'vent') e.hc[kind] = .5;
   let stunT = 0; if (kind === 'stun') { stunT = .6; kind = 'heavy'; }
   if (e.st === 'dormant') { e.st = 'move'; e.aware = true; }
@@ -157,6 +162,9 @@ function killEnemy(e, owner) {
   if (owner && owner.isPlayer) { addScore(owner, e.pts, true); owner.stats.kills++; if (owner.cl.soul) owner.mana = Math.min(100, owner.mana + owner.cl.soul); }
   G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 });
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
+  if (e.decoy) return;
+  if (e.boss) { announce(B.name + ' HAS FALLEN!', 3); G.bossDown = e.boss; for (const m of G.enemies) if (m.decoy) m.hp = 0; G.enemies = G.enemies.filter(m => !m.decoy); if (canStone()) placeStone(e.x, e.y); }
+  if (G.stageKill) G.stageKill(e, owner);
   for (const it of e.loot) spawnItem(it, e.x + (Math.random() - .5) * 8, e.y + (Math.random() - .5) * 8);
   if (B.loot === 'hoard') { for (let k = 0; k < 6; k++) tileItem('gold', tX, tY, true); for (let k = 0; k < 4; k++) tileItem('gem', tX, tY, true); tileItem('heart', tX, tY, true); }
   else if (mrand.chance(LOOTCH[e.tier])) {
@@ -165,7 +173,7 @@ function killEnemy(e, owner) {
     else lootDrop(e.x, e.y, e.tier >= 4);
   }
   if (e.tier >= 4) { lootDrop(e.x, e.y, true); if ((e.elite || e.guardian) && canStone()) placeStone(e.x, e.y); }
-  if (e.guardian) { announce('THE GUARDIAN HAS FALLEN!', 2.5); G.budget = Math.max(36, G.budget - TIERTHREAT[e.tier]); }
+  if (e.guardian && !e.boss) { announce('THE GUARDIAN HAS FALLEN!', 2.5); G.budget = Math.max(36, G.budget - TIERTHREAT[e.tier]); }
 }
 
 // ---------- movement and behaviors ----------
@@ -234,6 +242,7 @@ function updateEnemy(e, dt) {
   const B = e.b;
   e.flash = Math.max(0, e.flash - dt); e.cdA = Math.max(0, e.cdA - dt); e.cdC = Math.max(0, e.cdC - dt); for (const k in e.hc) e.hc[k] -= dt;
   e.ft += dt; if (e.ft > .25) { e.ft = 0; e.f ^= 1; }
+  if (e.boss) { e.cdB -= dt; if (e.shield > 0) e.shield = Math.max(0, e.shield - dt); }
   if (e.frz > 0) { e.frz -= dt; return; }
   if (e.stun > 0) { e.stun -= dt; return; }
   if (e.chill > 0) e.chill -= dt;
@@ -245,7 +254,7 @@ function updateEnemy(e, dt) {
   e.fleeT = Math.max(0, e.fleeT - dt);
   // contact monsters (blob, ghost): touching hurts
   if (B.contact && e.cdC <= 0) for (const p of G.players) if (p.alive && !p.escaped && Math.abs(p.x - e.x) < e.hw + 5 && Math.abs(p.y - e.y) < e.hw + 5) { if (hurt(p, e.dmg, e.x, e.y, null, 'melee')) e.cdC = 1; else e.cdC = .5; break; }
-  if (e.st === 'warn') { e.stT -= dt; if (e.stT <= 0) resolveAttack(e); return; }
+  if (e.st === 'warn') { e.stT -= dt; if (e.stT <= 0) { if (e.boss) bossRelease(e); else resolveAttack(e); } return; }
   if (e.st === 'recover') { e.stT -= dt; if (e.stT <= 0) e.st = 'move'; return; }
   if (e.pauseT > 0) { e.pauseT -= dt; return; }
   if (e.st === 'dormant') { const tg = targetInfo(e); if (tg && tg.dist <= B.det) { e.st = 'move'; e.aware = true; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .2 }); sfx('warn'); } return; }
@@ -261,6 +270,7 @@ function updateEnemy(e, dt) {
       return;
     }
     if (tileAt(e.ttx, e.tty) === T.PIT && !B.fly && !e.phasing) { killEnemy(e, null); return; }
+    if (e.boss && bossThink(e)) return;
     chooseStep(e);
   }
 }
@@ -332,6 +342,7 @@ function chooseStep(e) {
 
 // ---------- drawing ----------
 function drawEnemy(e) {
+  if (e.boss) return drawBossEnemy(e);
   const B = e.b, pal0 = G.pal, c = ctx; let pal = pal0;
   if (e.flash > 0) pal = [pal0[2], pal0[0], pal0[1]]; else if (e.frz > 0) pal = [pal0[0], pal0[2], pal0[2]]; else if (e.st === 'dormant' && B.dormantRes) pal = [pal0[0], pal0[1], pal0[1]];
   else if (e.shield > 0 && Math.floor(G.time * 12) % 2) pal = [pal0[0], pal0[2], pal0[2]];
@@ -344,4 +355,12 @@ function drawEnemy(e) {
   if (e.hp < e.maxhp || e.elite) { const w = Math.max(12, sz - 4); rectF(pal0[0], e.x - w / 2 - 1, Y - 4, w + 2, 4); rectF(pal0[2], e.x - w / 2, Y - 3, Math.max(1, Math.round(w * e.hp / e.maxhp)), 2); }
   if (e.st === 'warn') { rectF(pal0[2], e.x - 1, Y - 9, 3, 4); rectF(pal0[2], e.x - 1, Y - 4, 3, 2); }
   if (e.loot && e.loot.length) rectF(pal0[2], X + 1, Y + sz - 3, 3, 3);
+}
+
+function drawBossEnemy(e) {
+  const pal0 = G.pal, c = ctx, flash = e.flash > 0 || (e.shield > 0 && Math.floor(G.time * 12) % 2), pal = flash ? [pal0[2], pal0[0], pal0[1]] : pal0;
+  if (e.tele && e.st === 'warn') { const on = Math.floor(G.time * 14) % 2; for (const [a, b] of e.tele) { rectF(pal0[1], a * TS, b * TS, TS, 1); rectF(pal0[1], a * TS, b * TS + 15, TS, 1); rectF(pal0[1], a * TS, b * TS, 1, TS); rectF(pal0[1], a * TS + 15, b * TS, 1, TS); if (on) rectF(pal0[1], a * TS + 3, b * TS + 3, 10, 10); } }
+  const sh = e.st === 'warn' && Math.floor(G.time * 30) % 2 ? 1 : 0, bob = Math.round(Math.sin(G.time * 3 + e.uid) || 0);
+  c.drawImage(bossSprite(e.boss - 1, pal), Math.round(e.x - 12) + sh, Math.round(e.y - 16) + bob);
+  if (e.st === 'warn') { rectF(pal0[2], e.x - 1, e.y - 24, 3, 4); rectF(pal0[2], e.x - 1, e.y - 19, 3, 2); }
 }

@@ -19,7 +19,7 @@ function lanPack() {
     winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
   };
   return JSON.stringify(s, function (k, v) {
-    if (SKIP[k]) return undefined;
+    if (SKIP[k] || (k === 'move' && v && v.mv)) return undefined;   // a boss's planned attack stays on the host
     if ((k === 'own' || k === 'from') && v && v.isPlayer) return { $p: v.id };
     return typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v;
   });

@@ -24,7 +24,7 @@ function chargeTime(p, btn) {
 // ---------- targets: monsters, rival warriors, rival summons ----------
 function hostiles(own) {
   const out = G.enemies.slice();
-  for (const q of G.players) if (q !== own && q.alive && !q.escaped) out.push(q);
+  for (const q of G.players) if (q !== own && q.alive && !q.escaped && !allied(own, q)) out.push(q);
   for (const m of G.minions) if (m.own !== own && m.hp > 0) out.push(m);
   return out;
 }
@@ -273,7 +273,7 @@ function dropEquip(p, spent) {
 }
 function giveEquip(p, w) {
   const e = EQUIP[w]; if (!e) return;
-  p.weapons[1] = w; p.wi = 1; p.uses = e.uses;
+  p.weapons[1] = w; p.wi = 1; p.uses = e.uses + (p.useBonus || 0);
 }
 
 // ---------- defense ----------
@@ -357,7 +357,7 @@ function takeStone(p, it) {
   return true;
 }
 function awaken(p) {
-  p.stones = 0; p.aw = { t: CFG.awaken.time, used: false }; p.atkBuf = 0; p.spBuf = 0; cleanse(p);
+  p.stones = 0; p.aw = { t: CFG.awaken.time + (p.awPlus || 0), used: false }; p.atkBuf = 0; p.spBuf = 0; cleanse(p);
   p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true;
   announce('P' + (p.id + 1) + ' AWAKENS: ' + kitOf(p).form + '!', 2.8); sfx('awaken'); G.shake = Math.max(G.shake, .3); G.stop = Math.max(G.stop || 0, .15);
   for (let i = 0; i < 3; i++) G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 - i * .08 });

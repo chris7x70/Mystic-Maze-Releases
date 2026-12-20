@@ -52,7 +52,7 @@ const Skin = (function () {
     if (inRect(L.panel, x, y)) for (const id of L.priority) if (inPoly(L.zones[id].touch, x, y)) return id;
     if (x >= L.window[0]) return null;
     for (const id of ['pause', 'zoom', 'full']) if (inRect(L.left[id], x, y)) return id;
-    if (G && G.lab && inRect(L.portrait, x, y)) return 'hero';
+    if (G && (G.lab || G.coop) && inRect(L.portrait, x, y)) return 'hero';
     return y > L.portrait[1] + L.portrait[3] ? 'stick' : null;   // the whole lower left steers
   }
   const at = e => [(e.clientX - view.x) / view.s, (e.clientY - view.y) / view.s];

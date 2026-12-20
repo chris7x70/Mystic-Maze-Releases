@@ -13,7 +13,7 @@ const GameModes = {
 };
 
 const QCFG = {
-  maxLevel: 30,                                  // data, not hard-coded: raise later
+  maxLevel: 99,                                  // data, not hard-coded: raise later
   xpCurve: lvl => Math.round(40 * Math.pow(lvl, 1.55)),   // XP needed to go from lvl -> lvl+1
   spPerLevel: 1, spBonusEvery: 5,                // +1 skill point per level, +1 extra at every 5th
   hpBase: 10, hpPerStep: 2, hpStepEvery: 6,      // +1 heart every 6 levels (5 -> 10 hearts at 30); no damage inflation
@@ -58,7 +58,7 @@ const SaveManager = (() => {
 
 const Experience = {
   need: lvl => lvl >= QCFG.maxLevel ? Infinity : QCFG.xpCurve(lvl),
-  maxhp: lvl => QCFG.hpBase + QCFG.hpPerStep * Math.floor((lvl - 1) / QCFG.hpStepEvery),
+  maxhp: lvl => Math.min(20, QCFG.hpBase + QCFG.hpPerStep * Math.floor((lvl - 1) / QCFG.hpStepEvery)),
   spForLevel: lvl => QCFG.spPerLevel + (lvl % QCFG.spBonusEvery === 0 ? 1 : 0),
   // returns [levels gained]; xp is clamped at the level cap
   add(p, amt) {

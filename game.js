@@ -96,7 +96,9 @@ function blast(cx, cy, len, dmg, own, includeOwner) {
 function isFront(p, sx, sy) { const dx = sx - p.x, dy = sy - p.y; return DX[p.dir] * dx + DY[p.dir] * dy > 0; }
 const LEGACY_HP = [0, 20, 30, 50, 70];   // old 1..4 damage units (monsters, traps) on the 100 HP scale
 // opt = {hp: true, cat} for warrior abilities (dmg already in HP)
+const allied = (a, b) => !!(G && G.coop && a && b && a.isPlayer && b.isPlayer && a !== b && a.team === b.team);
 function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
+  if (allied(owner, t)) return false;
   if (t.minion) { t.hp -= opt && opt.hp ? dmg : dmg * 12; return true; }
   if (t.isPlayer) {
     if (!t.alive || t.escaped) return false;
@@ -106,6 +108,8 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (t.sh > 0 || t.dodge > 0 || (env ? t.envCd > 0 : t.inv > 0)) return false;
     let d = opt && opt.hp ? dmg : LEGACY_HP[Math.min(4, Math.max(1, Math.round(dmg)))];
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
+    if (owner && owner.dmgMul) d = Math.round(d * owner.dmgMul);
+    if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr)));
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
     if (t.hp <= 0) killPlayer(t, owner, kind);
@@ -145,9 +149,9 @@ function cycleWeapon(p, d) { if (p.weapons.length > 1) { p.wi = (p.wi + d + p.we
 // ---------- pickups ----------
 function collect(p, it) {
   const t = it.type;
-  if (t === 'gold') { addScore(p, 10, true); p.stats.gold++; sfx('gold'); return true; }
-  if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; sfx('gold'); return true; }
-  if (t === 'relic') { addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
+  if (t === 'gold') { addScore(p, 10, true); p.stats.gold++; G.haul += 1; sfx('gold'); return true; }
+  if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; G.haul += 3; sfx('gold'); return true; }
+  if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
   if (t === 'heart') { if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
@@ -165,7 +169,7 @@ function collect(p, it) {
 }
 function PNAME(p) { return 'P' + (p.id + 1); }
 function openChest(p, c) {
-  c.state = 2; addScore(p, 250, true); p.stats.chests++; sfx('chest');
+  c.state = 2; addScore(p, 250, true); p.stats.chests++; sfx('chest'); G.haul += 4;
   const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
   const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
   if (c.kind === 'royal') { put('w:' + mrand.pick(['lightning', 'orb', 'crossbow', 'fire']), 1); put('power'); put('range'); put('gem', 2); put('heart'); }
@@ -242,7 +246,7 @@ function updatePlayer(p, dt) {
     p.anim += dt; if (p.opening && (Math.abs(p.x - ox) + Math.abs(p.y - oy) > .5)) p.opening = null;
   } else p.anim = 0;
   combatInput(p, ctl, canAct, dt);
-  if (canAct && ctl.swap) cycleWeapon(p, ctl.swap);
+  if (canAct && ctl.swap && !(G.coop && !p.ai)) cycleWeapon(p, ctl.swap);
   if (canAct && ctl.interact) interact(p);
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { openChest(p, p.opening.c); p.opening = null; } }
   // tile interactions
@@ -351,7 +355,7 @@ function updateProjs(dt) {
     if (!dead) {
       if (q.team === 'p') for (const e of G.enemies.slice()) if (Math.abs(e.x - q.x) < e.hw + 3 && Math.abs(e.y - q.y) < e.hw + 3) { hurt(e, q.dmg, q.x - q.vx, q.y - q.vy, q.own, q.kind, q.frz); dead = true; break; }
       if (!dead) for (const p of G.players) {
-        if (p === q.own || !p.alive || p.escaped) continue;
+        if (p === q.own || !p.alive || p.escaped || allied(q.own, p)) continue;
         if (Math.abs(p.x - q.x) < 7 && Math.abs(p.y - q.y) < 7) {
           if (p.blocking && p.parryW > 0 && q.kind !== 'fire' && kitOf(p).def.t === 'mirror' && isFront(p, q.x, q.y)) { q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p'; q.dmg += 1; p.parryW = 0; sfx('block'); floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 }); break; }
           hurt(p, q.dmg, q.x - q.vx, q.y - q.vy, q.own, q.kind, q.frz); dead = true; break; }
@@ -489,6 +493,7 @@ function aiFlee(p, pass) {
 }
 function aiThink(p) {
   const x = tx(p), y = ty(p), pass = aiPass(p);
+  if (G.coop && p.team === 0) return allyThink(p);
   if (!p.aw && aiFlee(p, pass)) return;
   const B = bfs(x, y, pass, 70);
   let best = null, bs = 0;
@@ -534,7 +539,7 @@ function aiControl(p, dt) {
     let tgt = null, td = 1e9;
     const look = e => { const d = Math.abs(tx(e) - px) + Math.abs(ty(e) - py) - (e.isPlayer ? 1 : 0); if (d < td && d <= 12 && !(e.isPlayer && e.aw)) { td = d; tgt = e; } };   // nobody can hurt an awakened warrior
     for (const e of G.enemies) look(e);
-    for (const q of G.players) if (q !== p && q.alive && !q.escaped) look(q);
+    for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q)) look(q);
     if (p.aiGoal && p.aiGoal.kind === 'flee' && td > 2) tgt = null;   // running: only swat what is in the way
     if (tgt) { const c = aiChoose(p, tgt); if (c && (p.aw || Math.random() < .35 + .5 * p.aiSkill)) p.plan = c; else p.planGap = .2; }
   }
@@ -603,6 +608,8 @@ function newGame(o) {
   if (o.dur) { G.dur = o.dur; G.sched = G.sched.map(e => [e[0] * o.dur / 300, ...e.slice(1)]); }   // events keep their place in a shorter or longer match
   if (o.skill !== null && o.skill !== undefined) for (const p of G.players) if (p.ai) p.aiSkill = o.skill + Math.random() * .12;
   G.redrawAll = () => { };
+  if (o.stage) Expedition.setup(G, o.stage);
+  if (o.bossFight) setupBossFight(G);
   return G;
 }
 function computeFields() {
@@ -622,6 +629,8 @@ function updateGame(dt) {
   updateCombat(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }
   // end conditions
+  if (G.stage) return Expedition.tick(dt);
+  if (G.bossFight) { const me = G.players[0]; if (G.bossDown || !me.alive) { me.respawnT = 0; G.winner = me.alive ? me : G.players[1]; return endGame(); } }
   const alive = G.players.filter(p => p.alive && !p.escaped);
   const inPlay = G.players.filter(p => !p.out && !p.escaped);
   if (G.winner) endGame();
