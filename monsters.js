@@ -71,14 +71,14 @@ D.m_reaper = (g, o) => { const f = o.f; g.r(1, 4, 1, 8, 6); g.r(0, 5, 3, 6, 3); 
 
 // ---------- spawning / populations ----------
 function monsterThreat() { let t = 0; for (const e of G.enemies) t += TIERTHREAT[e.tier]; return t; }
-function wideTile(x, y) { let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (!(i || j) ? false : !solidT(x + i, y + j)) n++; return n >= 5; }
-function nearestWide(x, y) {
-  for (let r = 0; r < 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = x + i, b = y + j; if (!solidT(a, b) && wideTile(a, b)) return [a, b]; }
+// big monsters fit any corridor, so they only need an open tile to appear on
+function nearestOpen(x, y) {
+  for (let r = 0; r < 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = x + i, b = y + j; if (!solidT(a, b) && tileAt(a, b) !== T.PIT) return [a, b]; }
   return null;
 }
 function spawnEnemy(id, x, y, elite) {
   const B = BEST[id]; if (!B) return null; let sx = x, sy = y;
-  if (B.sz >= 2) { const w = nearestWide(x, y); if (!w) return null; sx = w[0]; sy = w[1]; } else if (solidT(x, y)) return null;
+  if (B.sz >= 2) { const w = nearestOpen(x, y); if (!w) return null; sx = w[0]; sy = w[1]; } else if (solidT(x, y)) return null;
   const hp = B.hp * (elite ? 3 : 1) * 12;   // same HP scale as warriors
   const e = {
     id, b: B, x: sx * TS + 8, y: sy * TS + 8, ttx: sx, tty: sy, home: { x: sx, y: sy }, hp, maxhp: hp, spd: B.spd * 16 * (.95 + Math.random() * .1), dmg: B.atk >= 2 ? 3 : 1, pts: B.pts * (elite ? 3 : 1), hw: B.hw, sz: B.sz,
@@ -122,7 +122,7 @@ function populate() {
 function spawnGuardian() {
   const wp = worldPop(), id = wp.b || mrand.pick(wp.e), B = BEST[id], elite = B.tier < 4;
   const sp = G.W.spawners.filter(s => !s.sealed); const s = sp.length ? mrand.pick(sp) : null; let q = s ? [s.x + DX[s.dir], s.y + DY[s.dir]] : mrand.pick(dropPool(false));
-  const e = spawnEnemy(id, q[0], q[1], elite); if (e) { e.guardian = true; e.aware = true; G.budget += TIERTHREAT[e.tier]; announce('A GUARDIAN HAS ENTERED: ' + (elite ? 'ELITE ' : '') + B.name + '!', 3.5); }
+  const e = spawnEnemy(id, q[0], q[1], elite); if (e) { e.guardian = true; e.aware = true; e.st = 'move'; G.budget += TIERTHREAT[e.tier]; announce('A GUARDIAN HAS ENTERED: ' + (elite ? 'ELITE ' : '') + B.name + '!', 3.5); }
 }
 
 // ---------- damage and death ----------
@@ -169,14 +169,15 @@ function killEnemy(e, owner) {
 }
 
 // ---------- movement and behaviors ----------
+// trolls and Guardians walk straight through crates and barrels
+const smashes = e => e.b.smash || e.guardian;
 function monsterCanEnter(e, x, y) {
   if (x < 0 || y < 0 || x >= MW || y >= MH) return false; const B = e.b, t = tileAt(x, y), interior = x > 0 && y > 0 && x < MW - 1 && y < MH - 1;
   if (SOLID[t]) {
     if (e.phasing && interior && (t === T.WALL || t === T.CRACK || t === T.CRATE || t === T.BARREL)) return true;
-    if (B.smash && (t === T.CRATE || t === T.BARREL)) return true; return false;
+    if (smashes(e) && (t === T.CRATE || t === T.BARREL)) return true; return false;
   }
   if (t === T.PIT && !B.fly && !e.phasing) return false;
-  if (B.sz >= 2 && !wideTile(x, y)) return false;
   return true;
 }
 function targetInfo(e) {
@@ -184,7 +185,7 @@ function targetInfo(e) {
   for (let i = 0; i < 4; i++) {
     const p = G.players[i]; if (!p || !p.alive || p.escaped) continue; const df = G.df[i]; let d = df ? df.dist[idx(x, y)] : -1;
     const man = Math.abs(tx(p) - x) + Math.abs(ty(p) - y);
-    if (d < 0) { if (e.phasing || e.b.phase) d = man; else d = 999; }
+    if (d < 0) { if (e.phasing || e.b.phase) d = man; else d = e.guardian ? 999 + man : 999; }   // a Guardian still goes for whoever is closest
     if (!best || d < best.dist) best = { i, p, dist: d, man };
   }
   return best;
@@ -239,7 +240,7 @@ function updateEnemy(e, dt) {
   if (e.root > 0) e.root -= dt;
   e.noHurt += dt; if (B.regen && e.noHurt > 5 && e.hp < e.maxhp) { e.hp = Math.min(e.maxhp, e.hp + 12); e.noHurt = 3; }
   if (B.shieldCycle) { e.shT -= dt; if (e.shT <= 0) { e.shield = e.shield > 0 ? 0 : 2; e.shT = e.shield > 0 ? 2 : 4.5; } }
-  if (B.phase) { e.phT -= dt; if (e.phT <= 0) { e.phasing = !e.phasing; e.phT = e.phasing ? 2.5 : 4; } }
+  if (B.phase) { e.phT -= dt; if (e.phT <= 0 && !(e.phasing && solidT(e.ttx, e.tty))) { e.phasing = !e.phasing; e.phT = e.phasing ? 2.5 : 4; } }
   if (e.phasing && !solidT(e.ttx, e.tty) && e.phT < 0) e.phasing = false;
   e.fleeT = Math.max(0, e.fleeT - dt);
   // contact monsters (blob, ghost): touching hurts
@@ -279,16 +280,19 @@ function chooseStep(e) {
   if (fleeAwakened(e)) return;
   const B = e.b, x = e.ttx, y = e.tty, tg = targetInfo(e);
   if (tg) { const lim = e.aware ? (B.lose || B.det * 1.8) : B.det; if (tg.dist <= lim && B.det > 0) e.aware = true; else if (e.aware && tg.dist > (B.lose || B.det * 2.2)) e.aware = false; } else e.aware = false;
+  if (e.guardian && tg) e.aware = true;
   if (e.aware && tg && tryStartAttack(e, tg)) return;
   const opts = []; for (let d = 0; d < 4; d++) if (monsterCanEnter(e, x + DX[d], y + DY[d])) opts.push(d);
   if (!opts.length) return;
   let mode = e.aware ? B.act : B.idle; if (e.fleeT > 0) mode = 'flee';
-  const cur = tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
+  else if (e.guardian && tg && mode === 'intercept') mode = 'chase';
+  // the shared paths only reach 24 tiles from a warrior; a Guardian maps the whole maze
+  const cur = tg && e.guardian ? bfs(tx(tg.p), ty(tg.p), (a, b) => monsterCanEnter(e, a, b)).dist : tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
   const val = (d) => { const nx = x + DX[d], ny = y + DY[d]; if (e.phasing || B.phase && !cur) return Math.abs(tx(tg.p) - nx) + Math.abs(ty(tg.p) - ny); const v = cur ? cur[idx(nx, ny)] : -1; return v < 0 ? 999 : v; };
   const farFromHome = (d) => { const h = e.home; return Math.abs(x + DX[d] - h.x) + Math.abs(y + DY[d] - h.y); };
   let d = -1;
   const wander = () => { if (B.pauses && Math.random() < .3) { e.pauseT = .5 + Math.random() * .9; } const keep = opts.includes(e.dir) && Math.random() < (B.erratic ? 1 - B.erratic - .15 : .7); return keep ? e.dir : opts[Math.floor(Math.random() * opts.length)]; };
-  const smashIf = (dd) => { const t = tileAt(x + DX[dd], y + DY[dd]); if (B.smash && (t === T.CRATE || t === T.BARREL)) breakTile(x + DX[dd], y + DY[dd], null); };
+  const smashIf = (dd) => { const t = tileAt(x + DX[dd], y + DY[dd]); if (smashes(e) && (t === T.CRATE || t === T.BARREL)) breakTile(x + DX[dd], y + DY[dd], null); };
   switch (mode) {
     case 'ambush': case 'wander': case 'scavenge': {
       if (mode === 'scavenge') { // gremlin: collect loose coins and supplies
@@ -312,11 +316,12 @@ function chooseStep(e) {
     case 'charge': {
       const lineP = tg && (tx(tg.p) === x || ty(tg.p) === y) && lineClear(x, y, tx(tg.p), ty(tg.p)) && tg.man <= B.det;
       if (lineP) { const dir0 = dirTo(x, y, tx(tg.p), ty(tg.p)); if (e.cdA <= 0 && monsterCanEnter(e, x + DX[dir0], y + DY[dir0])) { e.dir = dir0; e.st = 'warn'; e.stT = ATKT.charge.w; e.tele = areaFor(e, 'charge', dir0); return; } }
+      if (e.guardian && tg) { d = opts.reduce((a, b) => val(b) < val(a) ? b : a); break; }
       const inside = opts.filter(o => farFromHome(o) <= (B.R || 6)); d = inside.length ? inside[Math.floor(Math.random() * inside.length)] : opts[0]; break;
     }
     case 'intercept': case 'chase': default: {
       if (B.erratic && Math.random() < B.erratic * .6) { d = wander(); break; }
-      let choices = opts; if (B.leash) { const ok = opts.filter(o => farFromHome(o) <= B.leash); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
+      let choices = opts; if (B.leash && !e.guardian) { const ok = opts.filter(o => farFromHome(o) <= B.leash); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
       if (mode === 'intercept' && tg) { const pdx = DX[tg.p.dir] * 2, pdy = DY[tg.p.dir] * 2; const gx = tx(tg.p) + pdx, gy = ty(tg.p) + pdy; const good = choices.filter(o => val(o) <= val(choices.reduce((a, b) => val(b) < val(a) ? b : a)) + 1); d = good.reduce((a, b) => (Math.abs(x + DX[b] - gx) + Math.abs(y + DY[b] - gy)) < (Math.abs(x + DX[a] - gx) + Math.abs(y + DY[a] - gy)) ? b : a); }
       else d = choices.reduce((a, b) => val(b) < val(a) ? b : a);
     }
@@ -332,7 +337,7 @@ function drawEnemy(e) {
   else if (e.shield > 0 && Math.floor(G.time * 12) % 2) pal = [pal0[0], pal0[2], pal0[2]];
   if (e.tele && e.st === 'warn') { const on = Math.floor(G.time * 14) % 2; for (const [a, b] of e.tele) { rectF(pal0[1], a * TS, b * TS, TS, 1); rectF(pal0[1], a * TS, b * TS + 15, TS, 1); rectF(pal0[1], a * TS, b * TS, 1, TS); rectF(pal0[1], a * TS + 15, b * TS, 1, TS); if (on) { rectF(pal0[1], a * TS + 3, b * TS + 3, 10, 10); } } }
   const id = (e.fleeT > 0 && B.fleeHurt) ? 'bat' : e.id, spr = Spr.get('m_' + id, pal, { f: e.f });
-  const s = e.sz, sz = 16 * s, bob = B.fly ? Math.round(Math.sin(G.time * 10 + e.x) * 1) : 0; let sh = 0; if (e.st === 'warn') sh = Math.floor(G.time * 30) % 2 ? 1 : -1;
+  const s = e.sz, sz = [16, 16, 20, 24][s], bob = B.fly ? Math.round(Math.sin(G.time * 10 + e.x) * 1) : 0; let sh = 0; if (e.st === 'warn') sh = Math.floor(G.time * 30) % 2 ? 1 : -1;
   const X = Math.round(e.x - sz / 2) + sh, Y = Math.round(e.y - sz / 2 - (s === 1 ? 1 : 0) + bob);
   if (e.dir === 3 && s === 1 && id !== 'ghost') blit(c, spr, X, Y, true); else c.drawImage(spr, X, Y, sz, sz);
   if (e.elite) c.drawImage(Spr.get('crown', pal0), X, Y - 2, sz, sz);
