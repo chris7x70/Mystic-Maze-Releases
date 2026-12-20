@@ -323,8 +323,7 @@ function updateClientLobby() {
   sfx('menu'); lanUp({ t: 'pick', cls: C.cls, cos: C.cos, ready: C.ready });
 }
 function arcFrame(title) {
-  const pal = WORLDS[U.world].pal; rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(64, 36, 640, 472, pal); T2(title, VW / 2, 52, 2, 4, pal, 'c'); return pal;
+  const pal = WORLDS[U.world].pal; page(U.world, title, 64, 24, 640, 486); return pal;
 }
 function arcRow(pal, y, sel, label, value) { if (sel) rectF(pal[1], 84, y - 4, 600, 22); T2((sel ? '>' : ' ') + label, 92, y, sel ? 0 : 2, 2, pal); if (value !== undefined) T2(value, 676, y, sel ? 0 : 2, 2, pal, 'r'); }
 function drawArcade() {

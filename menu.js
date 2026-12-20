@@ -49,27 +49,12 @@ U.menuCur = {};
 const menuBack = () => { if (U.screen === 'title') return; U.screen = MENUS[U.screen].back; sfx('menu'); };
 function updateMenu() {
   const m = MENUS[U.screen], rows = m.rows(); let c = Math.min(U.menuCur[U.screen] || 0, rows.length - 1);
-  const d = menuNav(); if (d) { c = (c + d + rows.length) % rows.length; sfx('menu'); }
+  if (U.screen === 'title' && U.introT < INTRO) { if (Input.pressed('attack') || Input.pressed('start') || Input.pressed('block') || menuNav()) U.introT = INTRO; return; }
+  const d = menuNav() || (U.screen === 'start' ? (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0) : 0); if (d) { c = (c + d + rows.length) % rows.length; sfx('menu'); }
   if (U.screen === 'quit' && !U.quitSeen) c = 0;   // the safe answer is always selected first
   U.quitSeen = U.screen === 'quit'; U.menuCur[U.screen] = c;
   if (Input.pressed('block') || Input.pressed('select')) return menuBack();
   if (Input.pressed('attack') || Input.pressed('start')) rows[c][2]();
-}
-// where each row sits, shared by drawing and tapping
-const menuLayout = n => { const step = n > 3 ? 70 : 82, top = 286 - (n * step) / 2 + (n > 3 ? 20 : 10); return { step, top }; };
-function drawMenu() {
-  const pal = WORLDS[U.world].pal, m = MENUS[U.screen], rows = m.rows(), c = Math.min(U.menuCur[U.screen] || 0, rows.length - 1), L = menuLayout(rows.length);
-  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(124, 50, 520, 440, pal);
-  if (m.name) T2(m.name, VW / 2, 76, 2, 4, pal, 'c'); else { T2('MYSTIC MAZE', VW / 2, 74, 2, 7, pal, 'c'); T2('FOUR WARRIORS. ONE MAZE.', VW / 2, 134, 1, 2, pal, 'c'); }
-  rows.forEach((r, i) => {
-    const y = L.top + i * L.step, sel = i === c;
-    if (sel) rectF(pal[1], 144, y - 10, 480, L.step - 10);
-    T2((sel ? '> ' : '') + r[0], VW / 2, y, sel ? 0 : 2, 3, pal, 'c');
-    if (r[1]) T2(r[1], VW / 2, y + 30, sel ? 0 : 1, 2, pal, 'c');
-  });
-  T2(U.screen === 'title' ? 'A: SELECT' : 'A: SELECT   B: BACK', VW / 2, 466, 1, 2, pal, 'c');
-  const msg = U.upd && U.upd.msg; if (msg && (U.screen === 'title' || U.screen === 'quit')) T2(msg, VW / 2, 508, 2, 1, pal, 'c');
 }
 
 // ---------- Quick Match ----------
@@ -89,18 +74,6 @@ function updateQuick() {
   const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack') || Input.pressed('start');
   if (QUICK.cur === 5) { if (go) quickPick(); }
   else if (h || go) quickChange(QUICK.cur, h || 1);
-}
-function drawQuick() {
-  const pal = WORLDS[U.world].pal; rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 40, 560, 464, pal); T2('QUICK MATCH', VW / 2, 54, 2, 4, pal, 'c'); T2(QUICK.rounds[QUICK.r] === 8 ? 'A NEW MODE EVERY ROUND. MOST POINTS WINS.' : MODES[U.mode].desc, VW / 2, 88, 1, 2, pal, 'c');
-  const vals = [MODES[U.mode].name, WORLDS[U.world].name, QUICK.diff[QUICK.d][0], QUICK.rounds[QUICK.r] === 8 ? 'MAYHEM: ALL 8 MODES' : String(QUICK.rounds[QUICK.r]), QUICK.time[QUICK.t] + ' MIN'];
-  vals.forEach((v, i) => {
-    const y = 108 + i * 62, sel = QUICK.cur === i;
-    if (sel) rectF(pal[1], 124, y - 6, 520, 54);
-    T2(QROWS[i], VW / 2, y, sel ? 0 : 1, 2, pal, 'c'); T2((sel ? '<  ' : '') + v + (sel ? '  >' : ''), VW / 2, y + 22, sel ? 0 : 2, 3, pal, 'c');
-  });
-  const sel = QUICK.cur === 5; rectF(sel ? pal[2] : pal[1], 184, 424, 400, 40); T2('SELECT WARRIOR', VW / 2, 434, sel ? 0 : 2, 3, pal, 'c');
-  T2('LEFT/RIGHT: CHANGE   A: OK   B: BACK', VW / 2, 480, 1, 1, pal, 'c');
 }
 // start (or restart for the next round) a Quick Match with the chosen rules
 function startQuick(next) {
@@ -138,14 +111,3 @@ function leaveResults() {
   U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('ok');
 }
 
-// ---------- tapping or clicking a row does what A would ----------
-cv.addEventListener('pointerdown', e => {
-  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
-  if (MENUS[U.screen]) {
-    const rows = MENUS[U.screen].rows(), L = menuLayout(rows.length), i = Math.floor((y - L.top + 10) / L.step);
-    if (x > 144 && x < 624 && i >= 0 && i < rows.length) { Sfx.unlock(); U.menuCur[U.screen] = i; rows[i][2](); }
-  } else if (U.screen === 'quick' && x > 124 && x < 644) {
-    Sfx.unlock(); const i = Math.floor((y - 102) / 62);
-    if (y >= 420 && y < 470) quickPick(); else if (i >= 0 && i < 5) { QUICK.cur = i; quickChange(i, x < VW / 2 ? -1 : 1); }
-  }
-});

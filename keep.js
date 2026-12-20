@@ -58,8 +58,9 @@ function wrap(s, width) {
 }
 // where each visible row sits: shared by drawing and tapping
 function campLayout(pg, cur) {
-  const info = pg.info.flatMap(s => wrap(s, PAGE.w - 40)), top = 72 + info.length * 18 + 6;
-  const rows = pg.rows.map(r => { const lines = wrap(r[0], PAGE.w - 72).map(s => [s, 1]).concat(r[1] ? wrap(r[1], PAGE.w - 72).map(s => [s, 0]) : []); return { lines, h: lines.length * 18 + 12 }; });
+  const W = pg.art === undefined ? PAGE.w : 440;
+  const info = pg.info.flatMap(s => wrap(s, PAGE.w - 40)), top = 78 + info.length * 18 + 6 + (pg.road ? 58 : 0);
+  const rows = pg.rows.map(r => { const lines = wrap(r[0], W - 72).map(s => [s, 1]).concat(r[1] ? wrap(r[1], W - 72).map(s => [s, 0]) : []); return { lines, h: lines.length * 18 + 12 }; });
   let first = cur, used = rows[cur].h;
   while (first > 0 && used + rows[first - 1].h <= (PAGE.bottom - top) / 2) used += rows[--first].h;
   let end = cur + 1; while (end < rows.length && used + rows[end].h <= PAGE.bottom - top) used += rows[end++].h;
@@ -69,15 +70,15 @@ function campLayout(pg, cur) {
 }
 function drawCamp() {
   const pal = WORLDS[KEEPPAL].pal, C = U.camp, pg = C.make(), cur = Math.min(C.cur, pg.rows.length - 1), L = campLayout(pg, cur);
-  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(PAGE.x, 24, PAGE.w, 504, pal);
-  T2(pg.title, VW / 2, 36, 2, 4, pal, 'c');
-  L.info.forEach((s, i) => T2(s, VW / 2, 72 + i * 18, i ? 1 : 2, 2, pal, 'c'));
+  const s = page(KEEPPAL, pg.title, PAGE.x, 18, PAGE.w, 510), art = pg.art !== undefined, W = art ? 440 : PAGE.w, mid = art ? PAGE.x + W / 2 : VW / 2;
+  L.info.forEach((t, i) => T2(t, VW / 2, 62 + i * 18, i ? 1 : 2, 2, pal, 'c'));
+  if (pg.road) journey(s, pg.road.route, pg.road.stage, 68 + L.info.length * 18);
+  if (art) { panel(478, 96, 254, 396, s); const B = BOSSES[pg.art === null ? 0 : pg.art], sb = shades(B.w), bob = Math.round(Math.sin(U.menuT * 2) * 3); glow(605, 240, 120, sb.m, .55); rectF(sb.stone, 520, 330, 170, 14); ctx.drawImage(bossSprite(B.w, sb.pal), 521, 152 + bob, 168, 168); wrap(B.name, 236).forEach((l, i) => T2(l, 605, 356 + i * 20, s.l, 2, s.pal, 'c')); wrap('WEAK TO ' + B.weakText.toUpperCase(), 236).forEach((l, i) => T2(l, 605, 410 + i * 18, s.gold, 2, s.pal, 'c')); }
   for (const r of L.vis) {
-    const sel = r.i === cur; if (sel) rectF(pal[1], PAGE.x + 12, r.y, PAGE.w - 24, r.h - 2);
-    r.lines.forEach(([s, head], j) => T2((sel && !j ? '> ' : '') + s, VW / 2, r.y + 5 + j * 18, sel ? 0 : head ? 2 : 1, 2, pal, 'c'));
+    const sel = r.i === cur; plate(PAGE.x + 12, r.y, W - 24, r.h - 3, sel ? s.l : s.stone, sel ? s.red : s.lo);
+    r.lines.forEach(([s, head], j) => T2((sel && !j ? '> ' : '') + s, mid, r.y + 5 + j * 18, sel ? 2 : head ? 2 : 1, 2, pal, 'c'));
   }
-  if (L.more[0]) T2('^', PAGE.x + PAGE.w - 28, L.vis[0].y, 2, 2, pal); if (L.more[1]) T2('v', PAGE.x + PAGE.w - 28, PAGE.bottom - 18, 2, 2, pal);
+  if (L.more[0]) T2('^', PAGE.x + W - 28, L.vis[0].y, 2, 2, pal); if (L.more[1]) T2('v', PAGE.x + W - 28, PAGE.bottom - 18, 2, 2, pal);
   T2('A: OK   B: BACK', VW / 2, 508, 1, 2, pal, 'c');
 }
 const backRow = () => ['BACK', '', () => { U.camp.back(); sfx('menu'); }];
@@ -134,7 +135,7 @@ function gatePage() {
   const p = hero(), F = p.fw, R = F.run;
   if (!R) return { title: 'EXPEDITION GATE', info: ['EXPEDITION ' + F.exp + ': EIGHT STAGES, ONE ROAD HOME', 'PARTY: ' + Fellow.party(p).map(cname).join(', ')], rows: [['SET OUT', 'YOU CANNOT SHOP OR CHANGE THE PARTY UNTIL IT IS OVER', () => { Expedition.begin(p); U.camp.cur = 0; openPage(gatePage, () => { U.screen = 'qsheet'; }); }], backRow()] };
   const S = R.route[R.stage], O = OBJ[S.type], party = Fellow.party(p);
-  return { title: 'STAGE ' + (R.stage + 1) + ' OF 8', info: [WORLDS[S.world].name + '  -  ' + MODES.find(m => m.id === O.family).name + (O.name === MODES.find(m => m.id === O.family).name ? '' : ': ' + O.name), O.tip + (S.mods.length ? '   CURSE: ' + S.mods.map(m => CURSES[m]).join(', ') : ''), party.map((c, i) => cname(c) + ' ' + Math.round(R.hp[i] * 100) + '%').join('    '), 'CARRIED: ' + R.gold + ' GOLD, ' + R.loot.length + ' ITEMS. LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD.'],
+  return { road: R, title: 'STAGE ' + (R.stage + 1) + ' OF 8', info: [WORLDS[S.world].name + '  -  ' + MODES.find(m => m.id === O.family).name + (O.name === MODES.find(m => m.id === O.family).name ? '' : ': ' + O.name), O.tip + (S.mods.length ? '   CURSE: ' + S.mods.map(m => CURSES[m]).join(', ') : ''), party.map((c, i) => cname(c) + ' ' + Math.round(R.hp[i] * 100) + '%').join('    '), 'CARRIED: ' + R.gold + ' GOLD, ' + R.loot.length + ' ITEMS. LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD.'],
     rows: [['BEGIN THE STAGE', 'Q OR PORTRAIT: SWITCH WARRIOR.  PAUSE: GIVE ORDERS', () => Expedition.play(p)], ['SAVE AND REST', 'RETURN LATER, RIGHT HERE', () => { U.screen = 'title'; sfx('ok'); }],
       [U.abandon ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON THE EXPEDITION', 'COUNTS AS A DEFEAT', () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; const rep = { win: false }; Expedition.close(false, rep); openKeep(U.qSlot); }]] };
 }
@@ -152,7 +153,8 @@ function stageOver() { openPage(reportPage, () => { openKeep(U.qSlot); }); U.tse
 
 // ---------- boss fights: any named boss, any warrior ----------
 function bossMenuPage() {
-  return { title: 'BOSS FIGHT', info: ['ONE WARRIOR AGAINST ONE OF THE SEVENTEEN, AT FULL STRENGTH'], rows: [['WARRIOR: ' + cname(U.sel), 'PRESS A FOR THE NEXT ONE', () => { U.sel = (U.sel + 1) % 16; sfx('menu'); }]].concat(BOSSES.map(B => [B.name, WORLDS[B.w].name + '   WEAK TO ' + B.weakText.toUpperCase(), () => { U.world = B.w; startMatch({ cls: U.sel, cos: 0, world: B.w, mode: 'rush', bossFight: true }); }]), [backRow()]) };
+  const at = U.camp && U.camp.cur >= 1 && U.camp.cur <= BOSSES.length ? U.camp.cur - 1 : null;
+  return { art: at, title: 'BOSS FIGHT', info: ['ONE WARRIOR AGAINST ONE OF THE SEVENTEEN, AT FULL STRENGTH'], rows: [['WARRIOR: ' + cname(U.sel), 'PRESS A FOR THE NEXT ONE', () => { U.sel = (U.sel + 1) % 16; sfx('menu'); }]].concat(BOSSES.map(B => [B.name, WORLDS[B.w].name + '   WEAK TO ' + B.weakText.toUpperCase(), () => { U.world = B.w; startMatch({ cls: U.sel, cos: 0, world: B.w, mode: 'rush', bossFight: true }); }]), [backRow()]) };
 }
 function setupBossFight(G) {
   G.bossFight = true; G.sched = []; G.dur = 300; G.enemies.length = 0; G.stoneT = 25;

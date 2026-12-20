@@ -46,7 +46,7 @@ function T2(str, x, y, ci, scale, pal, align) {
   return w;
 }
 function rectF(c, x, y, w, h) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
-function box(x, y, w, h, pal, border) { rectF(pal[0], x, y, w, h); const b = pal[border === undefined ? 2 : border]; rectF(b, x, y, w, 2); rectF(b, x, y + h - 2, w, 2); rectF(b, x, y, 2, h); rectF(b, x + w - 2, y, 2, h); }
+function box(x, y, w, h, pal, border) { const b = pal[border === undefined ? 2 : border]; plate(x, y, w, h, b, pal[0]); plate(x + 6, y + 6, w - 12, h - 12, pal[1], pal[0]); }
 
 // ---------- tile rendering ----------
 function drawStaticTile(c, t, pal, x, y, exitOpen) {
@@ -351,29 +351,32 @@ const setRows = () => U.setCat >= 0 ? SET_CATS[U.setCat].rows : SET_CATS.map(c =
 const pct = v => Math.round(v * 100) + '%';
 function drawSettings() {
   const pal = WORLDS[U.world].pal, n = MN(), inf = U.upd.info || updInfo(), A = MSE.S;
-  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null;
-  box(84, 70, 600, 400, pal);
-  T2(cat ? cat.name : 'SETTINGS', VW / 2, 90, 2, 3, pal, 'c');
+  const s = scene(U.world); banner('SETTINGS', 14, s);
+  const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null, shown = cat || SET_CATS[U.setCur] || SET_CATS[0];
+  panel(46, 70, 232, 424, s); panel(286, 70, 436, 424, s);
+  SET_CATS.forEach((c, i) => { const y = 84 + i * 50, on = cat ? U.setCat === i : U.setCur === i; button(58, y, 208, 42, s, on && !cat, '', '', 2); if (on && cat) plate(58, y, 208, 42, s.gold, s.red); T2(c.name, 162, y + 14, s.l, textW(c.name, 2) > 196 ? 1 : 2, s.pal, 'c'); hit(58, y, 208, 42, () => { U.setCat = i; U.setCur = 0; sfx('ok'); }); });
   const val = { zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
   const lab = { zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
-  setRows().forEach((k, i) => {
-    const y = 138 + i * (cat ? 26 : 36), sel = U.setCur === i; if (sel) rectF(pal[1], 100, y - 5, 568, cat ? 23 : 30);
-    if (cat) { T2((sel ? '>' : ' ') + lab[k], 112, y, sel ? 0 : 2, 2, pal); T2(val[k], 654, y, sel ? 0 : 1, 2, pal, 'r'); }
-    else { T2((sel ? '>' : ' ') + SET_CATS[i].name, 112, y, sel ? 0 : 2, 2, pal); if (sel) T2(SET_CATS[i].desc, VW / 2, 426, 1, 2, pal, 'c'); }
+  T2(shown.name, 504, 88, s.gold, 2, s.pal, 'c');
+  shown.rows.forEach((k, i) => {
+    const y = 122 + i * 36, sel = !!cat && U.setCur === i; if (sel) plate(298, y - 10, 412, 34, s.l, s.red);
+    T2(lab[k], 310, y, sel ? s.l : cat ? s.l : s.dim, 2, s.pal); settingWidget(s, k, String(val[k]), 700, y, sel);
+    if (cat) hit(298, y - 10, 412, 34, x => { U.setCur = i; U.tap = x < 504 ? -1 : 1; });
   });
+  if (!cat) T2(shown.desc, 504, 470, s.dim, textW(shown.desc, 2) > 420 ? 1 : 2, s.pal, 'c');
   if (U.ed && U.ed.f === 'room') { box(150, 250, 468, 96, pal); T2('ROOM NAME', VW / 2, 262, 2, 2, pal, 'c'); drawEd(208, 292, pal); T2('UP/DOWN: LETTER   LEFT/RIGHT: MOVE   A: OK', VW / 2, 328, 1, 1, pal, 'c'); }
-  const note = y => t => T2(t, VW / 2, y, 1, 1, pal, 'c');
+  const note = y => t => T2(t, 504, y + 40, s.dim, 1, s.pal, 'c');
   if (cat && cat.k === 'sound') note(372)('NOW PLAYING: ' + (MSE.current() ? (MSE.songs[MSE.current()] ? MSE.songs[MSE.current()].title : MSE.current()).toUpperCase() : '-'));
   if (cat && cat.k === 'tools' && Perf.bench.last) note(372)('BENCH: ' + Perf.bench.last);
-  if (cat && cat.k === 'updates') { if (!n) note(372)('UPDATES WORK IN THE ANDROID APP'); else { note(362)('VERSION ' + (inf ? inf.ver : '?')); note(376)('LAST CHECK ' + (inf && inf.last ? inf.last : '-')); } if (U.upd.msg) T2(U.upd.msg, VW / 2, 400, 2, 1, pal, 'c'); }
-  T2(cat ? 'LEFT/RIGHT: CHANGE   A: SELECT   B: BACK' : 'A: OPEN   B: BACK', VW / 2, 446, 1, 1, pal, 'c');
+  if (cat && cat.k === 'updates') { if (!n) note(372)('UPDATES WORK IN THE ANDROID APP'); else { note(362)('VERSION ' + (inf ? inf.ver : '?')); note(376)('LAST CHECK ' + (inf && inf.last ? inf.last : '-')); } if (U.upd.msg) T2(U.upd.msg, 504, 470, s.l, 1, s.pal, 'c'); }
+  hints(cat ? 'LEFT/RIGHT: CHANGE   B: BACK' : 'A: OPEN   B: BACK', s, 512);
 }
 const SCALES = ['fit', 'integer', 'stretch'];
 function updateSettings() {
   if (U.ed && U.ed.f === 'room') { const r = edUpdate(); if (r === 'ok') { LAN.name = edText().trim() || 'MYSTIC ARCADE'; try { localStorage.setItem('mm_lan_name', LAN.name); } catch (e) { } U.ed = null; } else if (r === 'cancel') U.ed = null; return; }
   const n = MN(), d = menuNav(); if (d) { U.setCur = (U.setCur + d + setRows().length) % setRows().length; sfx('menu'); }
-  const k = setRows()[U.setCur], h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack');
+  const tap = U.tap || 0; U.tap = 0;   // a tapped row behaves like A on it (or left/right on a slider)
+  const k = setRows()[U.setCur], h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0) || (['master', 'music', 'sfx', 'amb', 'tune'].includes(k) ? tap : 0), go = Input.pressed('attack') || (!!tap && k !== 'tune' && !['master', 'music', 'sfx', 'amb'].includes(k));
   if (!(U.setCat >= 0)) { if (go || h > 0 || Input.pressed('start')) { U.setCat = U.setCur; U.setCur = 0; sfx('ok'); return; } }
   else if (h || go) {
     const step = h || 1;
@@ -425,8 +428,7 @@ function edText() { const e = U.ed; return e.s.join('').replace(/ +$/, ''); }
 function drawEd(x, y, pal) { const e = U.ed; for (let i = 0; i < e.max; i++) { const ch = e.s[i] || ' ', sel = i === e.i; rectF(sel ? pal[2] : pal[1], x + i * 22, y - 3, 20, 24); T2(ch === ' ' ? '_' : ch, x + i * 22 + 2, y, sel ? 0 : 2, 2, pal); } }
 function onStatus() { const O = ONLINE; return O.state === 'ready' ? 'CONNECTED  LV ' + (O.profile.level || 1) + '  XP ' + (O.profile.xp || 0) : O.state === 'connecting' ? 'CONNECTING...' : 'OFFLINE ' + (O.err || '').slice(0, 28).toUpperCase(); }
 function drawOnline() {
-  const pal = WORLDS[U.world].pal; rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 70, 560, 400, pal); T2('ONLINE', VW / 2, 88, 2, 3, pal, 'c'); T2(onStatus(), VW / 2, 134, 1, 1, pal, 'c');
+  const pal = WORLDS[U.world].pal; page(U.world, 'ONLINE', 104, 40, 560, 446); T2(onStatus(), VW / 2, 134, 1, 1, pal, 'c');
   const rows = [['NAME', ONLINE.name()], ['HOST A ROOM', ''], ['JOIN A ROOM', ''], ['LEADERBOARD', ''], ['RECONNECT', '']];
   rows.forEach((r, i) => { const y = 170 + i * 44, sel = U.onCur === i; if (sel) rectF(pal[1], 124, y - 6, 520, 32); T2((sel ? '>' : ' ') + r[0], 138, y, sel ? 0 : 2, 2, pal); if (!(U.ed && U.ed.f === 'name' && i === 0) && !(U.ed && U.ed.f === 'code' && i === 2)) T2(r[1], 630, y, sel ? 0 : 1, 2, pal, 'r'); });
   if (U.ed) { const y = U.ed.f === 'name' ? 170 : 170 + 88; drawEd(U.ed.f === 'name' ? 400 : 520, y, pal); T2('UP/DOWN: LETTER  LEFT/RIGHT: MOVE  A: OK  B: CANCEL', VW / 2, 410, 1, 1, pal, 'c'); }
@@ -451,8 +453,7 @@ function openLobby(code, host) {
 }
 function lobbyList() { const L = U.lobby, me = ONLINE.uid(); return Object.entries(L.members).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0) || (a[0] < b[0] ? -1 : 1)).map(([k, m], i) => ({ id: k, me: k === me, host: i === 0, name: m.name || 'WARRIOR', lv: m.lv || 1 })); }
 function drawLobby() {
-  const pal = WORLDS[U.world].pal, L = U.lobby; rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 70, 560, 400, pal); T2('ROOM', VW / 2, 88, 2, 3, pal, 'c'); T2(L.code, VW / 2, 124, 0 === 1 ? 0 : 2, 5, pal, 'c');
+  const pal = WORLDS[U.world].pal, L = U.lobby; page(U.world, 'ROOM', 104, 40, 560, 446); T2(L.code, VW / 2, 124, 0 === 1 ? 0 : 2, 5, pal, 'c');
   const st = L.st === 'open' ? 'CONNECTED' : L.st === 'reconnecting' ? 'RECONNECTING...' : L.st === 'error' ? 'ROOM ERROR' : 'CONNECTING...'; T2(st, VW / 2, 176, L.st === 'open' ? 2 : 1, 1, pal, 'c');
   const list = lobbyList(); list.slice(0, 6).forEach((m, i) => { const y = 210 + i * 30; rectF(pal[1], 134, y - 4, 500, 26); T2((m.host ? '* ' : '  ') + m.name + (m.me ? ' (YOU)' : ''), 146, y, m.me ? 2 : 1, 2, pal); T2('LV ' + m.lv, 620, y, 1, 2, pal, 'r'); });
   if (!list.length) T2('WAITING FOR WARRIORS...', VW / 2, 250, 1, 2, pal, 'c');
@@ -461,8 +462,7 @@ function drawLobby() {
 function updateLobby() { if (Input.pressed('block') || Input.pressed('select')) { ONLINE.leave(); U.screen = 'online'; sfx('menu'); } }
 function loadBoard() { const b = U.bd; b.busy = true; b.err = ''; b.rows = null; const tag = b.m + ':' + b.w; b.tag = tag; ONLINE.board(MODES[b.m].id, b.w, 10).then(r => { if (b.tag === tag) { b.rows = r; b.busy = false; } }).catch(e => { if (b.tag === tag) { b.err = 'NO CONNECTION'; b.busy = false; } }); }
 function drawBoard() {
-  const pal = WORLDS[U.world].pal, b = U.bd; rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 50, 560, 440, pal); T2('LEADERBOARD', VW / 2, 66, 2, 3, pal, 'c');
+  const pal = WORLDS[U.world].pal, b = U.bd; page(U.world, 'LEADERBOARD', 104, 36, 560, 454);
   T2('< ' + MODES[b.m].name + ' >', VW / 2, 112, 2, 2, pal, 'c'); T2('^ ' + WORLDS[b.w].name + ' v', VW / 2, 142, 1, 2, pal, 'c');
   if (b.busy) T2('LOADING...', VW / 2, 260, 1, 2, pal, 'c'); else if (b.err) T2(b.err, VW / 2, 260, 1, 2, pal, 'c'); else if (b.rows && !b.rows.length) T2('NO SCORES YET - BE THE FIRST', VW / 2, 260, 1, 2, pal, 'c');
   else if (b.rows) b.rows.forEach((r, i) => { const y = 182 + i * 26; if (r.name === ONLINE.name()) rectF(pal[1], 134, y - 3, 500, 22); T2((i + 1) + '. ' + r.name, 146, y, i < 3 ? 2 : 1, 2, pal); T2(String(r.score), 620, y, i < 3 ? 2 : 1, 2, pal, 'r'); });
@@ -491,21 +491,6 @@ function updateQuest() {
     else { U.qNew = U.qCur; U.selFrom = 'quest'; U.screen = 'select'; U.stage = 0; sfx('ok'); }
   }
 }
-function drawQuest() {
-  const pal = WORLDS[U.world].pal;
-  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 60, 560, 420, pal);
-  T2('QUEST MODE', VW / 2, 80, 2, 4, pal, 'c'); T2('THE SHATTERED KINGDOM - CHOOSE YOUR WARRIOR', VW / 2, 124, 1, 1, pal, 'c');
-  for (let i = 0; i < 3; i++) {
-    const p = Characters.get(i), y = 148 + i * 78, sel = U.qCur === i;
-    rectF(sel ? pal[2] : pal[1], 128, y, 512, 68); rectF(pal[0], 130, y + 2, 508, 64);
-    if (p) { ctx.drawImage(selSprite(p.cls, p.cos, pal), 142, y + 10, 48, 48); T2(p.name, 206, y + 12, sel ? 2 : 1, 2, pal); T2('LEVEL ' + p.level + '   GOLD ' + p.gold, 206, y + 38, 1, 1, pal); T2('KILLS ' + p.stats.kills + '   MATCHES ' + p.stats.matches, 206, y + 50, 1, 1, pal); T2('CONTINUE', 620, y + 24, sel ? 2 : 1, 1, pal, 'r'); }
-    else { T2('EMPTY SLOT ' + (i + 1), 206, y + 16, sel ? 2 : 1, 2, pal); T2('PRESS A TO CREATE A WARRIOR', 206, y + 42, 1, 1, pal); }
-  }
-  const sel = U.qCur === 3; if (sel) rectF(pal[1], 128, 388, 512, 24); T2((sel ? '>' : ' ') + 'BACK', 144, 394, sel ? 0 : 2, 2, pal);
-  T2(SaveManager.err ? SaveManager.err : 'SAVED ON THIS DEVICE  /  ARCADE MATCHES ARE NOT AFFECTED', VW / 2, 430, 1, 1, pal, 'c');
-  T2('D-PAD: MOVE   A: OK   B: BACK', VW / 2, 450, 1, 1, pal, 'c');
-}
 function updateQSheet() {
   const p = Characters.get(U.qSlot), s = U.qs; if (!p) { U.screen = 'quest'; return; }
   const d = menuNav(); if (d) { s.cur = (s.cur + d + 5) % 5; s.del = 0; sfx('menu'); }
@@ -522,8 +507,7 @@ function updateQSheet() {
 }
 function drawQSheet() {
   const pal = WORLDS[U.world].pal, p = Characters.get(U.qSlot), s = U.qs; if (!p) return;
-  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(84, 40, 600, 464, pal);
+  page(U.world, '', 84, 40, 600, 464);
   const need = Experience.need(p.level), ok = Experience.unlockedCostumes(p), hp = Experience.maxhp(p.level);
   ctx.drawImage(selSprite(p.cls, p.cos, pal), 112, 62, 64, 64);
   T2(p.name, 196, 66, 2, 3, pal); T2('LEVEL ' + p.level + (p.level >= QCFG.maxLevel ? '  MAX' : ''), 196, 98, 1, 2, pal);
@@ -541,40 +525,12 @@ function drawQSheet() {
 }
 function drawControls() {
   const pal = WORLDS[U.world].pal;
-  rectF('#000', 0, 0, VW, VH); ctx.drawImage(previewLayer(U.world, U.tseed), 0, 16);
-  box(104, 40, 560, 460, pal);
-  T2('CONTROLS (DEFAULT SETUP)', VW / 2, 60, 2, 3, pal, 'c');
+  page(U.world, 'CONTROLS', 104, 28, 560, 484);
   const rows = [['D-PAD / STICK', 'MOVE'], ['A / R2', 'MAIN WEAPON  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['R1', 'PICKED-UP WEAPON'], ['L2', 'DEFEND'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
   rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 30, 2, 2, pal); T2(r[1], 330, 118 + i * 30, 1, 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
-function drawSelect() {
-  const pal = WORLDS[U.world].pal;
-  rectF(pal[0], 0, 0, VW, VH);
-  T2('CHOOSE YOUR WARRIOR', VW / 2, 16, 2, 4, pal, 'c');
-  const cw = 160, ch = 64, ox = 64, oy = 62;
-  for (let i = 0; i < 16; i++) {
-    const cl = CLASSES[i], x = ox + (i % 4) * cw, y = oy + Math.floor(i / 4) * ch, sel = U.sel === i;
-    if (sel) { rectF(pal[2], x, y, cw - 8, ch - 8); rectF(pal[0], x + 2, y + 2, cw - 12, ch - 12); } else rectF(pal[1], x, y, cw - 8, ch - 8), rectF(pal[0], x + 1, y + 1, cw - 10, ch - 10);
-    if (cl.ready) ctx.drawImage(selSprite(i, 0, pal), x + 8, y + 6, 32, 32); else T2('?', x + 16, y + 10, 1, 3, pal);
-    T2(cl.name, x + 46, y + 10, cl.ready ? 2 : 1, 1, pal); T2(cl.hint || '', x + 46, y + 24, 1, 1, pal); if (!cl.ready) T2('SOON', x + 46, y + 38, 1, 1, pal);
-  }
-  const cl = CLASSES[U.sel];
-  const iy = oy + 4 * ch + 8;
-  if (U.stage === 0) {
-    box(ox, iy, cw * 4 - 8, 120, pal);
-    T2(cl.name, ox + 16, iy + 14, 2, 3, pal);
-    if (cl.ready) { const kit = KITS[U.sel]; T2('A: ' + kit.normal.n + ' / ' + kit.charged.n, ox + 16, iy + 46, 2, 1, pal); T2('X: ' + kit.magic.n + ' / ' + kit.cmagic.n, ox + 16, iy + 60, 2, 1, pal); T2('B: ' + kit.def.n, ox + 16, iy + 74, 2, 1, pal); T2('3 STONES: ' + kit.form + ' - ' + kit.ult.n, ox + 16, iy + 90, 1, 1, pal); T2('A: PICK  B: BACK', ox + cw * 4 - 24, iy + 96, 1, 1, pal, 'r'); }
-    else T2('COMING SOON - USE ONE OF THE FIRST FOUR', ox + 16, iy + 60, 1, 2, pal);
-  } else {
-    box(ox, iy, cw * 4 - 8, 120, pal);
-    T2('SELECT COSTUME', ox + 16, iy + 8, 2, 2, pal);
-    for (let k = 0; k < 4; k++) { const x = ox + 20 + k * 150, y = iy + 30, s = U.cos === k; if (s) { rectF(pal[2], x - 4, y - 4, 56, 56); rectF(pal[0], x - 2, y - 2, 52, 52); } ctx.drawImage(selSprite(U.sel, k, pal), x, y, 48, 48); }
-    T2(COSTUMES[U.sel][U.cos], ox + 16, iy + 96, 1, 1, pal); T2('A: START  B: BACK', VW / 2, iy + 130, 1, 1, pal, 'c');
-  }
-  Belt.preview(ctx, U.sel, ox + cw * 4 - 68, iy + 2, pal);   // this warrior's toolbelt
-}
 const stagePauseRows = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
 function updateStagePause() {
   const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 5) % 5; U.quitAll = 0; sfx('menu'); }
@@ -674,6 +630,7 @@ function musicTick(dt) {
 }
 function updateUI(dt) {
   U.menuT += dt; try { musicTick(dt); } catch (e) { }
+  if (U.screen === 'title') U.introT = U.introT === undefined ? 0 : U.introT + dt; else U.introT = 9;
   if (MENUS[U.screen]) { updateMenu();
   } else if (U.screen === 'quick') { updateQuick();
   } else if (U.screen === 'quest') { updateQuest();
@@ -689,7 +646,7 @@ function updateUI(dt) {
     if (U.stage === 0) {
       let n = U.sel; if (Input.pressed('left')) n = (n % 4 + 3) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('right')) n = (n % 4 + 1) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('up')) n = (n + 12) % 16; if (Input.pressed('down')) n = (n + 4) % 16;
       if (n !== U.sel) { U.sel = n; sfx('menu'); }
-      if (Input.pressed('attack') || Input.pressed('start')) { if (CLASSES[U.sel].ready) { if (U.qNew !== null && U.qNew !== undefined) { Characters.create(U.qNew, U.sel, 0); U.qSlot = U.qNew; U.qNew = null; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; sfx('win'); } else { U.stage = 1; U.cos = 0; sfx('ok'); } } else sfx('hurt'); }
+      if (Input.pressed('attack') || Input.pressed('start')) confirmWarrior();
       if (Input.pressed('block') || Input.pressed('select')) { U.screen = U.selFrom || 'quick'; U.qNew = null; sfx('menu'); }
     } else {
       if (Input.pressed('left')) { U.cos = (U.cos + 3) % 4; sfx('menu'); } if (Input.pressed('right')) { U.cos = (U.cos + 1) % 4; sfx('menu'); }
@@ -716,10 +673,13 @@ function updateUI(dt) {
 }
 function render() {
   ctx.imageSmoothingEnabled = false;
+  HITS = [];
   switch (U.screen) {
     case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'camp': drawCamp(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
     case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
+  for (const h of HITS) h.scr = U.screen;
+  menuFade();
 }
 let last = performance.now(), acc = 0, nextR = 0, rdt = 1 / 60, rdtR = 1 / 60, est = 1 / 75;
 // ---- smooth presentation: the simulation runs at a fixed 60 Hz, the picture is interpolated between the last two steps,
