@@ -413,7 +413,7 @@ function updateSettings() {
   }
   if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select')) {
     if (U.tuneOn) { U.tuneOn = false; MSE.setWorld('default'); MSE.stop(); }
-    if (U.setCat >= 0) { U.setCur = U.setCat; U.setCat = -1; } else U.screen = 'title';
+    if (U.setCat >= 0) { U.setCur = U.setCat; U.setCat = -1; } else { U.screen = U.setBack || 'title'; U.setBack = null; }
     sfx('menu');
   }
 }
@@ -533,28 +533,30 @@ function drawQSheet() {
 function drawControls() {
   const pal = WORLDS[U.world].pal;
   page(U.world, 'CONTROLS', 104, 28, 560, 484);
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A / R2', 'MAIN WEAPON  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['R1', 'PICKED-UP WEAPON'], ['L2', 'DEFEND'], ['START', 'PAUSE / MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A / R2', 'MAIN WEAPON  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['R1', 'PICKED-UP WEAPON'], ['L2', 'DEFEND'], ['START', 'MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
   rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 30, 2, 2, pal); T2(r[1], 330, 118 + i * 30, 1, 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
-const stagePauseRows = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
+const stagePauseRows = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
 function updateStagePause() {
-  const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 5) % 5; U.quitAll = 0; sfx('menu'); }
+  const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 6) % 6; U.quitAll = 0; sfx('menu'); }
   if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; return; }
   if (!Input.pressed('attack')) return;
   if (U.pauseCur === 0) U.screen = 'game';
   else if (U.pauseCur === 1) { Expedition.switchNext(); U.screen = 'game'; }
   else if (U.pauseCur === 2) Expedition.order();
-  else if (U.pauseCur === 3) openPage(gatePage, () => { U.screen = 'qsheet'; });
+  else if (U.pauseCur === 3) { openPauseSettings(); return; }
+  else if (U.pauseCur === 4) openPage(gatePage, () => { U.screen = 'qsheet'; });
   else if (!U.quitAll) U.quitAll = 1;
   else { U.quitAll = 0; G.over = true; Expedition.close(false, {}); U.keep = null; openKeep(U.qSlot); }
   sfx('ok');
 }
+function openPauseSettings() { U.setBack = 'pause'; U.setCat = -1; U.setCur = 0; U.screen = 'settings'; sfx('ok'); }
 function drawPause() {
   const pal = G.pal;
-  if (G.stage) { box(214, 140, 340, 250, pal); T2('PAUSED', VW / 2, 154, 2, 3, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 196 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 180, 280, 170, pal); T2('PAUSED', VW / 2, 196, 2, 4, pal, 'c');
-  ['RESUME', 'QUIT MATCH'].forEach((s, i) => { const y = 256 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
+  if (G.stage) { box(214, 116, 340, 296, pal); T2('MENU', VW / 2, 130, 2, 3, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 174 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 160, 280, 206, pal); T2('MENU', VW / 2, 176, 2, 4, pal, 'c');
+  ['RESUME', 'SETTINGS', 'QUIT MATCH'].forEach((s, i) => { const y = 236 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
 }
 // championship standings between rounds, and the podium at the end
 function drawSeries(s) {
@@ -671,9 +673,9 @@ function updateUI(dt) {
     if (G.over && G.endT > 2.2) { U.screen = 'results'; if (G.quest) QuestSession.finish(G); scoreRound(); postResult(); }
   } else if (U.screen === 'pause') {
     if (G.stage) return updateStagePause();
-    const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 2) % 2; sfx('menu'); }
+    const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 3) % 3; sfx('menu'); }
     if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; }
-    if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
+    if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else if (U.pauseCur === 1) { openPauseSettings(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
   } else if (U.screen === 'results') {
     if (Input.pressed('attack') || Input.pressed('start')) leaveResults();
   }

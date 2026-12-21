@@ -227,7 +227,7 @@ const Skin = (function () {
     const lk = [name, pal.join(), cls, cos, !!p, lab, steering, G && G.pcolors && p ? p.id : -1, held('pause'), held('zoom')].join();
     if (lk !== leftKey) {
       leftKey = lk; leftC.width = wx; leftC.height = H; const g = leftC.getContext('2d'); g.imageSmoothingEnabled = false;
-      for (const id of p ? ['full', 'zoom', 'pause'] : ['full']) { const [x, y, w, h] = L.left[id]; write(g, id.toUpperCase(), x + w / 2, y + h / 2, w - 36, h - 36, pal[held(id) ? 0 : 2], 4); }
+      for (const id of p ? ['full', 'zoom', 'pause'] : ['full']) { const [x, y, w, h] = L.left[id]; write(g, (id === 'pause' ? 'menu' : id).toUpperCase(), x + w / 2, y + h / 2, w - 36, h - 36, pal[held(id) ? 0 : 2], 4); }
       if (cls >= 0) { const [x, y, w, h] = L.portrait; sprite(g, Spr.get('warrior', G && G.pcolors && p ? [pal[0], PCOL[p.id], pal[2]] : pal, { cls, cos, dir: 2, frame: 0 }), x + 16, y + 16, w - 32, h - 32); if (lab) write(g, 'TAP: HERO', x + w / 2, y + h - 30, w - 40, 30, pal[2], 3); }
       const j = L.left.joystick, kx = j.center[0], ky = j.center[1], dot = (r, c) => { g.fillStyle = c; for (let y = -r; y < r; y += 6) { const half = Math.round(Math.sqrt(r * r - (y + 3) * (y + 3)) / 6) * 6; g.fillRect(kx - half, ky + y, half * 2, 6); } };
       if (!steering) { dot(j.knobRadius + 12, pal[0]); dot(j.knobRadius, mix(pal[1], pal[2], .6)); dot(j.knobRadius - 12, pal[1]); dot(j.knobRadius - 30, mix(pal[1], pal[2], .3)); g.fillStyle = pal[2]; g.fillRect(kx - 30, ky - 30, 12, 12); g.fillRect(kx - 18, ky - 36, 18, 6); }
