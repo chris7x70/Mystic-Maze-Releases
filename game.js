@@ -144,8 +144,8 @@ function assistFace(p, reach) {
   if (fwd > 0 && lat <= 9) return;
   p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
 }
-function swingFx(p, wid, t) { G.fx.push({ k: 'slash', x: p.x, y: p.y, d: p.dir, t, dur: t, w: wid, flip: p.flip }); }
-function lunge(p, n) { moveEnt(p, DX[p.dir] * n, DY[p.dir] * n, 5); }
+function swingFx(p, wid, t) { G.fx.push({ k: 'slash', x: p.x, y: p.y, d: aimOf(p), t, dur: t, w: wid, flip: p.flip }); }
+function lunge(p, n) { const d = aimOf(p); moveEnt(p, DX[d] * DSP[d] * n, DY[d] * DSP[d] * n, 5); }
 function cycleWeapon(p, d) { if (p.weapons.length > 1) { p.wi = (p.wi + d + p.weapons.length) % p.weapons.length; sfx('menu'); if (!p.ai) floatText(p.x, p.y - 14, WEAPONS[p.weapons[p.wi]].name, 2); } }
 
 // ---------- pickups ----------
@@ -207,15 +207,14 @@ function lockAim(p) {
   for (const q of G.players) if (q !== p && q.alive && !q.escaped && !q.aw && !allied(p, q) && !(q.out)) foes.push(q);
   for (const e of foes) {
     const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy); if (d > LOCK_R || d < 1) continue;
-    const lined = Math.abs(dx) < 7 || Math.abs(dy) < 7;
     if (!sightClear(tx(p), ty(p), tx(e), ty(e))) continue;
-    const s = d - (lined ? 40 : 0) - (G.lockT === e ? 24 : 0) + (e.guardian || e.boss ? -6 : 0);   // stick with the current target unless another is clearly better
+    const o = octOf(dx, dy), perp = Math.abs(dx * DY[o] - dy * DX[o]) * DSP[o];   // how far the foe sits off the nearest of the eight lines
+    const s = d + Math.min(perp, 24) * 2.5 - (G.lockT === e ? 24 : 0) + (e.guardian || e.boss ? -6 : 0);   // lined-up foes first; stick with the current target unless another is clearly better
     if (s < bs) { bs = s; best = e; }
   }
   G.lockT = best; if (!best) return -1;
   G.lockV = G.time + .6;
-  const dx = best.x - p.x, dy = best.y - p.y;
-  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+  return octOf(best.x - p.x, best.y - p.y);
 }
 const MAGNETIC = { gold: 1, gem: 1, heart: 1, arrows: 1, crystal: 1 };
 function updatePlayer(p, dt) {
@@ -238,8 +237,10 @@ function updatePlayer(p, dt) {
   if (ctl.attack && canAct && !p.blocking && !p.ai) p.holdT = (p.holdT || 0) + dt; else p.holdT = 0;
   p.aimLock = p.holdT > .18;
   // Battle Lock: any attack or magic button turns you to face the best target in reach, so you only have to position
-  if (!p.ai && typeof DISP !== 'undefined' && DISP.lock && canAct && !p.blocking && (ctl.attack || ctl.spec || ctl.alt)) { const d = lockAim(p); if (d >= 0) { p.dir = d; p.aimLock = true; } }
+  if (!p.ai && typeof DISP !== 'undefined' && DISP.lock && canAct && !p.blocking && (ctl.attack || ctl.spec || ctl.alt)) { const d = lockAim(p); if (d >= 0) { p.dir = d < 4 ? d : (DCOMP[d].includes(p.dir) ? p.dir : DCOMP[d][1]); p.aim = d; p.aimLock = true; } }
   let mx = ctl.mx, my = ctl.my;
+  // 8-way aim: the stick or keys, snapped to the nearest of eight directions, point attacks and spells (frozen while aim-lock or block is held)
+  if ((mx || my) && canAct && !p.blocking && !p.aimLock && !p.ai) p.aim = octOf(mx, my);
   if (!canAct || p.root > 0) { if (canAct && !p.blocking && (mx || my)) p.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0); mx = my = 0; }
   if (mx || my) {
     let nd = p.dir;
@@ -557,7 +558,7 @@ function aiControl(p, dt) {
   // combat: hold the planned button, then release it (same rules as a human player)
   p.planGap = Math.max(0, p.planGap - dt);
   if (p.plan) {
-    const pl = p.plan; if (pl.face !== undefined) p.dir = pl.face;
+    const pl = p.plan; if (pl.face !== undefined) { p.dir = pl.face; p.aim = pl.aim === undefined ? pl.face : pl.aim; }
     ctl[pl.btn] = true; pl.hold -= dt; if (pl.hold <= 0) { p.plan = null; p.planGap = .15 + (1 - p.aiSkill) * .6; }
   } else if (p.planGap <= 0 && p.cd <= .05 && !p.attackHeld && !p.spHeld) {
     let tgt = null, td = 1e9;

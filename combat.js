@@ -95,8 +95,22 @@ function knockback(e, sx, sy, tiles) {
 }
 
 // ---------- geometry ----------
-function frontTiles(p, len, wide) {
-  const x = tx(p), y = ty(p), d = p.dir, lx = -DY[d], ly = DX[d], out = [[x, y]], wall = [];
+function diagTiles(x, y, len, d) { // a wedge along a diagonal: the corner tile plus the two tiles beside it, never cutting a wall corner
+  const ax = DX[d], ay = DY[d], out = [[x, y]], wall = [];
+  for (let i = 1; i <= len; i++) {
+    const px = x + ax * (i - 1), py = y + ay * (i - 1), H = [px + ax, py], V = [px, py + ay], D = [px + ax, py + ay];
+    const sh = solidT(H[0], H[1]), sv = solidT(V[0], V[1]);
+    if (!sh) out.push(H); else wall.push(H);
+    if (!sv) out.push(V); else wall.push(V);
+    if (sh && sv) break;
+    if (solidT(D[0], D[1])) { wall.push(D); break; }
+    out.push(D);
+  }
+  return { tiles: out, wall };
+}
+function frontTiles(p, len, wide, d0) {
+  const d = d0 === undefined ? aimOf(p) : d0; if (d >= 4) return diagTiles(tx(p), ty(p), len, d);
+  const x = tx(p), y = ty(p), lx = -DY[d], ly = DX[d], out = [[x, y]], wall = [];
   for (let i = 1; i <= len; i++) {
     const cx = x + DX[d] * i, cy = y + DY[d] * i;
     if (solidT(cx, cy)) { wall.push([cx, cy]); break; }
@@ -121,10 +135,15 @@ function hitArea(atk, tiles, sx, sy) {
 }
 function lineTiles(x, y, d, len) {
   const tiles = []; let wall = null;
-  for (let i = 1; i <= len; i++) { const a = x + DX[d] * i, b = y + DY[d] * i; if (solidT(a, b)) { wall = [a, b]; break; } tiles.push([a, b]); }
+  for (let i = 1; i <= len; i++) {
+    const a = x + DX[d] * i, b = y + DY[d] * i;
+    if (solidT(a, b)) { wall = [a, b]; break; }
+    if (d >= 4 && solidT(a - DX[d], b) && solidT(a, b - DY[d])) { wall = [a - DX[d], b]; break; }   // a diagonal never slips between two wall corners
+    tiles.push([a, b]);
+  }
   return { tiles, wall };
 }
-const dirsOf = (p, ab) => ab.dirs === 4 ? [0, 1, 2, 3] : [p.dir];
+const dirsOf = (p, ab) => ab.dirs === 4 ? [0, 1, 2, 3] : [aimOf(p)];
 function laneStarts(p, ab, d) { // parallel lanes: only lanes that are not walled off from the caster
   const x = tx(p), y = ty(p); if ((ab.lanes || 1) === 1) return [[x, y]];
   const lx = -DY[d], ly = DX[d]; return [[x, y]].concat([-1, 1].filter(s => !solidT(x + lx * s, y + ly * s)).map(s => [x + lx * s, y + ly * s]));
@@ -132,8 +151,8 @@ function laneStarts(p, ab, d) { // parallel lanes: only lanes that are not walle
 
 // ---------- components ----------
 function shootAbility(p, atk, ab, d, lx, ly) {
-  const spd = ab.spd * TS;
-  G.projs.push({ x: lx * TS + 8 + DX[d] * 6, y: ly * TS + 8 + DY[d] * 6, vx: DX[d] * spd, vy: DY[d] * spd, a: atk, own: p, team: 'p', kind: ab.kind,
+  const spd = ab.spd * TS * DSP[d];
+  G.projs.push({ x: lx * TS + 8 + DX[d] * 6 * DSP[d], y: ly * TS + 8 + DY[d] * 6 * DSP[d], vx: DX[d] * spd, vy: DY[d] * spd, a: atk, own: p, team: 'p', kind: ab.kind,
     rng: (ab.r + (p.rangeB && (ab.cat === 'normal' || ab.cat === 'charged') ? p.rangeB : 0)) * TS, pierce: ab.pierce || 1, big: ab.big, home: ab.home, sx: p.x, sy: p.y });
 }
 function explodeAt(atk, x, y, rad) {
@@ -185,7 +204,7 @@ const COMP = {
     if (ab.heal) { p.hp = Math.min(p.maxhp, p.hp + ab.heal); floatText(p.x, p.y - 14, '+' + ab.heal, 2); sfx('heart'); }
   },
   throw(p, ab, atk) {
-    const L = lineTiles(tx(p), ty(p), p.dir, ab.r), end = L.tiles.length ? L.tiles[L.tiles.length - 1] : [tx(p), ty(p)];
+    const L = lineTiles(tx(p), ty(p), aimOf(p), ab.r), end = L.tiles.length ? L.tiles[L.tiles.length - 1] : [tx(p), ty(p)];
     let spot = end; for (const [x, y] of L.tiles) if (hostiles(p).some(e => overTile(e, x, y))) { spot = [x, y]; break; }
     G.fx.push({ k: 'lob', x0: p.x, y0: p.y, x1: spot[0] * TS + 8, y1: spot[1] * TS + 8, t: .3, dur: .3 }); sfx('swing');
     G.warns.push({ tiles: areaTiles(spot[0], spot[1], ab.rad), t: .3 });
@@ -193,13 +212,13 @@ const COMP = {
   },
   field(p, ab, atk) {
     let x = tx(p), y = ty(p);
-    if (ab.place) { const L = lineTiles(x, y, p.dir, ab.place); let pick = L.tiles.find(([a, b]) => hostiles(p).some(e => overTile(e, a, b))) || L.tiles[L.tiles.length - 1]; if (pick) { x = pick[0]; y = pick[1]; } }
+    if (ab.place) { const L = lineTiles(x, y, aimOf(p), ab.place); let pick = L.tiles.find(([a, b]) => hostiles(p).some(e => overTile(e, a, b))) || L.tiles[L.tiles.length - 1]; if (pick) { x = pick[0]; y = pick[1]; } }
     const tiles = areaTiles(x, y, ab.rad);
     G.warns.push({ tiles, t: .35 }); addField(p, ab, tiles, atk.d, ab.dur, ab.st);
     sfx(ab.st && ab.st.root ? 'poison' : ab.st && ab.st.chill ? 'ice' : 'zap');
   },
   dash(p, ab, atk) {
-    const fx = DX[p.dir], fy = DY[p.dir], dist = ab.r * TS; let moved = 0;
+    const ad = aimOf(p), fx = DX[ad] * DSP[ad], fy = DY[ad] * DSP[ad], dist = ab.r * TS; let moved = 0;
     sfx('swing'); p.dodge = Math.max(p.dodge, .2);
     while (moved < dist) {
       const nx = Math.floor((p.x + fx * 7) / TS), ny = Math.floor((p.y + fy * 7) / TS); if (tileAt(nx, ny) === T.PIT) break;  // never dash into fatal terrain
@@ -212,7 +231,7 @@ const COMP = {
     p.safeX = tx(p) * TS + 8; p.safeY = ty(p) * TS + 8;
   },
   mines(p, ab, atk) {
-    const x = tx(p), y = ty(p), d = p.dir, spots = [];
+    const x = tx(p), y = ty(p), d = aimOf(p), spots = [];
     const free = (a, b) => !solidT(a, b) && tileAt(a, b) !== T.PIT && !G.mines.some(m => m.tx === a && m.ty === b) && !spots.some(s => s[0] === a && s[1] === b);
     const L = lineTiles(x, y, d, ab.count);
     for (const [a, b] of L.tiles.concat([[x + DY[d], y + DX[d]], [x - DY[d], y - DX[d]], [x, y]])) { if (spots.length >= ab.count) break; if (free(a, b)) spots.push([a, b]); }
@@ -223,7 +242,7 @@ const COMP = {
     sfx('menu');
   },
   chain(p, ab, atk) { // linked explosion sites marching ahead, each warned before it goes off
-    const L = lineTiles(tx(p), ty(p), p.dir, ab.r), sites = [];
+    const L = lineTiles(tx(p), ty(p), aimOf(p), ab.r), sites = [];
     for (let i = 1; i < L.tiles.length && sites.length < ab.count; i += 2) sites.push(L.tiles[i]);
     if (!sites.length) sites.push(L.tiles[0] || [tx(p), ty(p)]);
     sites.forEach(([x, y], i) => { const t = .45 + i * .2; G.warns.push({ tiles: areaTiles(x, y, ab.rad), t }); G.acts.push({ t, fn: () => explodeAt(atk, x, y, ab.rad) }); });
@@ -497,9 +516,11 @@ function aiChoose(p, t) {
   const dx = Math.floor(t.x / TS) - tx(p), dy = Math.floor(t.y / TS) - ty(p), man = Math.abs(dx) + Math.abs(dy);
   const straight = (dx === 0 || dy === 0) && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy), len = Math.abs(dx + dy);
   const face = dx || dy ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0)) : p.dir;
-  const reaches = ab => { const r = reachOf(ab); return (straight && len <= Math.max(r.line, man <= 1 ? 1 : 0)) || (r.around && man <= r.around && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy)); };
+  const diag = dx !== 0 && Math.abs(dx) === Math.abs(dy) && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy), doct = diag ? octOf(dx, dy) : face;
+  const diagOK = ab => diag && (ab.g === 'proj' || ab.g === 'beam') && ab.dirs !== 4;   // shots and beams can run down a diagonal too
+  const reaches = ab => { const r = reachOf(ab); return (straight && len <= Math.max(r.line, man <= 1 ? 1 : 0)) || (diagOK(ab) && Math.abs(dx) <= r.line) || (r.around && man <= r.around && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy)); };
   const opts = [];
-  const add = (slot, btn, w) => { const ab = abilityFor(p, slot); if (ab.mp && p.mana < ab.mp) return; if (ab.cat === 'ult' && (!p.aw || p.aw.used)) return; if (ab.g === 'summon' && G.minions.filter(m => m.own === p).length >= ab.max) return; if (reaches(ab)) opts.push({ btn, hold: slot === 'normal' || slot === 'magic' ? .03 : chargeTime(p, btn) + .06, w, face }); };
+  const add = (slot, btn, w) => { const ab = abilityFor(p, slot); if (ab.mp && p.mana < ab.mp) return; if (ab.cat === 'ult' && (!p.aw || p.aw.used)) return; if (ab.g === 'summon' && G.minions.filter(m => m.own === p).length >= ab.max) return; if (reaches(ab)) { const dg = !straight && diagOK(ab); opts.push({ btn, hold: slot === 'normal' || slot === 'magic' ? .03 : chargeTime(p, btn) + .06, w, face: dg ? (dx > 0 ? 1 : 3) : face, aim: dg ? doct : face }); } };
   add('normal', 'attack', 10);
   add('charged', 'attack', man > 1 ? 3 : 1.2);
   add('magic', 'spec', p.mana > 50 ? 5 : 2);

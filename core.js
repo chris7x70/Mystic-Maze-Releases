@@ -1,7 +1,14 @@
 'use strict';
 // ===== Mystic Maze core: constants, RNG, input, audio, bitmap font =====
 const TS = 16, MW = 48, MH = 32, HUDH = 32, VW = MW * TS, VH = MH * TS + HUDH, OY = HUDH;
-const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+// directions 0..3 = up, right, down, left (facing, movement, sprites); 4..7 = up-right, down-right, down-left, up-left (aim only)
+const DX = [0, 1, 0, -1, 1, 1, -1, -1], DY = [-1, 0, 1, 0, -1, 1, 1, -1];
+const DSP = [1, 1, 1, 1, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2];          // unit length of each direction
+const DCOMP = [null, null, null, null, [0, 1], [2, 1], [2, 3], [0, 3]];                        // the two cardinal sides of each diagonal
+const OCT8 = [0, 4, 1, 5, 2, 6, 3, 7];                                                         // clockwise from up -> direction index
+function octOf(dx, dy) { const k = Math.round(Math.atan2(dx, -dy) / (Math.PI / 4)); return OCT8[((k % 8) + 8) % 8]; }
+// where a warrior's attacks go: the 8-way aim, as long as it still agrees with the way they face
+function aimOf(p) { const a = p.aim; return a !== undefined && a >= 4 && DCOMP[a].includes(p.dir) ? a : p.dir; }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 function mulberry32(a) {

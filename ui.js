@@ -231,7 +231,7 @@ function drawPlayer(p) {
   if (p.dir !== 0) held();
   if (p.aw) { drawAwakenFront(p); drawAwakenTimer(p); }
   if (p.frozen > 0) { c.fillStyle = G.pal[2]; c.fillRect(X + 2, Y + 2, 12, 1); c.fillRect(X + 2, Y + 14, 12, 1); c.fillRect(X + 2, Y + 2, 1, 13); c.fillRect(X + 13, Y + 2, 1, 13); }
-  if (p.aimLock && !p.blocking) { for (let k = 1; k <= 2; k++) rectF(G.pal[2], Math.round(p.x + DX[p.dir] * (10 + k * 4)), Math.round(p.y + DY[p.dir] * (10 + k * 4)), 1, 1); }
+  { const ad = aimOf(p); if (!p.ai && !p.blocking && (p.aimLock || ad >= 4 || p.charge > .05 || p.sCharge > .05)) for (let k = 1; k <= 2; k++) { const r = (10 + k * 4) * DSP[ad]; rectF(G.pal[0], Math.round(p.x + DX[ad] * r) - 1, Math.round(p.y + DY[ad] * r) - 1, 3, 3); rectF(G.pal[2], Math.round(p.x + DX[ad] * r), Math.round(p.y + DY[ad] * r), 1, 1); } }
   if (p.parryW > 0) { c.fillStyle = '#fff'; c.fillRect(Math.round(p.x + DX[p.dir] * 11 - 1), Math.round(p.y + DY[p.dir] * 11 - 1), 3, 3); }
   if (p.charge > .12 || p.sCharge > .12) {
     const magic = p.sCharge > p.charge, t = magic ? p.sCharge : p.charge, need = chargeTime(p, magic ? 'spec' : 'attack'), full = t >= need;
@@ -255,6 +255,12 @@ function drawPlayer(p) {
 }
 function drawProj(q) {
   const c = ctx, pal = G.pal, h = Math.abs(q.vx) > 0;
+  if (q.vx && q.vy && !(q.kind === 'cannon' || q.kind === 'quake' || q.kind === 'ice' || q.kind === 'skull' || q.kind === 'ball')) {   // diagonal shot: a streak along the line of flight
+    const L = q.kind === 'bolt' ? 9 : q.kind === 'wave' ? 11 : 7, sx = Math.sign(q.vx), sy = Math.sign(q.vy), k = L * Math.SQRT1_2;
+    if (q.big) rectF(pal[1], q.x - 5, q.y - 5, 10, 10);
+    pxLine(q.x - sx * k, q.y - sy * k, q.x, q.y, pal[1], 3); pxLine(q.x - sx * k * .7, q.y - sy * k * .7, q.x, q.y, pal[2], 1);
+    rectF(pal[2], Math.round(q.x + sx * 1) - 1, Math.round(q.y + sy * 1) - 1, 3, 3); return;
+  }
   if (q.kind === 'swordbeam' || q.kind === 'wave') { const L = q.kind === 'wave' ? 13 : 9, hz = Math.abs(q.vx) > Math.abs(q.vy); const col = q.kind === 'wave' ? pal[1] : pal[2]; if (hz) { rectF(col, q.x - 2, q.y - L / 2, 3, L); rectF(pal[2], q.x + Math.sign(q.vx) * 2, q.y - 2, 2, 5); } else { rectF(col, q.x - L / 2, q.y - 2, L, 3); rectF(pal[2], q.x - 2, q.y + Math.sign(q.vy) * 2, 5, 2); } return; }
   if (q.kind === 'cannon') { rectF(pal[2], q.x - 4, q.y - 4, 8, 8); rectF(pal[0], q.x - 3, q.y - 3, 6, 6); rectF(pal[2], q.x - 2, q.y - 2, 2, 2); return; }
   if (q.kind === 'quake') { for (let k = 0; k < 4; k++) { const j = (Math.floor(G.time * 20) + k) % 3; rectF(k % 2 ? pal[2] : pal[1], q.x - 7 + k * 4, q.y + 3 - j * 3, 3, 3 + j * 2); } return; }
@@ -285,7 +291,7 @@ function drawFx(f) {
   else if (f.k === 'ring') { const r = Math.round((.35 - f.t) * 70) + 3; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; rectF(pal[2], Math.round(f.x + Math.cos(a) * r), Math.round(f.y + Math.sin(a) * r), 2, 2); } }
   else if (f.k === 'bolt') {
     let x = f.ox * TS + 8, y = f.oy * TS + 8;
-    for (const [tx_, ty_] of f.tiles) { const cx = tx_ * TS + 8, cy = ty_ * TS + 8, j = ((tx_ * 5 + ty_ * 3 + Math.floor(G.time * 30)) % 3) - 1; if (f.d % 2 === 0) { rectF(pal[1], cx - 2 + j, cy - 8, 5, 16); rectF(pal[2], cx - 1 + j, cy - 8, 2, 16); } else { rectF(pal[1], cx - 8, cy - 2 + j, 16, 5); rectF(pal[2], cx - 8, cy - 1 + j, 16, 2); } }
+    for (const [tx_, ty_] of f.tiles) { const cx = tx_ * TS + 8, cy = ty_ * TS + 8, j = ((tx_ * 5 + ty_ * 3 + Math.floor(G.time * 30)) % 3) - 1; if (f.d >= 4) { rectF(pal[1], cx - 5 + j, cy - 5, 10, 10); rectF(pal[2], cx - 3 + j, cy - 3, 6, 6); } else if (f.d % 2 === 0) { rectF(pal[1], cx - 2 + j, cy - 8, 5, 16); rectF(pal[2], cx - 1 + j, cy - 8, 2, 16); } else { rectF(pal[1], cx - 8, cy - 2 + j, 16, 5); rectF(pal[2], cx - 8, cy - 1 + j, 16, 2); } }
   }
   else if (f.k === 'boom') { const r = 5 + Math.round((.35 - f.t) * 14), a = Math.floor(G.time * 30) % 2; rectF(a ? pal[2] : pal[1], f.x - r, f.y - r, r * 2, r * 2); rectF(a ? pal[1] : pal[0], f.x - r + 3, f.y - r + 3, Math.max(0, r * 2 - 6), Math.max(0, r * 2 - 6)); }
   else if (f.k === 'dust') { const r = Math.round((.4 - f.t) * 14) + 2; for (let i = 0; i < 6; i++) { const a = i * 1.047 + f.x; rectF(pal[2], f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 2, 2); } }

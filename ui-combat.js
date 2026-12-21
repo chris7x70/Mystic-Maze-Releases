@@ -13,8 +13,8 @@ function drawDiamond(x, y, col, core) {
 function drawCombatGround() {
   const pal = G.pal, fl = Math.floor(G.time * 10) % 2;
   for (const g of G.fx) if (g.k === 'ghost') { // Phantom Army: duplicates rushing out along the corridors
-    const q = g.own, far = (1 - g.t / g.dur) * g.len * TS, spr = Spr.get('warrior', [pal[1], pal[2], pal[1]], { cls: q.cls, cos: q.cos, dir: g.d === 3 ? 1 : g.d, frame: fl });
-    for (const lag of [0, 14]) if (far > lag) blit(ctx, spr, Math.round(g.x + DX[g.d] * (far - lag) - 8), Math.round(g.y + DY[g.d] * (far - lag) - 11), g.d === 3);
+    const q = g.own, far = (1 - g.t / g.dur) * g.len * TS * (g.d >= 4 ? 1.41 : 1), gd = g.d >= 4 ? DCOMP[g.d][1] : g.d, spr = Spr.get('warrior', [pal[1], pal[2], pal[1]], { cls: q.cls, cos: q.cos, dir: gd === 3 ? 1 : gd, frame: fl });
+    for (const lag of [0, 14]) if (far > lag) blit(ctx, spr, Math.round(g.x + DX[g.d] * DSP[g.d] * (far - lag) - 8), Math.round(g.y + DY[g.d] * DSP[g.d] * (far - lag) - 11), gd === 3);
   }
   for (const f of G.fields) for (const [a, b] of f.tiles) {
     if (f.fire) ctx.drawImage(Spr.get('fireT', pal, { f: Math.floor(G.time * 10 + a) % 2 }), a * TS, b * TS);
