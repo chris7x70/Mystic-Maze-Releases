@@ -365,3 +365,74 @@ HQD.report = {
     actBtn(s, 264, 458, 240, 46, 'CONTINUE', true, () => HQD.report.go()); return 'A: CONTINUE';
   }
 };
+
+// ---------- new quest: choose your hero and both companions on one screen ----------
+const QQ_LAB = ['HERO', 'COMPANION', 'COMPANION'];
+function qqInit() { return U.qq || (U.qq = { slot: 0, pick: [null, null, null], cur: 0, name: 0, focus: 'grid' }); }
+function qqAssign(Q, i) {
+  if (!CLASSES[i].ready) return sfx('hurt');
+  const s = Q.slot, old = Q.pick[s], at = Q.pick.indexOf(i);
+  if (at >= 0 && at !== s) Q.pick[at] = old === undefined ? null : old;   // picking someone already chosen swaps the two seats
+  Q.pick[s] = i; Q.cur = i; sfx('menu');
+  const empty = Q.pick.findIndex(v => v === null); if (empty >= 0) Q.slot = empty;
+}
+function qqDone(Q) { return Q.pick.every(v => v !== null); }
+function qqConfirm(Q) {
+  if (!qqDone(Q)) return sfx('hurt');
+  const slot = U.qNew; Characters.create(slot, Q.pick[0], 0); U.qSlot = slot; const p = Characters.get(slot);
+  Fellow.create(p, FNAMES[Q.name], [Q.pick[1], Q.pick[2]]);
+  U.qNew = null; U.qq = null; U.stage = 0; sfx('win'); openKeep(slot);
+}
+function drawSelectQuest() {
+  const w = U.world, s = scene(w), Q = qqInit(), X = 482, cl = CLASSES[Q.cur], kit = KITS[Q.cur];
+  T2('CHOOSE YOUR HERO', VW / 2, 12, s.l, 3, s.pal, 'c');
+  // the three seats: hero and two companions
+  for (let k = 0; k < 3; k++) {
+    const x = 50 + k * 144, y = 44, on = Q.slot === k, c = Q.pick[k];
+    plate(x, y, 138, 48, on ? s.l : s.stone, on ? s.red : s.lo);
+    if (c !== null) warrior(w, c, 0, x + 26, y + 6, 36); else T2('?', x + 26, y + 12, s.dim, 3, s.pal, 'c');
+    T2(QQ_LAB[k], x + 48, y + 8, on ? s.gold : s.dim, 1, s.pal); T2(c !== null ? CLASSES[c].name : 'CHOOSE', x + 48, y + 26, on ? s.l : s.dim, 1, s.pal);
+    hit(x, y, 138, 48, () => { Q.slot = k; Q.focus = 'grid'; if (Q.pick[k] !== null) Q.cur = Q.pick[k]; sfx('menu'); });
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = 50 + (i % 4) * 106, y = 102 + Math.floor(i / 4) * 96, sel = Q.cur === i && Q.focus === 'grid', seat = Q.pick.indexOf(i);
+    if (sel) { ctx.globalAlpha = .3; plate(x - 5, y - 5, 110, 100, s.gold); ctx.globalAlpha = 1; }
+    plate(x, y, 100, 90, sel ? s.l : seat >= 0 ? s.m : s.stone, sel ? s.red : s.lo);
+    warrior(w, i, 0, x + 50, y + 6, 52); T2(CLASSES[i].name, x + 50, y + 70, sel ? s.l : s.dim, 1, s.pal, 'c');
+    if (seat >= 0) { plate(x + 4, y + 4, 22, 16, s.gold, s.d); T2(seat === 0 ? 'H' : String(seat), x + 15, y + 7, s.d, 1, s.pal, 'c'); }
+    hit(x, y, 100, 90, () => { Q.focus = 'grid'; if (Q.cur === i && Q.pick[Q.slot] === i) { sfx('menu'); return; } qqAssign(Q, i); });
+  }
+  panel(X, 50, 236, 452, s);
+  glow(X + 118, 120, 80, s.m, .45); rectF(s.stone, X + 58, 150, 120, 8); rectF(s.gold, X + 70, 146, 96, 4);
+  warrior(w, Q.cur, 0, X + 118, 52, 96);
+  T2(cl.name, X + 118, 168, s.l, textW(cl.name, 3) > 216 ? 2 : 3, s.pal, 'c');
+  [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 198 + i * 38; T2(k, X + 118, y, s.gold, 1, s.pal, 'c'); T2(v, X + 118, y + 14, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
+  Belt.preview(ctx, Q.cur, X + 176, 52, s.pal);
+  const nm = Q.focus === 'name'; plate(X + 14, 356, 208, 44, nm ? s.l : s.stone, nm ? s.red : s.lo);
+  T2('YOUR FELLOWSHIP  (A: ANOTHER)', X + 118, 362, s.gold, 1, s.pal, 'c'); T2(FNAMES[Q.name], X + 118, 380, s.l, textW(FNAMES[Q.name], 2) > 196 ? 1 : 2, s.pal, 'c');
+  hit(X + 14, 356, 208, 44, () => { Q.name = (Q.name + 1) % FNAMES.length; Q.focus = 'name'; sfx('menu'); });
+  const ok = qqDone(Q); button(X + 14, 412, 208, 48, s, ok && Q.focus === 'ok', ok ? 'SWEAR THE OATH' : 'PICK ALL THREE', '', 2); hit(X + 14, 412, 208, 48, () => qqConfirm(Q));
+  T2(ok ? 'BEGIN THE CAMPAIGN' : 'HERO AND TWO COMPANIONS', X + 118, 470, s.dim, 1, s.pal, 'c');
+  hints('A: CHOOSE  Y: NEXT SEAT  START: GO  B: BACK', s);
+}
+function updateSelectQuest() {
+  const Q = qqInit();
+  if (Input.pressed('block') || Input.pressed('select')) { U.screen = U.selFrom || 'quick'; U.qNew = null; U.qq = null; sfx('menu'); return; }
+  if (Input.pressed('interact') || Input.pressed('nextw')) { Q.slot = (Q.slot + 1) % 3; if (Q.pick[Q.slot] !== null) Q.cur = Q.pick[Q.slot]; sfx('menu'); }
+  if (Input.pressed('prevw')) { Q.slot = (Q.slot + 2) % 3; if (Q.pick[Q.slot] !== null) Q.cur = Q.pick[Q.slot]; sfx('menu'); }
+  if (Q.focus === 'grid') {
+    let n = Q.cur; if (Input.pressed('left')) n = (n % 4 + 3) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('right')) n = (n % 4 + 1) % 4 + Math.floor(n / 4) * 4;
+    if (Input.pressed('up')) n = (n + 12) % 16;
+    if (Input.pressed('down')) { if (Q.cur >= 12) { Q.focus = 'name'; sfx('menu'); } else n = n + 4; }
+    if (n !== Q.cur) { Q.cur = n; sfx('menu'); }
+    if (Input.pressed('attack')) qqAssign(Q, Q.cur);
+    if (Input.pressed('start')) qqConfirm(Q);
+  } else if (Q.focus === 'name') {
+    if (Input.pressed('up')) { Q.focus = 'grid'; sfx('menu'); } else if (Input.pressed('down')) { Q.focus = 'ok'; sfx('menu'); }
+    if (Input.pressed('attack') || Input.pressed('right') || Input.pressed('left')) { Q.name = (Q.name + (Input.pressed('left') ? FNAMES.length - 1 : 1)) % FNAMES.length; sfx('menu'); }
+    if (Input.pressed('start')) qqConfirm(Q);
+  } else {
+    if (Input.pressed('up')) { Q.focus = 'name'; sfx('menu'); }
+    if (Input.pressed('attack') || Input.pressed('start')) qqConfirm(Q);
+  }
+}

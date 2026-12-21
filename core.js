@@ -33,7 +33,7 @@ const Input = (() => {
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     KeyZ: 'attack', KeyJ: 'attack', Space: 'attack', KeyX: 'block', KeyK: 'block', ShiftLeft: 'block', ShiftRight: 'block',
     KeyC: 'swap', KeyL: 'swap', Tab: 'swap', KeyV: 'interact', KeyI: 'interact', KeyE: 'interact',
-    Enter: 'start', Escape: 'select', KeyQ: 'prevw', KeyR: 'alt'
+    Enter: 'start', Escape: 'select', KeyQ: 'prevw', KeyR: 'alt', KeyT: 'orup', KeyF: 'ordn'
   };
   // Android KeyEvent codes (handheld gamepads such as MagicX)
   const NAT = {
@@ -60,7 +60,7 @@ const Input = (() => {
   const JD = 0.18, joyDir = () => { const m = Math.hypot(joyAx, joyAy); return m < JD ? [0, 0] : [joyAx, joyAy]; };
   // ---- gamepad (Flydigi Vader 3 Pro and any XInput / DInput / Switch-mode pad) ----
   const DZ = 0.28;                                   // radial stick dead-zone
-  let padName = '', padAnalog = null, rumbleOK = false, lastPadT = 0, rsHeld = 0;
+  let padName = '', padAnalog = null, rumbleOK = false, lastPadT = 0, rsHeld = 0, rsvHeld = 0;
   const stickVec = (x, y) => { const m = Math.hypot(x, y); if (m < DZ) return [0, 0]; const k = Math.min(1, (m - DZ) / (1 - DZ)) / m; return [x * k, y * k]; };
   const hatDir = v => { // DInput hat-on-axis encoding: -1,-.71,-.43,-.14,.14,.43,.71,1 = N,NE,E,SE,S,SW,W,NW ; ~1.29 = centred
     if (v === undefined || v > 1.1 || v < -1.1) return null; const i = Math.round((v + 1) * 3.5); return [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][i] || null; };
@@ -85,6 +85,8 @@ const Input = (() => {
         const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];
         // right stick: flick left/right to cycle weapons
         const rx = p.axes[2] || 0; if (Math.abs(rx) > .7) { if (!rsHeld) { add(rx > 0 ? 'nextw' : 'prevw'); } rsHeld = 1; } else if (Math.abs(rx) < .4) rsHeld = 0; else if (rsHeld) { /* hold */ }
+        // right stick up/down: change the companions' battle order
+        const ry = p.axes[3] || 0; if (Math.abs(ry) > .7) { if (!rsvHeld) add(ry < 0 ? 'orup' : 'ordn'); rsvHeld = 1; } else if (Math.abs(ry) < .4) rsvHeld = 0;
       } else {
         // generic / DInput layout: face buttons 0-3, shoulders 4-7, 8/9 = select/start; d-pad on a hat axis
         if (b(0) || b(1)) add(b(1) ? 'attack' : 'block'); if (b(2)) add('swap'); if (b(3)) add('interact');

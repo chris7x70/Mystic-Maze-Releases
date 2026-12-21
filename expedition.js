@@ -20,7 +20,10 @@ const OBJ = {
 };
 const CURSES = { burning: 'THE DUNGEON BURNS', swift: 'MONSTERS ARE SWIFT', famine: 'NO HEARTS APPEAR', swarm: 'MORE MONSTERS', tough: 'MONSTERS ARE TOUGHER', elite: 'ELITE INVASION', nomagic: 'MAGIC IS FADING', storm: 'A MYSTIC STORM', golden: 'GOLDEN MAZE: DOUBLE GOLD' };
 const RISE = [1, 1.1, 1.2, 1.35, 1.4, 1.55, 1.7, 1.85];   // how hard each of the eight stages presses
-const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'HOLD'];
+const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'CAREFUL', 'HOLD'];
+const ORDER_TIP = { FOLLOW: 'STAY CLOSE, FIGHT WHAT COMES', ATTACK: 'HUNT FOES DOWN, FIGHT HARD', DEFEND: 'GUARD YOU, BLOCK OFTEN', CAREFUL: 'AVOID TRAPS, KEEP DISTANCE', HOLD: 'STAND GROUND HERE' };
+// how each order tunes a companion: eagerness to strike, chance to raise a guard, whether it dodges and avoids traps
+const ORDER_TUNE = { FOLLOW: { aggr: 1, block: .07, dodge: .5 }, ATTACK: { aggr: 1.5, block: .03, dodge: .3 }, DEFEND: { aggr: 1, block: .16, dodge: .6 }, CAREFUL: { aggr: .85, block: .22, dodge: 1, traps: 1, kite: 1 }, HOLD: { aggr: 1, block: .1, dodge: .6 } };
 const Expedition = {
   // the route: stage 4 is always a Guardian, stage 8 the boss, the rest are drawn at random
   plan(exp) {
@@ -134,7 +137,8 @@ const Expedition = {
     q.ai = false; q.plan = null; q.aiPath = null; G.me = i; G.holdAt = null; floatText(q.x, q.y - 20, CLASSES[q.cls].name, 2); sfx('menu'); return true;
   },
   switchNext() { for (let k = 1; k < 3; k++) if (Expedition.take((G.me + k) % 3)) return; },
-  order() { G.order = (G.order + 1) % ORDERS.length; for (const p of G.players) if (p.ai && p.team === 0) { p.holdX = tx(p); p.holdY = ty(p); p.aiT = 0; } floatText(G.players[G.me].x, G.players[G.me].y - 20, ORDERS[G.order] + '!', 2); },
+  switchPrev() { for (let k = 1; k < 3; k++) if (Expedition.take((G.me + 3 - k) % 3)) return; },
+  order(dir) { G.order = (G.order + (dir || 1) + ORDERS.length) % ORDERS.length; G.orderT = 2.2; for (const p of G.players) if (p.ai && p.team === 0) { p.holdX = tx(p); p.holdY = ty(p); p.aiT = 0; } floatText(G.players[G.me].x, G.players[G.me].y - 20, ORDERS[G.order] + '!', 2); },
   finish(win, why) {
     if (G.over) return; G.over = true; G.endT = 0; G.stageWin = win; G.why = why || '';
     G.winner = G.players[win ? G.me : 3]; G.ranking = G.players.slice(); sfx(win ? 'win' : 'die');
@@ -168,7 +172,18 @@ const Expedition = {
 };
 // ---------- companion AI: what each order means ----------
 function allyThink(p) {
-  const x = tx(p), y = ty(p), lead = G.players[G.me], lx = tx(lead), ly = ty(lead), order = ORDERS[G.order], pass = aiPass(p);
+  const x = tx(p), y = ty(p), lead = G.players[G.me], lx = tx(lead), ly = ty(lead), order = ORDERS[G.order], T_ = ORDER_TUNE[order];
+  p.aggr = T_.aggr; p.blockP = T_.block; p.dodgeP = T_.dodge;
+  // careful companions treat every trap tile, and every lane an arrow trap watches, as a wall
+  let pass = aiPass(p);
+  if (T_.traps) {
+    const bad = new Set();
+    for (const tr of G.W.traps) {
+      if (tr.type === 'gate') continue; bad.add(idx(tr.x, tr.y));
+      if (tr.type === 'arrow') for (let k = 1; k < 10; k++) { const ax = tr.x + DX[tr.dir] * k, ay = tr.y + DY[tr.dir] * k; if (solidT(ax, ay)) break; bad.add(idx(ax, ay)); }
+    }
+    const base = pass; pass = (a, b) => base(a, b) && !bad.has(idx(a, b)) || (a === x && b === y);
+  }
   const B = bfs(x, y, pass, 2000);
   const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
@@ -183,11 +198,33 @@ function allyThink(p) {
     if (far > 12 || (far > 3 && B.dist[idx(lx, ly)] < 0)) { if (p.lostAt === undefined) p.lostAt = G.time; else if (G.time - p.lostAt > 6) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = lead.x; p.y = p.py = p.safeY = lead.y; p.lostAt = undefined; p.aiPath = []; p.aiGoal = { x: lx, y: ly, kind: 'follow' }; return; } } else p.lostAt = undefined;
     if (e && (order === 'ATTACK' || far < 10)) { goal = [tx(e), ty(e)]; kind = 'fight'; if (ranged && Math.abs(tx(e) - x) + Math.abs(ty(e) - y) <= 3 && (tx(e) === x || ty(e) === y)) goal = [x, y]; }
     else if (far > (order === 'DEFEND' ? 1 : 2)) goal = [lx, ly];
-    // hurt companions pick up hearts that are close by
-    if (p.hp < p.maxhp * .6) for (const it of G.items) if (it.type === 'heart') { const gx = Math.floor(it.x / TS), gy = Math.floor(it.y / TS), d = B.dist[idx(gx, gy)]; if (d >= 0 && d < 8) { goal = [gx, gy]; break; } }
+    // careful companions back away from anything that gets close, staying inside reach of the leader
+    if (T_.kite && e && kind === 'fight') {
+      const ex = tx(e), ey = ty(e), here = Math.abs(ex - x) + Math.abs(ey - y);
+      if (here <= 2) { let bestS = -1e9; for (let b = 1; b < MH - 1; b++) for (let a = 1; a < MW - 1; a++) { const d = B.dist[idx(a, b)]; if (d < 1 || d > 4) continue; const s = (Math.abs(ex - a) + Math.abs(ey - b)) * 2 - d - Math.abs(lx - a) * .3 - Math.abs(ly - b) * .3; if (s > bestS) { bestS = s; goal = [a, b]; kind = 'follow'; } } }
+    }
+    // pick up what lies close to the party: treasure always, hearts when hurt
+    if (kind !== 'fight') {
+      let bestV = 0;
+      for (const it of G.items) {
+        const t = it.type; const v = t === 'heart' ? (p.hp < p.maxhp * .7 ? 3 : 0) : (t === 'gold' || t === 'gem') ? 1 : (t === 'power' || t === 'range' || t === 'boots' || t === 'shieldrune' || t === 'divine') ? 1.5 : 0;
+        if (!v) continue; const gx = Math.floor(it.x / TS), gy = Math.floor(it.y / TS), d = B.dist[idx(gx, gy)], lim = t === 'heart' ? 9 : order === 'HOLD' ? 0 : 5;
+        if (d >= 0 && d < lim && Math.abs(gx - lx) + Math.abs(gy - ly) < 9 && v / (d + 2) > bestV) { bestV = v / (d + 2); goal = [gx, gy]; kind = 'item'; }
+      }
+    }
   }
   p.aiGoal = goal ? { x: goal[0], y: goal[1], kind } : { x, y, kind: 'follow' }; p.aiPath = [];
   let c = idx(p.aiGoal.x, p.aiGoal.y); if (B.dist[c] < 0) return;
   while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; }
   p.aiPath.reverse();
 }
+// ---------- battle order icons: eight-by-eight pictures, drawn by whatever canvas wants them ----------
+const ORDER_ICON = {
+  FOLLOW: ['........', '.#..#...', '..#..#..', '...#..#.', '....#..#', '...#..#.', '..#..#..', '.#..#...'],
+  ATTACK: ['......##', '.....###', '....###.', '#..###..', '##.##...', '.###....', '#.##....', '##.#....'],
+  DEFEND: ['.######.', '########', '##.##.##', '##.##.##', '########', '.######.', '..####..', '...##...'],
+  CAREFUL: ['........', '..####..', '.#....#.', '#..##..#', '#..##..#', '.#....#.', '..####..', '........'],
+  HOLD: ['........', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '.##..##.', '........']
+};
+// put(x, y, w, h) fills one rectangle in the caller's colour
+function orderPix(name, x, y, k, put) { const m = ORDER_ICON[name]; if (!m) return; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (m[j][i] === '#') put(x + i * k, y + j * k, k, k); }

@@ -185,6 +185,7 @@ const confirmWarrior = () => {
   else startQuick();
 };
 function drawSelect() {
+  if (U.stage === 0 && U.qNew !== null && U.qNew !== undefined) return drawSelectQuest();   // a new quest: hero and companions together
   const w = U.world, s = scene(w);
   T2('CHOOSE YOUR WARRIOR', VW / 2, 18, s.l, 4, s.pal, 'c');
   for (let i = 0; i < 16; i++) {

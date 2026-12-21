@@ -81,11 +81,21 @@ const Skin = (function () {
     sector = o; const x = Math.round(Math.cos(o * Math.PI / 4)), y = Math.round(Math.sin(o * Math.PI / 4)), n = Math.hypot(x, y);
     aim(x / n, y / n);
   }
-  function release(pid) {
+  const pulse = cmd => { Input.src.touch.add(cmd); setTimeout(() => Input.src.touch.delete(cmd), 70); };
+  function release(pid, ev) {
     const o = owners.get(pid); if (!o) return;
     owners.delete(pid);
     if (o.key === 'stick') { sector = -1; base.style.display = 'none'; aim(0, 0); return; }
     rightKey = leftKey = '';
+    if (o.key === 'hero') {
+      // swipe left or right: previous or next warrior. swipe up or down: previous or next battle order
+      if (ev && ev.type === 'pointercancel') return;
+      const ex = ev && ev.type === 'pointerup' ? ev.clientX : o.lx === undefined ? o.sx : o.lx, ey = ev && ev.type === 'pointerup' ? ev.clientY : o.ly === undefined ? o.sy : o.ly;
+      const dx = ex - o.sx, dy = ey - o.sy, min = Math.max(24, innerHeight * .05);
+      if (Math.abs(dx) >= min && Math.abs(dx) > Math.abs(dy)) pulse(dx > 0 ? 'nextw' : 'prevw');
+      else if (Math.abs(dy) >= min) pulse(dy < 0 ? 'orup' : 'ordn');
+      return;
+    }
     const cmd = CMD[o.key]; if (!cmd) return;
     // a very quick tap still has to be seen by the next game step
     const wait = 40 - (performance.now() - o.t), up = () => { if (![...owners.values()].some(v => v.key === o.key)) Input.src.touch.delete(cmd); };
@@ -99,12 +109,12 @@ const Skin = (function () {
       if (key === 'full') { toggleFS(); taps.push({ id: 'full', x: 0, y: 0, t: performance.now() }); return; }
       for (const [id, o] of owners) if (o.key === key) owners.delete(id);   // the newest finger takes over, so nothing stays stuck
       try { pad.setPointerCapture(e.pointerId); } catch (x) { }
-      owners.set(e.pointerId, { key, pad, t: performance.now() }); rightKey = leftKey = '';
-      if (key !== 'stick') { const [tx_, ty_] = at(e); taps.push({ id: key, x: tx_, y: ty_, t: performance.now() }); if (SK[key]) SK[key].tp = 1; burst(tx_, ty_, key in SK && L.zones[key] ? 12 : 6); }
-      if (key === 'stick') { sector = -1; cx = e.clientX; cy = e.clientY; steer(e); } else Input.src.touch.add(CMD[key]);
+      owners.set(e.pointerId, { key, pad, t: performance.now(), sx: e.clientX, sy: e.clientY }); rightKey = leftKey = '';
+      if (key !== 'stick' && key !== 'hero') { const [tx_, ty_] = at(e); taps.push({ id: key, x: tx_, y: ty_, t: performance.now() }); if (SK[key]) SK[key].tp = 1; burst(tx_, ty_, key in SK && L.zones[key] ? 12 : 6); }
+      if (key === 'stick') { sector = -1; cx = e.clientX; cy = e.clientY; steer(e); } else if (key !== 'hero') Input.src.touch.add(CMD[key]);   // the portrait answers to swipes only, never to a stray tap
     });
-    pad.addEventListener('pointermove', e => { const o = owners.get(e.pointerId); if (o && o.key === 'stick') { e.preventDefault(); steer(e); } });
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => release(e.pointerId));
+    pad.addEventListener('pointermove', e => { const o = owners.get(e.pointerId); if (o && o.key === 'stick') { e.preventDefault(); steer(e); } else if (o) { o.lx = e.clientX; o.ly = e.clientY; } });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => release(e.pointerId, e));
   });
   // phones sometimes never report a finger lifting: trust the list of fingers still down
   const sync = e => { const t = [...e.touches].map(x => x.target); for (const [id, o] of [...owners]) if (!t.includes(o.pad)) release(id); };
@@ -224,11 +234,13 @@ const Skin = (function () {
     pal.forEach((c, i) => root.style.setProperty('--c' + i, c));
     pads[2].style.display = U.screen === 'game' ? 'block' : 'none';   // menus keep the maze area tappable
     // left: utility captions, portrait and stick
-    const lk = [name, pal.join(), cls, cos, !!p, lab, steering, G && G.pcolors && p ? p.id : -1, held('pause'), held('zoom')].join();
+    const ord = p && G.stage && G.coop ? ORDERS[G.order] : '';
+    const lk = [name, pal.join(), cls, cos, !!p, lab, steering, ord, G && G.pcolors && p ? p.id : -1, held('pause'), held('zoom')].join();
     if (lk !== leftKey) {
       leftKey = lk; leftC.width = wx; leftC.height = H; const g = leftC.getContext('2d'); g.imageSmoothingEnabled = false;
       for (const id of p ? ['full', 'zoom', 'pause'] : ['full']) { const [x, y, w, h] = L.left[id]; write(g, (id === 'pause' ? 'menu' : id).toUpperCase(), x + w / 2, y + h / 2, w - 36, h - 36, pal[held(id) ? 0 : 2], 4); }
-      if (cls >= 0) { const [x, y, w, h] = L.portrait; sprite(g, Spr.get('warrior', G && G.pcolors && p ? [pal[0], PCOL[p.id], pal[2]] : pal, { cls, cos, dir: 2, frame: 0 }), x + 16, y + 16, w - 32, h - 32); if (lab) write(g, 'TAP: HERO', x + w / 2, y + h - 30, w - 40, 30, pal[2], 3); }
+      if (cls >= 0) { const [x, y, w, h] = L.portrait; sprite(g, Spr.get('warrior', G && G.pcolors && p ? [pal[0], PCOL[p.id], pal[2]] : pal, { cls, cos, dir: 2, frame: 0 }), x + 16, y + 16, w - 32, h - 32); if (lab) write(g, 'SWIPE: HERO', x + w / 2, y + h - 30, w - 40, 30, pal[2], 3);
+        if (ord) { g.fillStyle = pal[2]; orderPix(ord, x + 14, y + 14, 5, (a, b, c, d) => g.fillRect(a, b, c, d)); write(g, ord, x + w / 2, y + h - 26, w - 40, 28, pal[2], 3); } }
       const j = L.left.joystick, kx = j.center[0], ky = j.center[1], dot = (r, c) => { g.fillStyle = c; for (let y = -r; y < r; y += 6) { const half = Math.round(Math.sqrt(r * r - (y + 3) * (y + 3)) / 6) * 6; g.fillRect(kx - half, ky + y, half * 2, 6); } };
       if (!steering) { dot(j.knobRadius + 12, pal[0]); dot(j.knobRadius, mix(pal[1], pal[2], .6)); dot(j.knobRadius - 12, pal[1]); dot(j.knobRadius - 30, mix(pal[1], pal[2], .3)); g.fillStyle = pal[2]; g.fillRect(kx - 30, ky - 30, 12, 12); g.fillRect(kx - 18, ky - 36, 18, 6); }
     }

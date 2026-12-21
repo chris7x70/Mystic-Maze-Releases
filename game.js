@@ -199,6 +199,24 @@ function humanControl() {
   const [mx, my] = Input.vec();
   return { mx, my, attack: Input.down('attack'), block: Input.down('block'), swap: Input.pressed('nextw') ? 1 : Input.pressed('prevw') ? -1 : 0, spec: Input.down('swap'), alt: Input.down('alt'), interact: Input.pressed('interact') };
 }
+// the target Battle Lock would face: nearest foe in sight, lined-up foes first. Returns a direction 0..3, or -1 for none.
+function lockAim(p) {
+  const LOCK_R = 7 * TS; let best = null, bs = 1e9;
+  const foes = [];
+  for (const e of G.enemies) if (e.hp > 0 && e.st !== 'dormant' && !e.hidden && !e.portalClosed) foes.push(e);
+  for (const q of G.players) if (q !== p && q.alive && !q.escaped && !q.aw && !allied(p, q) && !(q.out)) foes.push(q);
+  for (const e of foes) {
+    const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy); if (d > LOCK_R || d < 1) continue;
+    const lined = Math.abs(dx) < 7 || Math.abs(dy) < 7;
+    if (!sightClear(tx(p), ty(p), tx(e), ty(e))) continue;
+    const s = d - (lined ? 40 : 0) - (G.lockT === e ? 24 : 0) + (e.guardian || e.boss ? -6 : 0);   // stick with the current target unless another is clearly better
+    if (s < bs) { bs = s; best = e; }
+  }
+  G.lockT = best; if (!best) return -1;
+  G.lockV = G.time + .6;
+  const dx = best.x - p.x, dy = best.y - p.y;
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+}
 const MAGNETIC = { gold: 1, gem: 1, heart: 1, arrows: 1, crystal: 1 };
 function updatePlayer(p, dt) {
   if (!p.alive) { if (!p.out && p.respawnT > 0) { p.respawnT -= dt; if (p.respawnT <= 0) respawn(p); } return; }
@@ -219,6 +237,8 @@ function updatePlayer(p, dt) {
   // hold attack to lock aim: strafe and back-pedal without turning
   if (ctl.attack && canAct && !p.blocking && !p.ai) p.holdT = (p.holdT || 0) + dt; else p.holdT = 0;
   p.aimLock = p.holdT > .18;
+  // Battle Lock: any attack or magic button turns you to face the best target in reach, so you only have to position
+  if (!p.ai && typeof DISP !== 'undefined' && DISP.lock && canAct && !p.blocking && (ctl.attack || ctl.spec || ctl.alt)) { const d = lockAim(p); if (d >= 0) { p.dir = d; p.aimLock = true; } }
   let mx = ctl.mx, my = ctl.my;
   if (!canAct || p.root > 0) { if (canAct && !p.blocking && (mx || my)) p.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0); mx = my = 0; }
   if (mx || my) {
@@ -545,13 +565,21 @@ function aiControl(p, dt) {
     for (const e of G.enemies) look(e);
     for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q)) look(q);
     if (p.aiGoal && p.aiGoal.kind === 'flee' && td > 2) tgt = null;   // running: only swat what is in the way
-    if (tgt) { const c = aiChoose(p, tgt); if (c && (p.aw || Math.random() < .35 + .5 * p.aiSkill)) p.plan = c; else p.planGap = .2; }
+    if (tgt) { const c = aiChoose(p, tgt); if (c && (p.aw || Math.random() < (.35 + .5 * p.aiSkill) * (p.aggr || 1))) p.plan = c; else p.planGap = .2 / (p.aggr || 1); }
   }
   // defend against incoming shots and rivals winding up nearby
   let threat = null;
-  for (const q of G.projs) if (q.own !== p) { const dx = q.x - p.x, dy = q.y - p.y; if (Math.hypot(dx, dy) < 50 && ((Math.abs(dx) < 8 && q.vy * dy < 0) || (Math.abs(dy) < 8 && q.vx * dx < 0))) threat = q; }
-  if (!threat) for (const q of G.players) if (q !== p && q.alive && (q.charge > .5 || q.sCharge > .5) && Math.hypot(q.x - p.x, q.y - p.y) < 40) threat = q;
-  if (threat && p.shieldE > 25 && Math.random() < .03 * p.aiSkill + .01) { p.aiBlockT = .35; p.plan = null; const dx = threat.x - p.x, dy = threat.y - p.y; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); }
+  const friendly = q => !!(G.coop && p.team === 0 && q.own && q.own.isPlayer && q.own.team === 0);
+  for (const q of G.projs) if (q.own !== p && !friendly(q)) { const dx = q.x - p.x, dy = q.y - p.y; if (Math.hypot(dx, dy) < 50 && ((Math.abs(dx) < 8 && q.vy * dy < 0) || (Math.abs(dy) < 8 && q.vx * dx < 0))) threat = q; }
+  if (!threat) for (const q of G.players) if (q !== p && q.alive && (q.charge > .5 || q.sCharge > .5) && !allied(p, q) && Math.hypot(q.x - p.x, q.y - p.y) < 40) threat = q;
+  p.dodgeT = Math.max(0, (p.dodgeT || 0) - dt);
+  if (threat && !threat.isPlayer && G.coop && p.team === 0 && p.dodgeT <= 0 && Math.random() < (p.dodgeP || 0) * .25) {
+    // companions sidestep an incoming shot instead of standing in its lane
+    const dx = threat.x - p.x, dy = threat.y - p.y, horiz = Math.abs(dy) < Math.abs(dx), opts = horiz ? [0, 2] : [1, 3];
+    const free = opts.filter(d => !solidT(px + DX[d], py + DY[d]) && !G.haz[idx(px + DX[d], py + DY[d])]);
+    if (free.length) { p.dodge = free[Math.floor(Math.random() * free.length)]; p.dodgeT = .6; p.dodgeFor = .22; }
+  }
+  if (threat && p.shieldE > 25 && Math.random() < (p.blockP !== undefined && G.coop && p.team === 0 ? p.blockP : .03 * p.aiSkill + .01)) { p.aiBlockT = .35; p.plan = null; const dx = threat.x - p.x, dy = threat.y - p.y; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); }
   if (p.aiBlockT > 0) { p.aiBlockT -= dt; ctl.block = true; ctl.attack = false; ctl.spec = false; }
   // navigation
   if (p.aiPath && p.aiPath.length) {
@@ -578,6 +606,7 @@ function aiControl(p, dt) {
     const d = p.wdir; if (!solidT(px + DX[d], py + DY[d]) && !G.haz[idx(px + DX[d], py + DY[d])]) { ctl.mx = DX[d]; ctl.my = DY[d]; }
   }
   if (p.aiGoal && p.aiGoal.kind === 'secret' && p.aiPath && p.aiPath.length <= 1) { }
+  if (p.dodgeFor > 0 && !ctl.block) { p.dodgeFor -= dt; ctl.mx = DX[p.dodge]; ctl.my = DY[p.dodge]; }
   if (p.opening) { ctl.mx = ctl.my = 0; }
   if (p.weapons.length > 1 && p.wi === 0 && !p.aw && Math.random() < .02) ctl.swap = 1;
   return ctl;
