@@ -130,7 +130,7 @@ function drawGame() {
   rectF('#000', 0, 0, VW, VH);
   const z = camUpdate(), cx0 = Math.round(G.cx), cy0 = Math.round(G.cy);
   c.save(); c.beginPath(); c.rect(0, OY, VW, MH * TS); c.clip(); c.translate(0, OY); c.scale(z, z); c.translate(-cx0, -cy0);
-  if (G.shake > 0) c.translate(Math.round((Math.random() - .5) * 4), Math.round((Math.random() - .5) * 4));
+  if (G.shake > 0 && DISP.shake !== 0) c.translate(Math.round((Math.random() - .5) * 4), Math.round((Math.random() - .5) * 4));
   c.drawImage(G.layer, 0, 0);
   const S = (n, o) => Spr.get(n, pal, o);
   // torches & dynamic wall objects
@@ -168,6 +168,7 @@ function drawGame() {
   // projectiles
   for (const q of G.projs) drawProj(q);
   for (const f of G.fx) drawFx(f);
+  if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: VW / z, h: MH * TS / z });
   c.restore();
   if (z > 1) drawArrows(z, cx0, cy0);
   drawHUD();
@@ -339,8 +340,8 @@ window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
 const SET_CATS = [
   { k: 'display', name: 'DISPLAY', desc: 'FULLSCREEN, SCALING AND ZOOM', rows: ['full', 'scale', 'zoom'] },
-  { k: 'graphics', name: 'GRAPHICS', desc: 'COLORS, EFFECTS AND FRAME RATE', rows: ['pcolors', 'crt', 'fps'] },
-  { k: 'sound', name: 'AUDIO', desc: 'MUSIC, EFFECTS AND VOLUME', rows: ['master', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune'] },
+  { k: 'graphics', name: 'GRAPHICS', desc: 'LOOK, LIGHTING, EFFECTS, FRAME RATE', rows: ['pcolors', 'look', 'light', 'part', 'fxi', 'shadow', 'shake', 'flash', 'crt', 'fps'] },
+  { k: 'sound', name: 'AUDIO', desc: 'MUSIC, EFFECTS AND VOLUME', rows: ['master', 'mood', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune'] },
   { k: 'controls', name: 'CONTROLS', desc: 'GAMEPAD AND KEYBOARD GUIDE', rows: ['guide'] },
   { k: 'touch', name: 'TOUCH CONTROLS', desc: 'ARCADE PANELS AND BUTTON SIZE', rows: ['touch', 'skin', 'hand', 'bsize'] },
   { k: 'network', name: 'NETWORK', desc: 'LAN ROOM NAME AND DIAGNOSTICS', rows: ['room', 'netov', 'netlog'] },
@@ -355,13 +356,13 @@ function drawSettings() {
   const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null, shown = cat || SET_CATS[U.setCur] || SET_CATS[0];
   panel(46, 70, 232, 424, s); panel(286, 70, 436, 424, s);
   SET_CATS.forEach((c, i) => { const y = 84 + i * 50, on = cat ? U.setCat === i : U.setCur === i; button(58, y, 208, 42, s, on && !cat, '', '', 2); if (on && cat) plate(58, y, 208, 42, s.gold, s.red); T2(c.name, 162, y + 14, s.l, textW(c.name, 2) > 196 ? 1 : 2, s.pal, 'c'); hit(58, y, 208, 42, () => { U.setCat = i; U.setCur = 0; sfx('ok'); }); });
-  const val = { zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  const val = { zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: A.mood === 'decaf' ? 'DECAF' : 'CAFFEINATED', look: DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'ON' : 'OFF', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', look: 'VISUAL LOOK', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'REDUCE FLASHES', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   T2(shown.name, 504, 88, s.gold, 2, s.pal, 'c');
   shown.rows.forEach((k, i) => {
-    const y = 122 + i * 36, sel = !!cat && U.setCur === i; if (sel) plate(298, y - 10, 412, 34, s.l, s.red);
+    const pit = shown.rows.length > 8 ? 32 : 36, y = 122 + i * pit, sel = !!cat && U.setCur === i; if (sel) plate(298, y - 10, 412, pit - 2, s.l, s.red);
     T2(lab[k], 310, y, sel ? s.l : cat ? s.l : s.dim, 2, s.pal); settingWidget(s, k, String(val[k]), 700, y, sel);
-    if (cat) hit(298, y - 10, 412, 34, x => { U.setCur = i; U.tap = x < 504 ? -1 : 1; });
+    if (cat) hit(298, y - 10, 412, pit - 2, x => { U.setCur = i; U.tap = x < 504 ? -1 : 1; });
   });
   if (!cat) T2(shown.desc, 504, 470, s.dim, textW(shown.desc, 2) > 420 ? 1 : 2, s.pal, 'c');
   if (U.ed && U.ed.f === 'room') { box(150, 250, 468, 96, pal); T2('ROOM NAME', VW / 2, 262, 2, 2, pal, 'c'); drawEd(208, 292, pal); T2('UP/DOWN: LETTER   LEFT/RIGHT: MOVE   A: OK', VW / 2, 328, 1, 1, pal, 'c'); }
@@ -376,11 +377,17 @@ function updateSettings() {
   if (U.ed && U.ed.f === 'room') { const r = edUpdate(); if (r === 'ok') { LAN.name = edText().trim() || 'MYSTIC ARCADE'; try { localStorage.setItem('mm_lan_name', LAN.name); } catch (e) { } U.ed = null; } else if (r === 'cancel') U.ed = null; return; }
   const n = MN(), d = menuNav(); if (d) { U.setCur = (U.setCur + d + setRows().length) % setRows().length; sfx('menu'); }
   const tap = U.tap || 0; U.tap = 0;   // a tapped row behaves like A on it (or left/right on a slider)
-  const k = setRows()[U.setCur], h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0) || (['master', 'music', 'sfx', 'amb', 'tune'].includes(k) ? tap : 0), go = Input.pressed('attack') || (!!tap && k !== 'tune' && !['master', 'music', 'sfx', 'amb'].includes(k));
+  const k = setRows()[U.setCur], h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0) || (['master', 'music', 'sfx', 'amb', 'tune', 'light', 'part', 'fxi'].includes(k) ? tap : 0), go = Input.pressed('attack') || (!!tap && k !== 'tune' && !['master', 'music', 'sfx', 'amb', 'light', 'part', 'fxi'].includes(k));
   if (!(U.setCat >= 0)) { if (go || h > 0 || Input.pressed('start')) { U.setCat = U.setCur; U.setCur = 0; sfx('ok'); return; } }
   else if (h || go) {
     const step = h || 1;
     if (['master', 'music', 'sfx', 'amb'].includes(k)) { const key = k === 'amb' ? 'amb' : k; MSE.set(key, Math.max(0, Math.min(1, Math.round((MSE.S[key] + step * .1) * 10) / 10))); sfx('menu'); }
+    else if (k === 'mood') { MSE.set('mood', MSE.S.mood === 'decaf' ? 'caffeinated' : 'decaf'); sfx('ok'); }
+    else if (k === 'look') { const o = ['classic', 'enhanced', 'cinematic'], i = o.indexOf(DISP.look); FX.apply(o[(i < 0 ? 1 : i + (step > 0 ? 1 : 2)) % 3]); sfx('menu'); }
+    else if (k === 'light' || k === 'part' || k === 'fxi') { const f = k === 'fxi' ? 'fx' : k; FX.custom(f, Math.max(0, Math.min(1, Math.round((DISP[f] + step * .1) * 10) / 10))); sfx('menu'); }
+    else if (k === 'shadow') { FX.custom('shadow', DISP.shadow ? 0 : 1); sfx('menu'); }
+    else if (k === 'shake') { DISP.shake = DISP.shake === 0 ? 1 : DISP.shake === 1 ? .5 : 0; saveDisp(); sfx('menu'); }
+    else if (k === 'flash') { DISP.flash = DISP.flash ? 0 : 1; saveDisp(); sfx('menu'); }
     else if (k === 'chip') { MSE.set('chip', MSE.S.chip === 'strict' ? 'enhanced' : 'strict'); sfx('ok'); }
     else if (k === 'dyn') { MSE.set('dynamic', !MSE.S.dynamic); sfx('menu'); }
     else if (k === 'test' && go) { const l = ['hit', 'swing', 'block', 'perfect_block', 'zap', 'fireball', 'boom', 'gold', 'chest', 'secret', 'win']; U.tst = ((U.tst || 0) + 1) % l.length; sfx(l[U.tst]); }

@@ -7,7 +7,7 @@
 // ============================================================================
 const MSE = (() => {
   const SETKEY = 'mm_audio';
-  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
+  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true, mood: 'caffeinated' }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   const save = () => { try { localStorage.setItem(SETKEY, JSON.stringify(S)); } catch (e) { } };
 
   // ---------- notes ----------
@@ -30,7 +30,17 @@ const MSE = (() => {
     war_drum: { n: 9, type: 'noise', vol: 1 },
     metallic_hat: { n: 10, type: 'noise', vol: .55 },
     ghost_voice: { n: 11, type: 'pulse', duty: .5, env: { a: .09, d: .1, s: .7, r: .15 }, vib: { rate: 6, depth: 28, delay: .08 }, vol: .6 },
-    victory_brass: { n: 12, type: 'pulse', duty: .5, env: { a: .008, d: .12, s: .8, r: .08 }, pitch: { from: -2, time: .06 }, vol: .85 }
+    victory_brass: { n: 12, type: 'pulse', duty: .5, env: { a: .008, d: .12, s: .8, r: .08 }, pitch: { from: -2, time: .06 }, vol: .85 },
+    // the Decaf bank: soft attacks, long tails, quiet. Used by the slower arrangements
+    soft_organ: { n: 13, type: 'pulse', duty: .5, env: { a: .07, d: .12, s: .7, r: .4 }, vib: { rate: 4.5, depth: 8, delay: .35 }, vol: .55 },
+    glass_bell: { n: 14, type: 'pulse', duty: .125, env: { a: .002, d: .95, s: 0, r: .35 }, vol: .7 },
+    harp_pluck: { n: 15, type: 'pulse', duty: .25, env: { a: .002, d: .5, s: 0, r: .25 }, vol: .8 },
+    flute_breath: { n: 16, type: 'pulse', duty: .5, env: { a: .14, d: .12, s: .65, r: .35 }, vib: { rate: 4.2, depth: 11, delay: .3 }, vol: .5 },
+    music_box: { n: 17, type: 'pulse', duty: .125, env: { a: .001, d: .35, s: 0, r: .15 }, vol: .7 },
+    harpsichord: { n: 18, type: 'pulse', duty: .25, env: { a: .001, d: .25, s: .08, r: .12 }, vol: .75 },
+    murk_pad: { n: 19, type: 'pulse', duty: .5, env: { a: .3, d: .2, s: .6, r: .6 }, vib: { rate: 3, depth: 14, delay: .4 }, vol: .45 },
+    warm_pad: { n: 20, type: 'pulse', duty: .5, env: { a: .25, d: .1, s: .75, r: .6 }, vol: .38 },
+    drone_bass: { n: 21, type: 'triangle', env: { a: .18, d: 0, s: 1, r: .5 }, vol: .95 }
   };
   const NOISE_INST = { battle_snare: 1, war_drum: 1, metallic_hat: 1, battle_drums: 1, drumkit: 1 };
   // drum hits for the noise channel: filter + optional pitched thump
@@ -218,7 +228,17 @@ const MSE = (() => {
     for (const k in b.ch) { const c = b.ch[k]; const inst = e.inst && e.inst[k] ? INST[e.inst[k]] : c.inst; v.ch[k] = Object.assign({}, c, { inst, bars: c.drums || !e.tr ? c.bars : c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) }); }
     compiled[key] = v; return key;
   }
-  function songFor(state) { const set = SETS[D.set] || SETS.default || {}; const e = set[state] || (SETS.default || {})[state]; return e ? variant(e) : null; }
+  // each mood has its own arrangement of every song: Decaf sets are stored as "d" + the set name
+  function songFor(state) {
+    const dc = S.mood === 'decaf', set = (dc && SETS['d' + D.set]) || SETS[D.set] || SETS.default || {}, base = (dc && SETS.ddefault) || SETS.default || {};
+    const e = set[state] || base[state]; return e ? variant(e) : null;
+  }
+  // changing mood: the new arrangement of the same song takes over at the next bar line
+  function remix() {
+    if (D.state === 'off') return; const id = songFor(D.state); if (!id || !compiled[id] || P.id === id) return;
+    if (!P.song) { if (ac) start(id, { skipIntro: true }); return; }
+    P.pending = { id, skipIntro: D.state === 'combat' || D.state === 'boss' || D.state === 'showdown' };
+  }
   function setState(state, force) {
     if (!S.dynamic && PRI[state] > 2 && !force) state = 'explore';
     if (state === D.state) return;
@@ -341,7 +361,7 @@ const MSE = (() => {
   const api = {
     S, save, applyVol, ctx, validate, register, play, setState, setWorld, stop, start, songs: SONGS, state: () => D.state, current: () => P.id, FX, INST, DRUM,
     setSets(s) { SETS = s; }, sets: () => SETS, bar: () => P.bar, midiOf, compiled,
-    set(k, v) { S[k] = v; save(); applyVol(); },
+    set(k, v) { S[k] = v; save(); applyVol(); if (k === 'mood') remix(); },
     onEnd: null
   };
   return api;

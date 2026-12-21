@@ -1,0 +1,232 @@
+'use strict';
+// ===== Visual effects: lighting and particles =====
+// Purely cosmetic. Nothing here is read by the simulation: it only looks at the match state while drawing, uses its own random
+// numbers (never Math.random, which the game rules use), and every device chooses its own settings. Classic switches all of it off.
+const FX = (() => {
+  const PRESETS = {
+    classic: { light: 0, part: 0, fx: 0, shadow: 0 },
+    enhanced: { light: .45, part: .4, fx: .5, shadow: 0 },
+    cinematic: { light: .75, part: .8, fx: .8, shadow: 1 }
+  };
+  for (const [k, v] of Object.entries({ look: 'enhanced', shake: 1, flash: 0, ...PRESETS.enhanced })) if (DISP[k] === undefined) DISP[k] = v;
+  const save = () => { try { localStorage.setItem('mm_display', JSON.stringify(DISP)); } catch (e) { } };
+  const SC = .5, WW = VW, WH = MH * TS;                 // the light map is half size: soft light, cheap to draw
+  let rs = 2463534242; const rnd = () => { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; return (rs >>> 0) / 4294967296; };
+  const rr = (a, b) => a + (b - a) * rnd();
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+
+  // ---------- light textures (made once per colour) ----------
+  const mk = n => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
+  const mask = (() => { const c = mk(64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.35, 'rgba(255,255,255,.62)'); g.addColorStop(.7, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c; })();
+  const tints = {};
+  const tint = col => tints[col] || (tints[col] = (() => { const c = mk(64), x = c.getContext('2d'), [r, g, b] = rgb(col), q = x.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, `rgba(${r},${g},${b},1)`); q.addColorStop(.4, `rgba(${r},${g},${b},.45)`); q.addColorStop(1, `rgba(${r},${g},${b},0)`); x.fillStyle = q; x.fillRect(0, 0, 64, 64); return c; })());
+  const dark = mk(Math.round(WW * SC)); dark.height = Math.round(WH * SC); const dc = dark.getContext('2d');
+  const glow = mk(dark.width); glow.height = dark.height; const gc = glow.getContext('2d');   // the coloured glow is soft for the same reason
+
+  // ---------- particles: a fixed pool, the oldest is reused when it is full ----------
+  const MAXP = 360, pool = Array.from({ length: MAXP }, () => ({ on: 0 })); let pi = 0, live = 0;
+  function emit(x, y, vx, vy, life, o) {
+    const p = pool[pi]; pi = (pi + 1) % MAXP;
+    p.on = 1; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.t = 0; p.life = life; p.g = o.g || 0; p.s = o.s || 1; p.c = o.c || 2; p.blink = o.blink || 0; p.drag = o.drag || 0; p.wob = o.wob || 0; p.ph = rnd() * 6.28;
+  }
+  // the quality tier steps down by itself when this layer costs too much time on a slow device
+  const st = { tier: 0, cost: 0, over: 0, errors: 0, ready: false, g: null };
+  const lvl = () => ({ L: DISP.light * (st.tier >= 3 ? 0 : 1), P: DISP.part * [1, .6, .3, .15][st.tier], F: DISP.fx * [1, 1, .7, .4][st.tier], S: DISP.shadow && st.tier < 1 ? 1 : 0 });
+  const on = () => DISP.look !== 'classic' && st.errors < 3 && (DISP.light > 0 || DISP.part > 0 || DISP.fx > 0);
+  const burst = (x, y, n, o) => { n = Math.round(n * st.P); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, sp = rr(o.v0 || 10, o.v1 || 40); emit(x, y, Math.cos(a) * sp, Math.sin(a) * sp + (o.up || 0), rr(o.l0 || .2, o.l1 || .5), o); } };
+  const ring = (x, y, n, sp, o) => { n = Math.round(n * st.P); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd() * .3; emit(x, y, Math.cos(a) * sp, Math.sin(a) * sp, o.l || .45, o); } };
+
+  // ---------- lights ----------
+  let lights = [], nL = 0, torches = [], tver = 0, tverSeen = -1;
+  const tdirty = () => { tver++; };
+  const addL = (x, y, r, col, a, poly) => { if (nL >= 34) return; const o = lights[nL] || (lights[nL] = {}); o.x = x; o.y = y; o.r = r; o.col = col; o.a = a; o.poly = poly || null; nL++; };
+  // wall-aware light: rays march until they enter a wall (that wall is still lit, the room behind it is not)
+  function visPoly(ox, oy, R) {
+    const pts = [], N = 56;
+    for (let i = 0; i < N; i++) {
+      const a = i / N * 6.2832, dx = Math.cos(a), dy = Math.sin(a); let d = 0;
+      for (; d < R; d += 4) { const tx = Math.floor((ox + dx * d) / TS), ty = Math.floor((oy + dy * d) / TS); if (tx < 0 || ty < 0 || tx >= MW || ty >= MH || solidT(tx, ty)) { d = Math.min(R, d + 5); break; } }
+      pts.push(ox + dx * d, oy + dy * d);
+    }
+    return pts;
+  }
+  function setupTorches(G) {
+    torches = [];
+    for (const t of G.W.torches) {
+      let ox = t.x * TS + 8, oy = t.y * TS + 8;
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (!solidT(t.x + dx, t.y + dy)) { ox = (t.x + dx) * TS + 8 - dx * 5; oy = (t.y + dy) * TS + 8 - dy * 5; break; }
+      torches.push({ x: ox, y: oy, ph: t.ph || 0, poly: null, v: -1 });
+    }
+  }
+
+  // ---------- what the world looks like: one atmosphere per world ----------
+  //            kind of ambient particle, how much of it
+  const ATMO = ['ember', 'glint', 'firefly', 'wisp', 'mote', 'dust', 'dust', 'ember', 'bubble', 'dust', 'bubble', 'rune', 'spark', 'dust', 'mote', 'glint', 'rune'];
+  function ambient(dt, cam) {
+    const kind = ATMO[G.worldIdx] || 'mote', rate = (kind === 'spark' ? 2 : 5) * st.P * dt * 60 / 60 * 6;
+    let n = rate; while (n > 0) {
+      if (n < 1 && rnd() > n) break; n--;
+      const x = cam.x + rnd() * cam.w, y = cam.y + rnd() * cam.h, tx = Math.floor(x / TS), ty = Math.floor(y / TS); if (solidT(tx, ty)) continue;
+      if (kind === 'ember') emit(x, y, rr(-4, 4), rr(-16, -7), rr(1.6, 3), { c: rnd() < .5 ? 2 : 1, wob: 6 });
+      else if (kind === 'glint') emit(x, y, 0, 0, rr(.5, 1.1), { c: 2, blink: 1 });
+      else if (kind === 'firefly') emit(x, y, rr(-5, 5), rr(-5, 5), rr(2, 4), { c: 2, blink: 1, wob: 8 });
+      else if (kind === 'wisp') emit(x, y, rr(-2, 2), rr(-9, -4), rr(1.5, 2.8), { c: 1, wob: 5 });
+      else if (kind === 'mote') emit(x, y, rr(-3, 3), rr(-6, -1), rr(2, 3.5), { c: 2, blink: 1, wob: 3 });
+      else if (kind === 'dust') emit(x, y, rr(2, 7), rr(-1, 2), rr(2, 4), { c: 1, wob: 2 });
+      else if (kind === 'bubble') emit(x, y, 0, rr(-12, -6), rr(1.2, 2.4), { c: 2, wob: 5, s: 2 });
+      else if (kind === 'rune') emit(x, y, 0, rr(-4, -1), rr(1.4, 2.4), { c: 2, blink: 1, s: 2 });
+      else emit(x, y, rr(-20, 20), rr(10, 30), rr(.25, .5), { c: 2, g: 60 });   // sparks fall and die
+    }
+  }
+
+  // ---------- reacting to the match: new effects, pickups, damage, deaths ----------
+  const SEEN = new Map(); let seenGC = 0;
+  const fresh = (sig, now) => { const t = SEEN.get(sig); SEEN.set(sig, now); return t === undefined || now - t > 350; };   // a snapshot re-sends effects: count each once
+  let prev = { items: new Map(), enemies: new Set(), hp: [], chests: [], t: null, over: false, eT: 0 };
+  const CLASSFX = { 11: 'ember', 10: 'glass', 6: 'wisp', 5: 'holy', 15: 'void', 14: 'spark', 7: 'bubble' };   // each warrior's magic keeps its own look
+  function trail(q, dt, now) {
+    const who = q.own && q.own.isPlayer ? CLASSFX[q.own.cls] : null, k = q.kind;
+    if (rnd() > .55 * st.P * 2.2) return;
+    const o = who || (k === 'fire' || k === 'ball' ? 'ember' : k === 'ice' ? 'glass' : k === 'skull' ? 'wisp' : k === 'bolt' ? 'spark' : 'spark');
+    if (o === 'ember') emit(q.x, q.y, rr(-6, 6), rr(-14, -4), rr(.3, .6), { c: rnd() < .5 ? 2 : 1 });
+    else if (o === 'glass') emit(q.x, q.y, rr(-8, 8), rr(-8, 8), rr(.25, .5), { c: 2, g: 20 });
+    else if (o === 'wisp') emit(q.x, q.y, rr(-3, 3), rr(-10, -4), rr(.5, .9), { c: 1, wob: 4 });
+    else if (o === 'holy') emit(q.x, q.y, rr(-5, 5), rr(-5, 5), rr(.4, .7), { c: 2, blink: 1 });
+    else if (o === 'void') emit(q.x, q.y, rr(-10, 10), rr(-10, 10), rr(.3, .5), { c: 1, drag: 3 });
+    else if (o === 'bubble') emit(q.x, q.y, rr(-3, 3), rr(-12, -6), rr(.5, .9), { c: 2, s: 2 });
+    else emit(q.x, q.y, rr(-12, 12), rr(-12, 12), rr(.15, .35), { c: 2 });
+  }
+  function watch(now, dt) {
+    const G = st.g, F = st.F;
+    // effects the game just created
+    for (const f of G.fx) {
+      if (f.k === 'text' || f.k === 'zone' || f.k === 'lob' || f.k === 'ghost') continue;
+      const sig = f.k + (f.x | 0) + ',' + (f.y | 0) + (f.tiles ? f.tiles[0] : '') + (f.ox || '') + (f.d || '');
+      if (!fresh(sig, now)) continue;
+      if (f.k === 'hit') { burst(f.x, f.y, 5, { v0: 20, v1: 60, l0: .12, l1: .3, c: 2 }); }
+      else if (f.k === 'boom') { burst(f.x, f.y, 11, { v0: 20, v1: 80, l0: .25, l1: .6, c: 2, g: 50 }); burst(f.x, f.y, 6, { v0: 8, v1: 30, l0: .5, l1: 1, c: 1, up: -10 }); }
+      else if (f.k === 'dust') burst(f.x, f.y, 4, { v0: 6, v1: 20, l0: .3, l1: .6, c: 1, drag: 2 });
+      else if (f.k === 'spark') burst(f.x, f.y, 4, { v0: 20, v1: 70, l0: .1, l1: .25, c: 2 });
+      else if (f.k === 'ring') ring(f.x, f.y, 10, 55, { c: 2, l: .4, drag: 1.5 });
+      else if (f.k === 'slash') { const d = f.d; burst(f.x + DX[d] * 15, f.y + DY[d] * 15, f.w === 'hammer' || f.w === 'axe' || f.w === 'pick' ? 7 : 3, { v0: 15, v1: 50, l0: .1, l1: .3, c: 2, g: f.w === 'hammer' ? 40 : 0 }); }
+      else if (f.k === 'bolt') { for (const [tx_, ty_] of f.tiles) if (rnd() < .6 * st.P * 2) emit(tx_ * TS + 8, ty_ * TS + 8, rr(-20, 20), rr(-20, 20), rr(.15, .35), { c: 2 }); }
+      else if (f.k === 'flame') { for (const [a, b] of f.tiles) if (rnd() < .5 * st.P * 2) emit(a * TS + 8, b * TS + 10, rr(-4, 4), rr(-18, -8), rr(.4, .8), { c: rnd() < .5 ? 2 : 1 }); }
+      else if (f.k === 'arc') burst((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 3, { v0: 15, v1: 40, l0: .1, l1: .25, c: 2 });
+    }
+    // pickups: an item that disappeared
+    const cur = new Map(); for (const it of G.items) { const k = it.type + '|' + (it.x | 0) + '|' + (it.y | 0); cur.set(k, (cur.get(k) || 0) + 1); }
+    for (const [k, n] of prev.items) if ((cur.get(k) || 0) < n) {
+      const [type, x, y] = k.split('|'), X = +x, Y = +y;
+      if (type === 'gold' || type === 'gem' || type === 'crystal') burst(X, Y, 5, { v0: 8, v1: 26, l0: .3, l1: .6, c: 2, up: -14, blink: 1 });
+      else if (type === 'heart') { burst(X, Y, 7, { v0: 6, v1: 18, l0: .5, l1: .9, c: 2, up: -18 }); addPulse(X, Y, 34, .5); }
+      else if (type === 'stone') { ring(X, Y, 12, 45, { c: 2, l: .5 }); addPulse(X, Y, 50, .6); }
+      else { ring(X, Y, 8, 40, { c: 2, l: .4 }); addPulse(X, Y, 36, .4); }
+    }
+    prev.items = cur;
+    // damage taken, chests opened
+    G.players.forEach((p, i) => { if (prev.hp[i] !== undefined && p.hp < prev.hp[i] - 1) { burst(p.x, p.y - 2, 5, { v0: 20, v1: 55, l0: .12, l1: .3, c: 2 }); addPulse(p.x, p.y, 30, .35); } prev.hp[i] = p.hp; });
+    G.W.chests.forEach((c, i) => { if (prev.chests[i] === 0 && c.state !== 0) { burst(c.x * TS + 8, c.y * TS + 6, 9, { v0: 10, v1: 34, l0: .4, l1: .8, c: 2, up: -16, blink: 1 }); addPulse(c.x * TS + 8, c.y * TS + 8, 44, .5); } prev.chests[i] = c.state; });
+    // enemies that were here a moment ago and are gone
+    const now_ = new Set(G.enemies); for (const e of prev.enemies) if (!now_.has(e) && e.st !== 'dormant') {
+      const big = e.guardian || e.boss;
+      if (big) { burst(e.x, e.y, 36, { v0: 15, v1: 90, l0: .6, l1: 1.5, c: 2, up: -12, blink: 1 }); ring(e.x, e.y, 16, 70, { c: 2, l: .8 }); addPulse(e.x, e.y, 120, 1); }
+      else burst(e.x, e.y, 5, { v0: 8, v1: 28, l0: .25, l1: .5, c: 1, up: -6 });
+    }
+    prev.enemies = now_;
+    // walls and crates that broke
+    if (prev.t && prev.t.length === G.t.length) for (let i = 0; i < G.t.length; i++) if (prev.t[i] !== G.t[i]) {
+      tdirty(); const was = prev.t[i], x = (i % MW) * TS + 8, y = Math.floor(i / MW) * TS + 8;
+      if (was !== T.FLOOR && G.t[i] === T.FLOOR) { burst(x, y, 7, { v0: 15, v1: 55, l0: .3, l1: .7, c: 1, g: 70 }); burst(x, y, 3, { v0: 5, v1: 15, l0: .5, l1: 1, c: 1, drag: 2 }); }
+    }
+    if (!prev.t || prev.t.length !== G.t.length) prev.t = new Uint8Array(G.t.length); prev.t.set(G.t);
+    // victory
+    if (G.over && G.winner && G.winner.isPlayer && !G.stage) { const n = st.P * 2.4; if (rnd() < n) emit(rr(0, VW), rr(0, 40), rr(-8, 8), rr(25, 50), rr(1, 1.8), { c: 2, blink: 1, s: 2 }); }
+    if (seenGC++ % 120 === 0 && SEEN.size > 200) { for (const [k, t] of SEEN) if (now - t > 2000) SEEN.delete(k); }
+  }
+  // a short flash of light that dies away
+  const pulses = []; function addPulse(x, y, r, life) { if (pulses.length < 14) pulses.push({ x, y, r, t: 0, life }); }
+
+  // ---------- the lights for this frame ----------
+  function gather(now, cam, V) {
+    const G = st.g, pal = G.pal, tm = now / 1000, inView = (x, y, r) => x + r > cam.x && x - r < cam.x + cam.w && y + r > cam.y && y - r < cam.y + cam.h;
+    nL = 0; const flash = DISP.flash ? .5 : 1;
+    if (tverSeen !== tver) { tverSeen = tver; for (const t of torches) t.v = -1; }
+    for (const t of torches) {
+      const fl = .82 + .13 * Math.sin(tm * 13 + t.ph * 7) + .07 * Math.sin(tm * 31 + t.ph * 3), R = 78 * (.97 + .03 * fl);
+      if (!inView(t.x, t.y, R)) continue; if (t.v !== tver) { t.poly = visPoly(t.x, t.y, 78); t.v = tver; }
+      addL(t.x, t.y, R, pal[2], fl, t.poly);
+    }
+    for (const p of G.players) if (p.alive && !p.escaped) {
+      if (p.aw) { const pu = .85 + .15 * Math.sin(tm * 9); addL(p.x, p.y, 100 * pu, pal[2], 1 * flash + .2, V.S ? visPoly(p.x, p.y, 100) : null); }
+      else addL(p.x, p.y, 46, pal[2], .5, V.S ? visPoly(p.x, p.y, 46) : null);
+    }
+    for (const q of G.projs) if (inView(q.x, q.y, 50)) { const big = q.kind === 'fire' || q.kind === 'ball' || q.kind === 'bolt' || q.kind === 'cannon' ? 1 : 0; addL(q.x, q.y, big ? 52 : 34, pal[2], .85); }
+    for (const f of G.fx) {
+      if (f.k === 'boom') addL(f.x, f.y, 62, pal[2], Math.min(1, f.t / .2) * flash);
+      else if (f.k === 'bolt') { const u = Math.min(1, f.t / .25); let i = 0; for (const [a, b] of f.tiles) if (i++ % 2 === 0) addL(a * TS + 8, b * TS + 8, 44, pal[2], u * flash); }
+      else if (f.k === 'hit') addL(f.x, f.y, 30, pal[2], Math.min(1, f.t / .12) * .9 * flash);
+      else if (f.k === 'flame') { let i = 0; for (const [a, b] of f.tiles) if (i++ % 2 === 0) addL(a * TS + 8, b * TS + 8, 34, pal[2], .75); }
+      else if (f.k === 'ring') addL(f.x, f.y, 24 + (.35 - f.t) * 150, pal[2], Math.min(1, f.t / .2) * .7 * flash);
+      else if (f.k === 'arc') addL((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 28, pal[2], .7 * flash);
+    }
+    for (let i = pulses.length - 1; i >= 0; i--) { const p = pulses[i]; if (p.t >= p.life) { pulses.splice(i, 1); continue; } addL(p.x, p.y, p.r * (.6 + .4 * p.t / p.life), pal[2], (1 - p.t / p.life) * .9 * flash); }
+    for (const c of G.W.chests) if (c.state === 0 && inView(c.x * TS, c.y * TS, 30)) addL(c.x * TS + 8, c.y * TS + 8, 28, pal[2], .38 + .14 * Math.sin(tm * 3 + c.x));
+    for (const it of G.items) if (inView(it.x, it.y, 40)) {
+      if (it.type === 'stone') addL(it.x, it.y, 38, pal[2], .55 + .3 * Math.sin(tm * 5 + it.x));
+      else if (it.type === 'key' || it.type === 'artifact') addL(it.x, it.y, 32, pal[2], .6);
+      else if (it.type === 'gold' || it.type === 'gem') addL(it.x, it.y, 18, pal[2], .3 + .1 * Math.sin(tm * 6 + it.y));
+    }
+    for (const e of G.enemies) {
+      if (e.portal && inView(e.x, e.y, 70)) { addL(e.x, e.y, 54 + 5 * Math.sin(tm * 4), pal[2], .8); if (rnd() < .5 * st.P * 2) { const a = tm * 5 + rnd() * 6.28, r = rr(6, 14); emit(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, -Math.sin(a) * 12, Math.cos(a) * 12, rr(.4, .8), { c: 2 }); } }
+      else if ((e.guardian || e.boss) && inView(e.x, e.y, 90)) addL(e.x, e.y, 72 + (e.move ? 14 : 0), pal[2], (e.move ? .95 : .55) * (e.move ? flash : 1));
+    }
+    for (const tr of G.W.traps) if ((tr.type === 'spike' || tr.type === 'vent') && (tr.s === 'warning' || tr.s === 'active') && inView(tr.x * TS, tr.y * TS, 40)) addL(tr.x * TS + 8, tr.y * TS + 8, tr.s === 'active' ? 38 : 22 + 14 * Math.min(1, (tm * 3) % 1), pal[2], tr.s === 'active' ? .8 : .5);
+    for (const s of G.W.spawners) if ((s.state === 'warning' || s.state === 'spawning') && inView(s.x * TS, s.y * TS, 40)) addL(s.x * TS + 8, s.y * TS + 8, 36, pal[2], .5 + .3 * Math.sin(tm * 10));
+  }
+  function polyPath(c, pts, k) { c.beginPath(); c.moveTo(pts[0] * k, pts[1] * k); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i] * k, pts[i + 1] * k); c.closePath(); }
+  function light(c, V) {
+    const G = st.g, A = Math.min(.5, V.L * .5), [r, g, b] = rgb(G.pal[0]);
+    dc.globalCompositeOperation = 'source-over'; dc.clearRect(0, 0, dark.width, dark.height); dc.fillStyle = `rgba(${r},${g},${b},${A})`; dc.fillRect(0, 0, dark.width, dark.height);
+    dc.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < nL; i++) { const L = lights[i]; if (L.poly) { dc.save(); polyPath(dc, L.poly, SC); dc.clip(); } dc.globalAlpha = Math.max(0, Math.min(1, L.a)); dc.drawImage(mask, (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) dc.restore(); }
+    dc.globalAlpha = 1;
+    gc.globalCompositeOperation = 'source-over'; gc.clearRect(0, 0, glow.width, glow.height); gc.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < nL; i++) { const L = lights[i]; gc.globalAlpha = Math.max(0, Math.min(1, L.a * .5 * Math.min(1, V.L * 1.6))); if (L.poly) { gc.save(); polyPath(gc, L.poly, SC); gc.clip(); } gc.drawImage(tint(L.col), (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) gc.restore(); }
+    gc.globalAlpha = 1;
+    c.imageSmoothingEnabled = true; c.drawImage(dark, 0, 0, dark.width, dark.height, 0, 0, WW, WH);
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = .6; c.drawImage(glow, 0, 0, glow.width, glow.height, 0, 0, WW, WH);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.imageSmoothingEnabled = false;
+  }
+  function parts(c, dt) {
+    const pal = st.g.pal, tm = performance.now() / 1000; live = 0;
+    for (const p of pool) if (p.on) {
+      p.t += dt; if (p.t >= p.life) { p.on = 0; continue; } live++;
+      p.vy += p.g * dt; if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; }
+      p.x += p.vx * dt + (p.wob ? Math.sin(tm * 3 + p.ph) * p.wob * dt : 0); p.y += p.vy * dt;
+      const u = p.t / p.life; if (p.blink && (Math.floor(tm * 10 + p.ph * 3) % 2) && u > .2) continue;
+      c.fillStyle = u > .75 ? pal[1] : pal[p.c]; c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+    }
+  }
+
+  // ---------- one call per frame, from inside the camera transform ----------
+  let lastT = 0;
+  function draw(c, cam) {
+    if (!on()) { if (st.ready) st.ready = false; return; }
+    const t0 = performance.now();
+    try {
+      const G_ = G; if (st.g !== G_) { st.g = G_; st.ready = false; }
+      if (!st.ready) { st.ready = true; setupTorches(G_); tver++; prev = { items: new Map(), enemies: new Set(), hp: [], chests: [], t: null }; pulses.length = 0; SEEN.clear(); for (const p of pool) p.on = 0; lastT = t0; st.tier = 0; st.cost = 0; st.over = 0; }
+      const dt = Math.min(.05, Math.max(0, (t0 - lastT) / 1000)); lastT = t0; const paused = U.screen === 'pause';
+      const V = lvl(); st.P = V.P; st.F = V.F; st.L = V.L;
+      if (!paused) { for (const p of pulses) p.t += dt; watch(t0, dt); for (const q of G_.projs) trail(q, dt, t0); for (const p of G_.players) if (p.aw && p.alive) { if (rnd() < .9 * V.P * 2.5) emit(p.x + rr(-6, 6), p.y + rr(-4, 8), rr(-6, 6), rr(-26, -10), rr(.5, 1), { c: rnd() < .5 ? 2 : 1, blink: 1 }); } ambient(dt, cam); }
+      if (V.L > 0) { gather(t0, cam, V); light(c, V); }
+      if (V.P > 0 || live) parts(c, paused ? 0 : dt);
+    } catch (e) { st.errors++; if (st.errors === 1) console.warn('FX', e.message); }
+    // keep the cost in check: more than 3 ms a frame for a while means the device is struggling
+    const cost = performance.now() - t0; st.cost += (cost - st.cost) * .05;
+    if (st.cost > 3 && st.tier < 3) { if (++st.over > 90) { st.tier++; st.over = 0; st.cost = 0; } } else st.over = Math.max(0, st.over - 1);
+  }
+  const apply = name => { const p = PRESETS[name]; if (!p) return; Object.assign(DISP, p, { look: name }); st.tier = 0; save(); };
+  const custom = (k, v) => { DISP[k] = v; DISP.look = 'custom'; st.tier = 0; save(); };
+  return { draw, apply, custom, PRESETS, state: st, tdirty, enabled: on };
+})();
