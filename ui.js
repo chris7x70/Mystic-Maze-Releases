@@ -645,6 +645,7 @@ function updateUI(dt) {
   } else if (U.screen === 'quest') { updateQuest();
   } else if (U.screen === 'qsheet') { updateQSheet();
   } else if (U.screen === 'keep') { updateKeep(dt);
+  } else if (U.screen === 'hq') { updateHQ(dt);
   } else if (U.screen === 'camp') { updateCamp();
   } else if (U.screen === 'settings') { updateSettings();
   } else if (U.screen === 'online') { updateOnline();
@@ -684,7 +685,7 @@ function render() {
   ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
-    case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'camp': drawCamp(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
+    case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
     case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
   for (const h of HITS) h.scr = U.screen;

@@ -1,44 +1,16 @@
 'use strict';
 // ===== Mystic Keep and every Quest screen around an expedition, plus the in-stage party display =====
-const KEEPPAL = 12;   // the keep wears the Iron Citadel's colours
+const KEEPPAL = 0;   // the keep wears the Infernal Dungeon's deep reds and golds, like the main menus
 const cname = c => CLASSES[c].name;
 const openPage = (make, back) => { U.camp = { make, back, cur: 0 }; U.screen = 'camp'; sfx('page'); };
 const hero = () => Characters.get(U.qSlot);
 
-// ---------- the keep itself: walk to a door and press A ----------
-const DOORS = [
-  ['GUILD HALL', 60, 40, () => guildPage()], ['ARMORY', 148, 40, () => armoryPage()], ['MERCHANT', 236, 40, () => merchantPage()], ['TRAINING', 324, 40, () => trainPage()],
-  ['VAULT', 80, 216, () => vaultPage()], ['HALL OF LEGENDS', 192, 216, () => hallPage()], ['EXPEDITION GATE', 312, 216, () => gatePage()]
-];
+// ---------- the keep: a menu headquarters (hq.js). Mid-expedition the road page is shown instead ----------
 function openKeep(slot) {
   U.qSlot = slot; const p = hero(); if (!p) return; Expedition.hero = p;
   if (!p.fw) return openPage(foundPage, () => { U.screen = 'qsheet'; });
   if (p.fw.run) return openPage(gatePage, () => { U.screen = 'qsheet'; });   // mid-expedition: no shopping, no rearranging
-  U.keep = U.keep || { x: 192, y: 128, dir: 2, anim: 0 }; U.screen = 'keep'; sfx('ok');
-}
-const doorNear = k => DOORS.find(d => Math.abs(d[1] - k.x) < 26 && Math.abs(d[2] - k.y) < 34);
-function enterDoor(d) { sfx('door'); const make = d[3]; openPage(make, () => { U.screen = 'keep'; }); }
-function updateKeep(dt) {
-  const k = U.keep, [mx, my] = Input.vec();
-  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'qsheet'; sfx('menu'); return; }
-  if (mx || my) { k.x = clamp(k.x + mx * 100 * dt, 24, 360); k.y = clamp(k.y + my * 100 * dt, 44, 212); k.anim += dt; k.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0); } else k.anim = 0;
-  const d = doorNear(k); if (d && (Input.pressed('attack') || Input.pressed('start') || Input.pressed('interact'))) enterDoor(d);
-}
-function drawKeep() {
-  const pal = WORLDS[KEEPPAL].pal, p = hero(), k = U.keep, F = p.fw;
-  rectF(pal[0], 0, 0, VW, VH);
-  ctx.save(); ctx.translate(0, OY); ctx.scale(2, 2);
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) ctx.drawImage(Spr.get(x === 0 || y === 0 || x === 23 || y === 15 || y === 1 || y === 14 ? 'wall' : 'floor', pal, { v: (x * 7 + y * 13) % 4 }), x * 16, y * 16);
-  for (const [name, x, y] of DOORS) { ctx.drawImage(Spr.get('door', pal), x - 16, y - 24, 32, 32); }
-  for (const x of [20, 364]) ctx.drawImage(Spr.get('torch', pal, { f: Math.floor(U.menuT * 6) % 3 }), x - 8, 120);
-  F.comps.forEach((c, i) => ctx.drawImage(Spr.get('warrior', [pal[0], PCOL[i + 1], pal[2]], { cls: c, cos: 0, dir: 2, frame: Math.floor(U.menuT * 2 + i) % 2 }), 150 + i * 70, 112));
-  blit(ctx, Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls: p.cls, cos: p.cos, dir: k.dir === 3 ? 1 : k.dir, frame: k.anim > 0 ? Math.floor(k.anim * 9) % 2 : 0 }), Math.round(k.x - 8), Math.round(k.y - 11), k.dir === 3);
-  ctx.restore();
-  const near = doorNear(k);
-  for (const [label, x, y] of DOORS) { const name = label === 'HALL OF LEGENDS' ? 'HALL' : label === 'EXPEDITION GATE' ? 'GATE' : label, X = x * 2, Y = OY + y * 2 + (y < 100 ? 22 : -76), w = textW(name, 2) + 10, on = near && near[0] === label; rectF(on ? pal[2] : pal[0], X - w / 2, Y - 3, w, 20); T2(name, X, Y, on ? 0 : 2, 2, pal, 'c'); }
-  T2(F.name, 12, 8, 2, 2, pal); T2('GOLD ' + F.bank, VW - 12, 8, 2, 2, pal, 'r');
-  rectF(pal[0], 130, VH - 26, VW - 260, 22);
-  T2(near ? 'PRESS A: ' + near[0] : 'TAP A DOOR OR WALK TO IT', VW / 2, VH - 22, near ? 2 : 1, 2, pal, 'c');
+  U.screen = 'keep'; sfx('ok');
 }
 
 // ---------- the right-hand panel: who or what the chosen row is about ----------
@@ -237,8 +209,7 @@ function drawStageGround() {
 // taps: keep doors, list rows, and the party bars
 cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
-  if (U.screen === 'keep') { const d = DOORS.find(d => Math.abs(d[1] * 2 - x) < 70 && Math.abs(OY + d[2] * 2 - y) < 70); if (d) { Sfx.unlock(); enterDoor(d); } }
-  else if (U.screen === 'camp' && !Backup.open && !Cloud.open) { const C = U.camp, pg = C.make(), row = campLayout(pg, Math.min(C.cur, pg.rows.length - 1)).vis.find(r => y >= r.y && y < r.y + r.h);
+  if (U.screen === 'camp' && !Backup.open && !Cloud.open) { const C = U.camp, pg = C.make(), row = campLayout(pg, Math.min(C.cur, pg.rows.length - 1)).vis.find(r => y >= r.y && y < r.y + r.h);
     if (row && x > PAGE.x && x < PAGE.x + (pg.side || pg.art !== undefined ? 440 : PAGE.w)) { Sfx.unlock(); C.cur = row.i; pg.rows[row.i][2](); } }
   else if (U.screen === 'game' && G && G.stage && y < HUDH) { if (x > 600) Expedition.order(); else { const i = [0, 160, 458].findIndex(a => x >= a && x < a + 150); if (i >= 0) Expedition.take(i); } }
 });
