@@ -293,7 +293,7 @@ HQD.bestiary = {
 // EXPEDITION GATE: last look before the eight stages
 HQD.gate = {
   scene: 'gate', title: 'EXPEDITION GATE',
-  go(p) { Expedition.begin(p); openPage(gatePage, () => { U.screen = 'qsheet'; }); },
+  go(p) { Expedition.begin(p); openRoad(); },
   up(H, p, F, n, lr, A) { if (A) HQD.gate.go(p); },
   draw(s, p, F, H) {
     const party = partyOf(p); panel(12, 132, 744, 214, s);
@@ -317,7 +317,51 @@ function drawHQ() {
 }
 function updateHQ() {
   const H = hqs(), p = hero(), F = p.fw, D = HQD[H.dest];
-  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else backHQ(); return; }
+  if ((Input.pressed('block') || Input.pressed('select')) && H.dest === 'report') return;
+  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'qsheet'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else backHQ(); return; }
   const n = menuNav(), lr = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), A = Input.pressed('attack') || Input.pressed('start');
   D.up(H, p, F, n, lr, A);
 }
+
+// ---------- the road between stages, and the report after each stage ----------
+const openRoad = () => { const H = hqs(); H.dest = 'road'; H.rb = 0; U.abandon = 0; U.screen = 'hq'; sfx('page'); };
+const openReport = () => { const H = hqs(); H.dest = 'report'; U.screen = 'hq'; sfx('page'); };
+HQD.road = {
+  scene: 'gate',
+  get title() { const R = hero().fw.run; return R ? 'STAGE ' + (R.stage + 1) + ' OF 8' : 'THE ROAD'; },
+  acts(p) { return [
+    () => Expedition.play(p),
+    () => { U.screen = 'title'; sfx('ok'); },
+    () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; Expedition.close(false, { win: false }); openKeep(U.qSlot); }]; },
+  up(H, p, F, n, lr, A) { if (!F.run) return openKeep(U.qSlot); if (lr) { H.rb = (H.rb + lr + 3) % 3; U.abandon = 0; sfx('menu'); } if (A) HQD.road.acts(p)[H.rb](); },
+  draw(s, p, F, H) {
+    const R = F.run; if (!R) return 'B: BACK'; const S = R.route[R.stage], O = OBJ[S.type], fam = MODES.find(m => m.id === O.family), party = Fellow.party(p);
+    panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
+    panel(12, 170, 360, 170, s); T2(WORLDS[S.world].name, 192, 180, s.gold, fitK(WORLDS[S.world].name, 340, 3), s.pal, 'c');
+    T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip, 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
+    if (S.mods.length) { plate(40, 306, 304, 24, s.gold, s.red); T2('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 192, 312, s.l, fitK('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 290, 1), s.pal, 'c'); }
+    panel(380, 170, 376, 170, s);
+    party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[i]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');
+      rectF(s.d, 446, y + 28, 288, 12); rectF(hp > .3 ? s.gold : s.l, 448, y + 30, Math.round(284 * Math.max(0, hp)), 8); T2(Math.round(hp * 100) + '%', 740, y + 18, s.dim, 1, s.pal, 'r'); });
+    panel(12, 348, 744, 58, s); T2('CARRIED  ' + R.gold + ' GOLD   ' + R.loot.length + ' ITEMS   SCORE ' + R.score + '   KILLS ' + R.kills, 384, 358, s.l, 2, s.pal, 'c'); T2('LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD, AND ALL EXPERIENCE', 384, 384, s.dim, 1, s.pal, 'c');
+    const bs = [['BEGIN THE STAGE', 12, 330], ['SAVE AND REST', 350, 190], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 548, 208]], acts = HQD.road.acts(p);
+    bs.forEach(([l, x, w], i) => { button(x, 414, w, 56, s, H.rb === i, l, '', fitK(l, w - 24, 3)); hit(x, 414, w, 56, () => { H.rb = i; acts[i](); }); });
+    T2(H.rb === 0 ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : H.rb === 1 ? 'RETURN LATER, RIGHT HERE' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
+    return 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK';
+  }
+};
+HQD.report = {
+  scene: 'hall',
+  get title() { const r = G.report; return r.done ? (r.win ? 'VICTORY' : 'DEFEAT') : r.win ? 'STAGE CLEARED' : 'STAGE LOST'; },
+  go() { const r = G.report; if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
+  up(H, p, F, n, lr, A) { if (A) HQD.report.go(); },
+  draw(s, p, F, H) {
+    const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.win ? '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
+    [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; plate(x, 170, 168, 64, s.stone, s.lo); T2(k, x + 84, 178, s.dim, 1, s.pal, 'c'); T2(String(v), x + 84, 198, s.l, 3, s.pal, 'c'); });
+    const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
+    if (r.done) { L.push([r.win ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
+    let y = 244; L.forEach(([k, v]) => { T2(k, 384, y, s.gold, 2, s.pal, 'c'); const ls = wrap(v, 700).slice(0, 2); ls.forEach((l, i) => T2(l, 384, y + 20 + i * 16, s.l, 1, s.pal, 'c')); y += 28 + ls.length * 16; });
+    if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 300, s.dim, 2, s.pal, 'c');
+    actBtn(s, 264, 458, 240, 46, 'CONTINUE', true, () => HQD.report.go()); return 'A: CONTINUE';
+  }
+};

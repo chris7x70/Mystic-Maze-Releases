@@ -9,7 +9,7 @@ const hero = () => Characters.get(U.qSlot);
 function openKeep(slot) {
   U.qSlot = slot; const p = hero(); if (!p) return; Expedition.hero = p;
   if (!p.fw) return openPage(foundPage, () => { U.screen = 'qsheet'; });
-  if (p.fw.run) return openPage(gatePage, () => { U.screen = 'qsheet'; });   // mid-expedition: no shopping, no rearranging
+  if (p.fw.run) return openRoad();   // mid-expedition: no shopping, no rearranging
   U.screen = 'keep'; sfx('ok');
 }
 
@@ -163,7 +163,7 @@ function gatePage() {
 }
 function reportPage() {
   const r = G.report, p = hero();
-  const go = () => { if (r.done) { U.keep = null; openKeep(U.qSlot); } else openPage(gatePage, () => { U.screen = 'qsheet'; }); };
+  const go = () => { if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); };
   const info = [(r.win ? 'STAGE ' + r.stage + ' CLEARED' : G.why) + '  -  ' + WORLDS[r.world].name, 'SCORE ' + r.score + '   GOLD ' + r.gold + '   XP ' + r.xp + '   MONSTERS ' + r.kills];
   if (r.levels.length) info.push('LEVEL UP: ' + r.levels.join(', '));
   if (r.loot.length) info.push('FOUND: ' + r.loot.join(', '));
@@ -171,7 +171,7 @@ function reportPage() {
   if (r.done) { info.push(r.win ? 'THE FELLOWSHIP IS HOME! ' + r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED.' : 'THE EXPEDITION IS LOST. YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE.'); if (r.recruited.length) info.push('NEW RECRUITS: ' + r.recruited.join(', ')); }
   return { title: r.done ? (r.win ? 'VICTORY' : 'DEFEAT') : 'ONWARD', info, back: go, rows: [['CONTINUE', '', go]] };
 }
-function stageOver() { openPage(reportPage, () => { openKeep(U.qSlot); }); U.tseed = Math.floor(Math.random() * 99999) + 1; }
+function stageOver() { openReport(); U.tseed = Math.floor(Math.random() * 99999) + 1; }
 
 // ---------- boss fights: any named boss, any warrior ----------
 function bossMenuPage() {

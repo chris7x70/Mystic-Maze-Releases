@@ -547,7 +547,7 @@ function updateStagePause() {
   else if (U.pauseCur === 1) { Expedition.switchNext(); U.screen = 'game'; }
   else if (U.pauseCur === 2) Expedition.order();
   else if (U.pauseCur === 3) { openPauseSettings(); return; }
-  else if (U.pauseCur === 4) openPage(gatePage, () => { U.screen = 'qsheet'; });
+  else if (U.pauseCur === 4) openRoad();
   else if (!U.quitAll) U.quitAll = 1;
   else { U.quitAll = 0; G.over = true; Expedition.close(false, {}); U.keep = null; openKeep(U.qSlot); }
   sfx('ok');
