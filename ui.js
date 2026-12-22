@@ -169,7 +169,7 @@ function drawGame() {
   // projectiles
   for (const q of G.projs) drawProj(q);
   // Battle Lock reticle: four small corners around the foe you are facing
-  if (DISP.lock && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hx = X + sx * r - (sx > 0 ? 4 : 0), vy = Y + sy * r - (sy > 0 ? 4 : 0); rectF(pal[0], hx - 1, Y + sy * r - 1 + (sy > 0 ? 0 : 0), 7, 4); rectF(pal[0], X + sx * r - 1, vy - 1, 4, 7); rectF(col, hx, Y + sy * r - (sy > 0 ? 1 : 0), 5, 2); rectF(col, X + sx * r - (sx > 0 ? 1 : 0), vy, 2, 5); } }
+  if ((DISP.lock || G.lockPin) && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hx = X + sx * r - (sx > 0 ? 4 : 0), vy = Y + sy * r - (sy > 0 ? 4 : 0); rectF(pal[0], hx - 1, Y + sy * r - 1 + (sy > 0 ? 0 : 0), 7, 4); rectF(pal[0], X + sx * r - 1, vy - 1, 4, 7); rectF(col, hx, Y + sy * r - (sy > 0 ? 1 : 0), 5, 2); rectF(col, X + sx * r - (sx > 0 ? 1 : 0), vy, 2, 5); } }
   for (const f of G.fx) drawFx(f);
   if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: VW / z, h: MH * TS / z });
   c.restore();
@@ -547,9 +547,9 @@ function drawQSheet() {
 function drawControls() {
   const pal = WORLDS[U.world].pal;
   page(U.world, 'CONTROLS', 104, 28, 560, 484);
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A / R2', 'MAIN WEAPON  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['R1', 'PICKED-UP WEAPON'], ['L2', 'DEFEND'], ['START', 'MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON  UP/DOWN: ORDERS'], ['STICK CLICK', 'QUEST: SWITCH WARRIOR'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
-  rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 28, 2, 2, pal); T2(r[1], 330, 118 + i * 28, 1, textW(r[1], 2) > 330 ? 1 : 2, pal); });
-  T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'MAIN ATTACK  HOLD: CHARGE'], ['X', 'SPECIAL  HOLD: BIG/ULT'], ['B', 'ALTERNATE ITEM / WEAPON'], ['Y', 'USE / OPEN'], ['LT', 'DEFEND'], ['RT', 'TAP: SWITCH TARGET  HOLD: LOCK ON'], ['R1', 'TARGET LOCK ON / OFF'], ['L1', 'COMPANION ORDER'], ['START', 'ZOOM'], ['SELECT', 'MENU'], ['R STICK', 'LEFT/RIGHT: SWITCH WARRIOR / WEAPON'], ['STICK CLICK', 'QUEST: SWITCH WARRIOR'], ['KEYBOARD', 'ARROWS  Z X C V  G LOCK  H TARGET'], ['IN MENUS', 'A OK  B BACK  START OK']];
+  rows.forEach((r, i) => { T2(r[0], 130, 92 + i * 24, 2, 2, pal); T2(r[1], 300, 92 + i * 24, 1, textW(r[1], 2) > 360 ? 1 : 2, pal); });
+  T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 458, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 484, 1, 2, pal, 'c');
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
 const stagePauseRows = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'HUD: ' + hudName(), 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];

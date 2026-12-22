@@ -202,19 +202,27 @@ function makePlayer(i, cls, cos, ai) {
 }
 function humanControl() {
   const [mx, my] = Input.vec();
-  return { mx, my, attack: Input.down('attack'), block: Input.down('block'), swap: Input.pressed('nextw') ? 1 : Input.pressed('prevw') ? -1 : 0, spec: Input.down('swap'), alt: Input.down('alt'), interact: Input.pressed('interact') };
+  return { mx, my, attack: Input.down('attack'), block: Input.down('block'), swap: Input.pressed('nextw') ? 1 : Input.pressed('prevw') ? -1 : 0, spec: Input.down('swap'), alt: Input.down('alt'), interact: Input.pressed('interact'), tgt: Input.down('tgt'), lockt: Input.pressed('lockt') };
 }
 // the target Battle Lock would face: nearest foe in sight, lined-up foes first. Returns a direction 0..3, or -1 for none.
-function lockAim(p) {
-  const LOCK_R = 7 * TS; let best = null, bs = 1e9;
+function lockFoes(p) {
   const foes = [];
   for (const e of G.enemies) if (e.hp > 0 && e.st !== 'dormant' && !e.hidden && !e.portalClosed) foes.push(e);
   for (const q of G.players) if (q !== p && q.alive && !q.escaped && !q.aw && !allied(p, q) && !(q.out)) foes.push(q);
+  return foes.filter(e => { const d = Math.hypot(e.x - p.x, e.y - p.y); return d <= 7 * TS && d >= 1 && sightClear(tx(p), ty(p), tx(e), ty(e)); }).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+}
+function cycleTarget(p) {   // RT tap: pin the next foe in reach, nearest first
+  const f = lockFoes(p); if (!f.length) { G.lockPin = null; return; }
+  const i = f.indexOf(G.lockPin); G.lockPin = f[(i + 1) % f.length]; G.lockT = G.lockPin; G.lockV = G.time + 1.5; sfx('menu');
+}
+function lockAim(p) {
+  const LOCK_R = 7 * TS; let best = null, bs = 1e9;
+  const foes = lockFoes(p); if (G.lockPin && foes.indexOf(G.lockPin) < 0) G.lockPin = null;
   for (const e of foes) {
     const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy); if (d > LOCK_R || d < 1) continue;
     if (!sightClear(tx(p), ty(p), tx(e), ty(e))) continue;
     const o = octOf(dx, dy), perp = Math.abs(dx * DY[o] - dy * DX[o]) * DSP[o];   // how far the foe sits off the nearest of the eight lines
-    const s = d + Math.min(perp, 24) * 2.5 - (G.lockT === e ? 24 : 0) + (e.guardian || e.boss ? -6 : 0);   // lined-up foes first; stick with the current target unless another is clearly better
+    const s = d + Math.min(perp, 24) * 2.5 - (G.lockT === e ? 24 : 0) - (G.lockPin === e ? 1000 : 0) + (e.guardian || e.boss ? -6 : 0);   // lined-up foes first; stick with the current target unless another is clearly better
     if (s < bs) { bs = s; best = e; }
   }
   G.lockT = best; if (!best) return -1;
@@ -241,8 +249,14 @@ function updatePlayer(p, dt) {
   // hold attack to lock aim: strafe and back-pedal without turning
   if (ctl.attack && canAct && !p.blocking && !p.ai) p.holdT = (p.holdT || 0) + dt; else p.holdT = 0;
   p.aimLock = p.holdT > .18;
+  // target keys: R1 turns auto-targeting on/off; RT taps switch the target, holding RT locks on to it
+  if (!p.ai) {
+    if (ctl.lockt) { p.lockOff = !p.lockOff; if (p.lockOff) G.lockPin = null; floatText(p.x, p.y - 16, p.lockOff ? 'TARGET LOCK OFF' : 'TARGET LOCK ON', 2); sfx('menu'); }
+    if (ctl.tgt) { p.tgtT = (p.tgtT || 0) + dt; if (p.tgtT > .25 && canAct && !p.blocking) { const d = lockAim(p); if (d >= 0) { G.lockPin = G.lockT; p.dir = d < 4 ? d : (DCOMP[d].includes(p.dir) ? p.dir : DCOMP[d][1]); p.aim = d; p.aimLock = true; } } }
+    else { if (p.tgtT > 0 && p.tgtT <= .25) cycleTarget(p); p.tgtT = 0; }
+  }
   // Battle Lock: any attack or magic button turns you to face the best target in reach, so you only have to position
-  if (!p.ai && typeof DISP !== 'undefined' && DISP.lock && canAct && !p.blocking && (ctl.attack || ctl.spec || ctl.alt)) { const d = lockAim(p); if (d >= 0) { p.dir = d < 4 ? d : (DCOMP[d].includes(p.dir) ? p.dir : DCOMP[d][1]); p.aim = d; p.aimLock = true; } }
+  if (!p.ai && typeof DISP !== 'undefined' && DISP.lock && !p.lockOff && canAct && !p.blocking && (ctl.attack || ctl.spec || ctl.alt)) { const d = lockAim(p); if (d >= 0) { p.dir = d < 4 ? d : (DCOMP[d].includes(p.dir) ? p.dir : DCOMP[d][1]); p.aim = d; p.aimLock = true; } }
   let mx = ctl.mx, my = ctl.my;
   // 8-way aim: the stick or keys, snapped to the nearest of eight directions, point attacks and spells (frozen while aim-lock or block is held)
   if ((mx || my) && canAct && !p.blocking && !p.aimLock && !p.ai) p.aim = octOf(mx, my);

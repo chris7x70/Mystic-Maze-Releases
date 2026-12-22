@@ -41,7 +41,7 @@ const Input = (() => {
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     KeyZ: 'attack', KeyJ: 'attack', Space: 'attack', KeyX: 'block', KeyK: 'block', ShiftLeft: 'block', ShiftRight: 'block',
     KeyC: 'swap', KeyL: 'swap', Tab: 'swap', KeyV: 'interact', KeyI: 'interact', KeyE: 'interact',
-    Enter: 'start', Escape: 'select', KeyQ: 'prevw', KeyR: 'alt', KeyT: 'orup', KeyF: 'ordn'
+    Enter: 'start', Escape: 'select', KeyQ: 'prevw', KeyR: 'alt', KeyT: 'orup', KeyF: 'ordn', KeyG: 'lockt', KeyH: 'tgt'
   };
   // Android KeyEvent codes (handheld gamepads such as MagicX)
   const NAT = {
@@ -83,7 +83,20 @@ const Input = (() => {
       const b = i => { const x = p.buttons[i]; return !!x && (x.pressed || x.value > .5); };
       const add = n => src.pad.add(n);
       padName = p.id; any = true;
-      if (std) {
+      const inMatch = typeof U !== 'undefined' && U.screen === 'game';
+      if (std && inMatch) {
+        // in a match: A attack, X special, B alternate item, Y use/open, LT defend, RT target (tap: switch, hold: lock on), R1 lock on/off, L1 battle order, START zoom, SELECT menu
+        if (b(0)) add('attack'); if (b(2)) add('swap'); if (b(1)) add('alt'); if (b(3)) add('interact');
+        if (b(4)) add('ordn'); if (b(5)) add('lockt'); if (b(6)) add('block'); if (b(7)) add('tgt');
+        if (b(8) || b(16)) add('start'); if (b(9)) add('select');
+        const quest = typeof G !== 'undefined' && G && G.stage;
+        if (b(10) || b(11)) { if (quest) add('swchar'); else { if (b(10)) add('swap'); if (b(11)) add('interact'); } }
+        for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block');
+        if (b(12)) add('up'); if (b(13)) add('down'); if (b(14)) add('left'); if (b(15)) add('right');
+        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];
+        // right stick left/right: switch warrior in a quest stage, cycle weapons elsewhere
+        const rx = p.axes[2] || 0; if (Math.abs(rx) > .7) { if (!rsHeld) add(rx > 0 ? 'nextw' : 'prevw'); rsHeld = 1; } else if (Math.abs(rx) < .4) rsHeld = 0;
+      } else if (std) {
         if (b(0)) add('attack'); if (b(1)) add('block'); if (b(2)) add('swap'); if (b(3)) add('interact');
         if (b(4)) add('prevw'); if (b(5)) add('alt'); if (b(6)) add('block'); if (b(7)) add('attack');
         if (b(8)) add('select'); if (b(9) || b(16)) add('start');
