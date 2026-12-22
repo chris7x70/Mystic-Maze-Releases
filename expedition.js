@@ -210,6 +210,10 @@ function allyThink(p) {
           if (s < bestS) { bestS = s; goal = [a, b]; }
         }
       }
+      if (order === 'DEFEND' && !(ranged && ab0.g !== 'melee' && ab0.g !== 'cleave')) {   // bodyguards plant themselves between the leader and the threat
+        const ex = tx(e), ey = ty(e);
+        if (Math.abs(ex - lx) + Math.abs(ey - ly) > 2) { const gx = lx + Math.sign(ex - lx), gy = ly + Math.sign(ey - ly), gi = idx(gx, gy); if (gx > 0 && gy > 0 && gx < MW && gy < MH && B.dist[gi] >= 0) goal = [gx, gy]; }
+      }
       if (p.hp < p.maxhp * (order === 'ATTACK' ? .18 : .3) && order !== 'HOLD') { goal = [lx, ly]; kind = 'flee'; }   // badly hurt: fall back to the leader and only swat what blocks the way
     }
     else if (far > (order === 'DEFEND' ? 1 : 2)) goal = [lx, ly];

@@ -168,7 +168,7 @@ function drawGame() {
   // projectiles
   for (const q of G.projs) drawProj(q);
   // Battle Lock reticle: four small corners around the foe you are facing
-  if (DISP.lock && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rectF(col, X + sx * r - (sx > 0 ? 2 : 0), Y + sy * r, 3, 1); rectF(col, X + sx * r, Y + sy * r - (sy > 0 ? 2 : 0), 1, 3); } }
+  if (DISP.lock && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hx = X + sx * r - (sx > 0 ? 4 : 0), vy = Y + sy * r - (sy > 0 ? 4 : 0); rectF(pal[0], hx - 1, Y + sy * r - 1 + (sy > 0 ? 0 : 0), 7, 4); rectF(pal[0], X + sx * r - 1, vy - 1, 4, 7); rectF(col, hx, Y + sy * r - (sy > 0 ? 1 : 0), 5, 2); rectF(col, X + sx * r - (sx > 0 ? 1 : 0), vy, 2, 5); } }
   for (const f of G.fx) drawFx(f);
   if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: VW / z, h: MH * TS / z });
   c.restore();
