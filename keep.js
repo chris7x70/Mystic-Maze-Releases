@@ -1,6 +1,6 @@
 'use strict';
 // ===== Mystic Keep and every Quest screen around an expedition, plus the in-stage party display =====
-const KEEPPAL = 0;   // the keep wears the Infernal Dungeon's deep reds and golds, like the main menus
+let KEEPPAL = 0;   // the keep wears the same world colours as the menus: the last stage played (kept in step with U.world every frame)
 const cname = c => CLASSES[c].name;
 const openPage = (make, back) => { U.camp = { make, back, cur: 0 }; U.screen = 'camp'; sfx('page'); };
 const hero = () => Characters.get(U.qSlot);

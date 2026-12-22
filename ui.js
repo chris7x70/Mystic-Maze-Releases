@@ -703,6 +703,7 @@ function updateUI(dt) {
   }
 }
 function render() {
+  KEEPPAL = U.world | 0;   // the keep and its pages wear the menus' world colours
   applyHudLayout(); ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
