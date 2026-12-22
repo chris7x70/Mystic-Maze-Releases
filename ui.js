@@ -549,16 +549,18 @@ function drawControls() {
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
-const stagePauseRows = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
+const stagePauseRows = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'HUD: ' + hudName(), 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
 function updateStagePause() {
-  const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 6) % 6; U.quitAll = 0; sfx('menu'); }
+  const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 7) % 7; U.quitAll = 0; sfx('menu'); }
   if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; return; }
+  if (U.pauseCur === 4 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
   if (!Input.pressed('attack')) return;
   if (U.pauseCur === 0) U.screen = 'game';
   else if (U.pauseCur === 1) { Expedition.switchNext(); U.screen = 'game'; }
   else if (U.pauseCur === 2) Expedition.order();
   else if (U.pauseCur === 3) { openPauseSettings(); return; }
-  else if (U.pauseCur === 4) openRoad();
+  else if (U.pauseCur === 4) { toggleHud(); return; }
+  else if (U.pauseCur === 5) openRoad();
   else if (!U.quitAll) U.quitAll = 1;
   else { U.quitAll = 0; G.over = true; Expedition.close(false, {}); U.keep = null; openKeep(U.qSlot); }
   sfx('ok');
@@ -568,8 +570,8 @@ function drawPause() {
   const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
 }
 function drawPauseBox(pal) {
-  if (G.stage) { box(214, 116, 340, 296, pal); T2('MENU', VW / 2, 130, 2, 3, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 174 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 160, 280, 206, pal); T2('MENU', VW / 2, 176, 2, 4, pal, 'c');
-  ['RESUME', 'SETTINGS', 'QUIT MATCH'].forEach((s, i) => { const y = 236 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
+  if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 158 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
+  ['RESUME', 'SETTINGS', 'HUD: ' + hudName(), 'QUIT MATCH'].forEach((s, i) => { const y = 216 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
 }
 // championship standings between rounds, and the podium at the end
 function drawSeries(s) {
@@ -689,9 +691,10 @@ function updateUI(dt) {
     if (G.over && G.endT > 2.2) { U.screen = 'results'; if (G.quest) QuestSession.finish(G); scoreRound(); postResult(); }
   } else if (U.screen === 'pause') {
     if (G.stage) return updateStagePause();
-    const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 3) % 3; sfx('menu'); }
+    const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 4) % 4; sfx('menu'); }
     if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; }
-    if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else if (U.pauseCur === 1) { openPauseSettings(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
+    if (U.pauseCur === 2 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
+    if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else if (U.pauseCur === 1) { openPauseSettings(); return; } else if (U.pauseCur === 2) { toggleHud(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
   } else if (U.screen === 'results') {
     if (Input.pressed('attack') || Input.pressed('start')) leaveResults();
   }

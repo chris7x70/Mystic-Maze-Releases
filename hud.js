@@ -5,6 +5,8 @@
 const HUD_TOP = 56, HUD_BOT = 48;
 function hudMobile() { return !!(window.MMNative || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)); }
 function hudMode() { return DISP.hud === 'slim' || DISP.hud === 'full' ? DISP.hud : (hudMobile() ? 'slim' : 'full'); }
+const hudName = () => hudMode() === 'full' ? 'FULL' : 'SLIM';
+function toggleHud() { DISP.hud = hudMode() === 'full' ? 'slim' : 'full'; saveDisp(); sfx('menu'); }
 const hudMe = () => G.players[G.follow !== undefined ? G.follow : (G.me || 0)] || G.players[0];
 function hudOthers() {
   if (!G || !G.players) return [];
