@@ -122,7 +122,9 @@ const MSE = (() => {
   }
 
   // ---------- Mystic Music Sequence: validator + compiler ----------
-  const CHANNELS = ['pulse1', 'pulse2', 'triangle', 'noise', 'aux'];
+  const CHANNELS = ['pulse1', 'pulse2', 'triangle', 'noise', 'aux', 'x1', 'x2', 'x3'];
+  // x1-x3 are the Super engine's orchestral voices (ignored by the chip engine). Instruments are Super-engine voice names; an event may carry chord: [semitones above]
+  const XINST = ['strings', 'warm_pad', 'murk_pad', 'choir', 'ghost_voice', 'flute_breath', 'harp_pluck', 'glass_bell', 'music_box', 'crystal_bell', 'soft_organ', 'hollow_organ', 'royal_lead', 'dark_lead', 'victory_brass', 'arcane_pluck'];
   function validate(song) {
     const E = []; const err = m => E.push(m);
     if (!song || typeof song !== 'object') return ['song must be an object'];
@@ -134,8 +136,9 @@ const MSE = (() => {
     let bars = -1;
     for (const ch in song.channels) {
       if (!CHANNELS.includes(ch)) { err('unknown channel ' + ch); continue; }
-      const c = song.channels[ch], inst = INST[c.instrument]; const isDrum = ch === 'noise';
-      if (isDrum) { if (!NOISE_INST[c.instrument]) err(ch + ': instrument must be a noise instrument (battle_drums/drumkit/battle_snare/war_drum/metallic_hat)'); }
+      const c = song.channels[ch], isX = ch[0] === 'x', inst = isX ? { type: 'pulse' } : INST[c.instrument]; const isDrum = ch === 'noise';
+      if (isX) { if (!XINST.includes(c.instrument)) err(ch + ': unknown super voice ' + c.instrument); }
+      else if (isDrum) { if (!NOISE_INST[c.instrument]) err(ch + ': instrument must be a noise instrument (battle_drums/drumkit/battle_snare/war_drum/metallic_hat)'); }
       else if (!inst) err(ch + ': unknown instrument ' + c.instrument);
       else if (inst.type === 'noise') err(ch + ': noise instrument on a tonal channel');
       else if (ch !== 'aux' && ((ch === 'triangle') !== (inst.type === 'triangle'))) err(ch + ': instrument type ' + inst.type + ' not allowed on this channel');
@@ -155,8 +158,8 @@ const MSE = (() => {
           if (st < prevEnd) err(w + ': overlaps previous event on the same channel');
           prevEnd = st + du;
           if (isDrum) { if (!DRUM[nt]) err(w + ': unknown drum "' + nt + '" (KCK SNR HAT OHT TOM CRS)'); }
-          else { const m = midiOf(nt); const tri = ch === 'triangle' || (inst && inst.type === 'triangle'); const r = tri ? RANGE.triangle : RANGE.pulse; if (m == null) err(w + ': bad note "' + nt + '"'); else if (m < r[0] || m > r[1]) err(w + ': note ' + nt + ' outside range for ' + ch); }
-          if (op !== undefined) { if (typeof op !== 'object' || Array.isArray(op)) err(w + ': opts must be an object'); else for (const k in op) { if (!['vol', 'slide', 'arp'].includes(k)) err(w + ': unknown option ' + k); } if (op && op.slide && midiOf(op.slide) == null) err(w + ': bad slide note'); if (op && op.vol != null && !(op.vol >= 0 && op.vol <= 1)) err(w + ': vol 0..1'); if (op && op.arp && !(Array.isArray(op.arp) && op.arp.every(x => Number.isInteger(x) && x >= -24 && x <= 24))) err(w + ': arp must be semitone ints'); }
+          else { const m = midiOf(nt); const tri = ch === 'triangle' || (inst && inst.type === 'triangle'); const r = isX ? [36, 107] : tri ? RANGE.triangle : RANGE.pulse; if (m == null) err(w + ': bad note "' + nt + '"'); else if (m < r[0] || m > r[1]) err(w + ': note ' + nt + ' outside range for ' + ch); }
+          if (op !== undefined) { if (typeof op !== 'object' || Array.isArray(op)) err(w + ': opts must be an object'); else for (const k in op) { if (!['vol', 'slide', 'arp', 'chord'].includes(k)) err(w + ': unknown option ' + k); } if (op && op.slide && midiOf(op.slide) == null) err(w + ': bad slide note'); if (op && op.vol != null && !(op.vol >= 0 && op.vol <= 1)) err(w + ': vol 0..1'); if (op && op.chord && !(isX && Array.isArray(op.chord) && op.chord.length <= 3 && op.chord.every(x => Number.isInteger(x) && x >= 1 && x <= 24))) err(w + ': chord must be up to 3 semitone offsets, on x voices only'); if (op && op.arp && !(Array.isArray(op.arp) && op.arp.every(x => Number.isInteger(x) && x >= -24 && x <= 24))) err(w + ': arp must be semitone ints'); }
         });
       }
     }
@@ -170,12 +173,13 @@ const MSE = (() => {
   const compiled = {}; const SONGS = {}; const INAME = new Map(); for (const k in INST) INAME.set(INST[k], k);
   function compile(song) {
     const spb = song.stepsPerBeat || 4, bpb = song.beatsPerBar || 4, L = spb * bpb, bars = Object.values(song.channels)[0].order.length;
-    const ch = {};
+    const ch = {}, xch = {};
     for (const k in song.channels) {
-      const c = song.channels[k], inst = INST[c.instrument] || null, drums = k === 'noise';
+      const c = song.channels[k], isX = k[0] === 'x', inst = isX ? null : INST[c.instrument] || null, drums = k === 'noise';
+      if (isX) { xch[k] = { inst: null, sse: c.instrument, drums: false, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: midiOf(nt), op: op || {} }))) }; continue; }
       ch[k] = { inst, drums, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: drums ? nt : midiOf(nt), op: op || {} }))) };
     }
-    return { id: song.id, bpm: song.bpm, L, bars, spb, loopStart: song.loopStartBar || 0, loopEnd: song.loopEndBar == null ? bars : song.loopEndBar, loop: song.loop !== false, sync: song.sync || '', ch, title: song.title || song.id, state: song.state || '' };
+    return { id: song.id, bpm: song.bpm, L, bars, spb, loopStart: song.loopStartBar || 0, loopEnd: song.loopEndBar == null ? bars : song.loopEndBar, loop: song.loop !== false, sync: song.sync || '', ch, xch, title: song.title || song.id, state: song.state || '' };
   }
   function register(song) { const e = validate(song); if (e.length) { console.warn('[MSE] song "' + (song && song.id) + '" rejected:\n' + e.join('\n')); return e; } SONGS[song.id] = song; compiled[song.id] = compile(song); return []; }
 
@@ -192,12 +196,12 @@ const MSE = (() => {
   }
   function scheduleStep() {
     const s = P.song, t = P.nextT, sd = stepDur(s);
-    const sup = S.mix === 'super' && typeof SSE !== 'undefined', chs = sup ? (s._sup || (s._sup = Object.assign({}, s.ch, SSE.orchestrate(s, i => INAME.get(i))))) : s.ch;
+    const sup = S.mix === 'super' && typeof SSE !== 'undefined', chs = sup ? (s._sup || (s._sup = Object.assign({}, s.ch, s.xch && Object.keys(s.xch).length ? s.xch : SSE.orchestrate(s, i => INAME.get(i))))) : s.ch;
     for (const k in chs) {
       const c = chs[k]; const evs = c.bars[P.bar]; if (!evs) continue;
       for (const ev of evs) if (ev.st === P.step) {
         if (S.chip === 'strict' && P.muteUntil[k] > t) continue;           // strict mode: sfx steals pulse2 / noise
-        if (sup) { const ov = c.vol * (ev.op.vol == null ? 1 : ev.op.vol); if (c.drums) { if (SSE.drum(ac, musicIn, t, ev.n, ov)) continue; } else { const nm = c.sse || INAME.get(c.inst); if (SSE.has(nm) && SSE.note(ac, musicIn, k, t, Math.max(.03, ev.du * sd * (nm === 'triangle_bass' || c.sse ? .98 : .94)), nm, ev.n, ov, ev.op.slide ? { slide: 1, slideMidi: midiOf(ev.op.slide) } : null)) continue; } }
+        if (sup) { const ov = c.vol * (ev.op.vol == null ? 1 : ev.op.vol); if (c.drums) { if (SSE.drum(ac, musicIn, t, ev.n, ov)) continue; } else { const nm = c.sse || INAME.get(c.inst); if (SSE.has(nm)) { const dd = Math.max(.03, ev.du * sd * (nm === 'triangle_bass' || c.sse ? .98 : .94)), sl = ev.op.slide ? { slide: 1, slideMidi: midiOf(ev.op.slide) } : null; if (SSE.note(ac, musicIn, k, t, dd, nm, ev.n, ov, sl)) { if (ev.op.chord) for (const off of ev.op.chord) SSE.note(ac, musicIn, k, t, dd, nm, ev.n + off, ov, sl); continue; } } } }
         const dest = chBus[k], dur = ev.du * sd;
         if (c.drums) { drum(dest, t, ev.n, c.vol * (ev.op.vol == null ? 1 : ev.op.vol)); }
         else { const i = c.inst, o = { midi: ev.n, vol: i.vol * c.vol * (ev.op.vol == null ? 1 : ev.op.vol), env: i.env, wave: i.type === 'triangle' ? 'triangle' : 'pulse', duty: i.duty, vib: i.vib, pitch: i.pitch, slideTo: ev.op.slide ? midiOf(ev.op.slide) : null, arp: ev.op.arp, arpStep: Math.min(.05, sd / 2) }; tone(dest, t, Math.max(.02, dur * (i.type === 'triangle' ? .98 : .94)), o); }
@@ -236,6 +240,7 @@ const MSE = (() => {
     const b = compiled[e.id]; if (!b) return null;
     const v = Object.assign({}, b, { id: key, bpm: e.bpm || b.bpm, ch: {}, _sup: null });
     for (const k in b.ch) { const c = b.ch[k]; const inst = e.inst && e.inst[k] ? INST[e.inst[k]] : c.inst; v.ch[k] = Object.assign({}, c, { inst, bars: c.drums || !e.tr ? c.bars : c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) }); }
+    v.xch = {}; for (const k in (b.xch || {})) { const c = b.xch[k]; v.xch[k] = Object.assign({}, c, { bars: e.tr ? c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) : c.bars }); }
     compiled[key] = v; return key;
   }
   // each mood has its own arrangement of every song: Decaf sets are stored as "d" + the set name
