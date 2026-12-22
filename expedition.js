@@ -234,8 +234,12 @@ function allyThink(p) {
     if (kind !== 'fight' && order !== 'HOLD') {
       let bd = 1e9; for (const q of G.players) if (q.team === 0 && !q.alive && !q.escaped && (q.revived || 0) < 1) { const d = B.dist[idx(tx(q), ty(q))]; if (d >= 0 && d < 16 && d < bd) { bd = d; goal = [tx(q), ty(q)]; kind = 'revive'; } }
     }
+    // chests close to the party are worth the time when nothing threatens: companions open them
+    if (kind !== 'fight' && kind !== 'revive' && order !== 'HOLD' && order !== 'CAREFUL') {
+      let bd = 7; for (const ch of G.W.chests) if (ch.state === 0) { const d = B.dist[idx(ch.x, ch.y)]; if (d >= 0 && d < bd && Math.abs(ch.x - lx) + Math.abs(ch.y - ly) < 10) { bd = d; goal = [ch.x, ch.y]; kind = 'chest'; } }
+    }
     // pick up what lies close to the party: treasure always, hearts when hurt
-    if (kind !== 'fight') {
+    if (kind !== 'fight' && kind !== 'chest') {
       let bestV = 0;
       for (const it of G.items) {
         const t = it.type; const v = t === 'heart' ? (p.hp < p.maxhp * .7 ? 3 : 0) : (t === 'gold' || t === 'gem') ? 1 : (t === 'power' || t === 'range' || t === 'boots' || t === 'shieldrune' || t === 'divine') ? 1.5 : 0;
