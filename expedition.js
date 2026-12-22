@@ -105,7 +105,15 @@ const Expedition = {
   // runs after every simulation step of a stage
   tick(dt) {
     const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
-    for (const p of party) if (!p.alive) { p.out = true; p.respawnT = 0; }   // the fallen sit out the rest of the stage
+    for (const p of party) if (!p.alive) { p.out = true; p.respawnT = 0; }   // the fallen sit out the rest of the stage... unless a friend stands beside them
+    for (const p of party) if (!p.alive && !p.escaped && (p.revived || 0) < 1) {
+      const near = alive.find(q => Math.hypot(q.x - p.x, q.y - p.y) < 22);
+      p.revT = near ? (p.revT || 0) + dt : Math.max(0, (p.revT || 0) - dt * 2);
+      if (p.revT >= 2) {
+        p.revT = 0; p.revived = (p.revived || 0) + 1; p.alive = true; p.out = false; p.hp = Math.round(p.maxhp * .4); p.mana = 50; p.inv = 2.5; p.frozen = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.shieldE = p.shieldMax; p.shieldBreak = 0; p.plan = null; p.aiPath = null; p.aiT = 0;
+        G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); floatText(p.x, p.y - 16, 'REVIVED!', 2); sfx('heart');
+      }
+    }
     if (!G.players[G.me].alive && alive.length) Expedition.take(G.players.indexOf(alive[0]));
     // a companion never walks off with the key: it passes to whoever you control
     for (const p of party) if (p.key && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].key) { G.players[G.me].key = p.key; p.key = null; }
@@ -221,6 +229,10 @@ function allyThink(p) {
     if (T_.kite && e && kind === 'fight') {
       const ex = tx(e), ey = ty(e), here = Math.abs(ex - x) + Math.abs(ey - y);
       if (here <= 2) { let bestS = -1e9; for (let b = 1; b < MH - 1; b++) for (let a = 1; a < MW - 1; a++) { const d = B.dist[idx(a, b)]; if (d < 1 || d > 4) continue; const s = (Math.abs(ex - a) + Math.abs(ey - b)) * 2 - d - Math.abs(lx - a) * .3 - Math.abs(ly - b) * .3; if (s > bestS) { bestS = s; goal = [a, b]; kind = 'follow'; } } }
+    }
+    // nobody left to fight: go and stand beside a fallen friend until they rise
+    if (kind !== 'fight' && order !== 'HOLD') {
+      let bd = 1e9; for (const q of G.players) if (q.team === 0 && !q.alive && !q.escaped && (q.revived || 0) < 1) { const d = B.dist[idx(tx(q), ty(q))]; if (d >= 0 && d < 16 && d < bd) { bd = d; goal = [tx(q), ty(q)]; kind = 'revive'; } }
     }
     // pick up what lies close to the party: treasure always, hearts when hurt
     if (kind !== 'fight') {

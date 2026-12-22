@@ -72,7 +72,8 @@ function drawFullTop() {
   hudBox(8, 8, 36, 38, pal, true); if (p.alive) hudSprite(p, 12, 11, 2, pal); hudBadge(p, 27, 9, pal);
   const lv = hudLevel(p), nm = cname(p.cls); T2(nm, 52, 7, 2, 2, pal);
   if (lv) { const lx = 52 + textW(nm, 2) + 8; rectF(pal[1], lx, 8, textW('LV ' + lv, 1) + 6, 11); T2('LV ' + lv, lx + 3, 10, 2, 1, pal); }
-  if (p.out) { T2('OUT', 52, 28, 1, 2, pal); }
+  if (G.stage && !p.alive) { T2('FALLEN', 52, 28, 1, 2, pal); }
+  else if (p.out) { T2('OUT', 52, 28, 1, 2, pal); }
   else if (p.escaped) { T2('ESCAPED', 52, 28, 2, 2, pal); }
   else if (!p.alive) { T2('FALLEN  RESPAWN ' + Math.ceil(p.respawnT), 52, 30, 1, 1, pal); }
   else {
@@ -113,6 +114,7 @@ function drawFullBottom() {
     hudSprite(p, x + 5, y + 5, 2, pal); hudBadge(p, x + 5, y + 2, pal);
     const nx = x + 44;
     T2(cname(p.cls), nx, y + 4, dim ? 1 : 2, 1, pal); T2('SCORE ' + hudScore(p), nx, y + 14, 1, 1, pal);
+    if (G.stage && !p.alive) { T2((p.revived || 0) < 1 ? 'FALLEN - STAND BESIDE TO REVIVE' : 'FALLEN', nx, y + 26, 1, 1, pal); return; }
     if (p.out) { T2('OUT', nx, y + 26, 1, 2, pal); return; }
     if (p.escaped) { T2('ESCAPED', nx, y + 26, 2, 1, pal); return; }
     if (!p.alive) { T2(G.stage ? 'FALLEN' : 'RESPAWN ' + Math.ceil(p.respawnT), nx, y + 26, 1, 1, pal); return; }
@@ -134,3 +136,15 @@ cv.addEventListener('pointerdown', e => {
   if (y > hudBottomY()) { const list = hudOthers(); if (!list.length) return; const w = (VW - 8) / list.length, q = list[Math.min(list.length - 1, Math.max(0, Math.floor((x - 4) / w)))]; Expedition.take(G.players.indexOf(q)); }
   else if (y < HUDH && x > 476) Expedition.order();
 });
+
+// a fallen warrior leaves a marker; a friend standing beside it fills the ring and brings them back
+function drawFallen() {
+  const pal = G.pal, fl = Math.floor(G.time * 3) % 2;
+  for (const p of G.players) {
+    if (p.team !== 0 || p.alive || p.escaped || (p.revived || 0) >= 1) continue;
+    const x = Math.round(p.x), y = Math.round(p.y);
+    rectF(pal[0], x - 4, y - 8, 9, 13); rectF(pal[1], x - 3, y - 7, 7, 11); rectF(pal[2], x - 1, y - 6, 3, 9); rectF(pal[2], x - 3, y - 3, 7, 3);   // a small grave cross
+    if (p.revT > 0) { const k = Math.min(1, p.revT / 2); rectF(pal[0], x - 9, y + 7, 19, 5); rectF(pal[1], x - 8, y + 8, 17, 3); rectF(pal[2], x - 8, y + 8, Math.round(17 * k), 3); }
+    else if (fl) rectF(pal[2], x - 1, y - 12, 3, 2);
+  }
+}

@@ -130,6 +130,11 @@ function killPlayer(p, owner, kind) {
 }
 function respawn(p) {
   const s = STARTS[p.id]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
+  if (G.stage && p.team === 0) {   // a fallen fellowship member rises beside the leader (or the nearest living friend), not back at the start
+    const lead = G.players[G.me]; let near = lead && lead !== p && lead.alive && !lead.escaped ? lead : null, nd = 1e9;
+    if (!near) for (const q of G.players) if (q !== p && q.team === 0 && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < nd) { nd = d; near = q; } }
+    if (near) { p.x = near.x; p.y = near.y; G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); }
+  }
   const c = CLASSES[p.cls]; p.weapons = c.start.slice(); p.wi = 0; p.mana = 60; p.uses = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.armor = 0; p.bark = 0; p.stoneCd = 0; p.key = null; p.shieldE = p.shieldMax; p.safeX = p.x; p.safeY = p.y;
 }
 

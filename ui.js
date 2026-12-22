@@ -160,6 +160,7 @@ function drawGame() {
     c.drawImage(S('wicon', { w: 'orb' }), o.tx * TS, o.ty * TS);
     if (o.t < .6 && fl) { for (let d = 0; d < 4; d++) for (let i = 1; i <= o.len; i++) { const x = o.tx + DX[d] * i, y = o.ty + DY[d] * i; if (solidT(x, y)) break; rectF(pal[1], x * TS + 6, y * TS + 6, 4, 4); } }
   }
+  if (G.stage) drawFallen();
   // entities sorted by y
   const ents = [];
   for (const e of G.enemies) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
