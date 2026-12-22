@@ -1,11 +1,11 @@
 // ============================================================================
-// SUPER SOUND ENGINE (SSE) - a sample-playback voice engine in the spirit of the SNES sound chip.
-//   - up to 8 music voices: the five MMS channels plus three orchestral voices (x1 strings, x2 pad, x3 choir)
-//   - every instrument is a SAMPLE (a short waveform buffer at 32 kHz, repitched with playback rate, looped when
-//     sustained) with its own envelope, filter sweep, vibrato, chorus and stereo placement
-//   - the sample bank is generated in code at first use (additive spectra, plucked strings, FM bells, a drum kit).
-//     Recorded samples can replace any of them later: put game/samples/<voice>.<root midi>.wav in place (not wired yet)
-//   - reverb, ducking and the treble roll-off live in the MSE graph this plugs into
+// SUPER SOUND ENGINE 2 (SSE) - a sample-playback voice engine built the way the SNES sound chip was used.
+//   - game/samples/bank*.js hold short recordings of real instruments (public domain, CC0; see samples/CREDITS.txt) plus
+//     generated ones, trimmed, tuned, looped and packed as 4-bit ADPCM blocks like the console's own sample format
+//   - PATCH below turns them into 100+ playable instruments: single, layered and key-split across the orchestra
+//   - every instrument has its seat in the stereo picture; a tempo-matched echo with a dark feedback loop sits behind the lead voices
+//   - drum KITS map the six drum names of a song to different percussion sets
+//   - until the banks are loaded (or if one is missing) the small generated voices in V stand in
 // ============================================================================
 const SSE = (() => {
   const SR = 32000, ROOTS = [36, 48, 60, 72, 84, 96];
@@ -87,6 +87,60 @@ const SSE = (() => {
   const bufs = new WeakMap();
   function buffer(ac, s) { let b = bufs.get(s); if (!b) { b = ac.createBuffer(1, s.d.length, SR); b.getChannelData(0).set(s.d); bufs.set(s, b); } return b; }
 
+  // ---------- recorded bank ----------
+  const Z = {}; let banksIn = 0, wanted = 0;                     // id -> [{ m root, r rate, n samples, l loop start or -1, v loudness, b base64 }]
+  function bank(k, o) { banksIn++; for (const id in o) Z[id] = o[id].map(z => ({ m: z[0], r: z[1], n: z[2], l: z[3], v: z[4], b: z[5], buf: null })); }
+  const NB = 23/*BANKS*/;
+  function load() { if (wanted || typeof document === 'undefined') return; wanted = 1; for (let k = 0; k < NB; k++) { const s = document.createElement('script'); s.src = 'samples/bank' + k + '.js'; s.async = true; document.head.appendChild(s); } }
+  const ready = () => banksIn >= NB;
+  const FLT = [[0, 0], [15 / 16, 0], [61 / 32, -15 / 16], [115 / 64, -13 / 16]];
+  function decode(z) {                                           // ADPCM blocks -> samples, then doubled in rate with a half-band filter so repitching stays clean
+    const b = atob(z.b), nb = Math.ceil(z.n / 28), wide = b.length > nb * 20, bs = wide ? 29 : 15, d = new Float32Array(nb * 28); let p = 0, q = 0;
+    for (let i = 0; i < nb; i++) { const h = b.charCodeAt(i * bs), st = 1 << (h >> 4), f = FLT[h & 3]; for (let k = 0; k < 28; k++) { let v; if (wide) { v = b.charCodeAt(i * bs + 1 + k); if (v > 127) v -= 256; } else { v = b.charCodeAt(i * bs + 1 + (k >> 1)); v = k & 1 ? v & 15 : v >> 4; if (v > 7) v -= 16; } let y = p * f[0] + q * f[1] + v * st; y = y > 32767 ? 32767 : y < -32768 ? -32768 : y; q = p; p = y; d[i * 28 + k] = y / 32768; } }
+    const n = z.n, o = new Float32Array(n * 2), at = i => i < n ? (i < 0 ? 0 : d[i]) : z.l >= 0 ? d[z.l + (i - n) % (n - z.l)] : 0, H = [.6278, -.1852, .0867, -.0424, .0189, -.0068];
+    for (let i = 0; i < n; i++) { o[2 * i] = d[i]; let s = 0; for (let k = 0; k < 6; k++) s += H[k] * (at(i - k) + at(i + 1 + k)); o[2 * i + 1] = s; }
+    return o;
+  }
+  function zbuf(ac, z) { if (z.buf && z.ac === ac) return z.buf; const d = decode(z), b = ac.createBuffer(1, d.length, z.r * 2); b.getChannelData(0).set(d); z.buf = b; z.ac = ac; return b; }
+  const zone = (id, midi) => { const a = Z[id]; if (!a) return null; let best = a[0], bs = 1e9; for (const z of a) { const df = midi - z.m, s = df > 0 ? df * 1.25 : -df; if (s < bs) { bs = s; best = z; } } return best; };
+
+  // ---------- the instrument list ----------
+  // [layers, options].  layer: 'sample' or { s, o octave/semitone shift, g gain, p pan offset, d detune cents, lo, hi (key range), t start delay }
+  // options: a attack, r release, ring (struck/plucked: keeps sounding), p seat in the stereo picture, e echo amount, c brightness ceiling (Hz), g gain, dk [decay s, level]
+  const L_ = (s, x) => Object.assign({ s }, x || {});
+  const STR = { p: 0, e: .22 }, ORCH = [L_('contrabass', { hi: 45, p: .3 }), L_('contrabass', { hi: 38, o: 12, g: .5, p: .3 }), L_('celli', { lo: 39, hi: 61, p: .3 }), L_('violas', { lo: 56, hi: 70, g: .8, p: .08 }), L_('violins', { lo: 62, p: -.3 }), L_('violins', { lo: 74, o: -12, g: .35, p: .1 })];
+  const SPIC = [L_('celli_spic', { hi: 57, p: .3 }), L_('violas_spic', { lo: 52, hi: 69, p: .08 }), L_('violins_spic', { lo: 64, p: -.3 })], PIZ = [L_('contrabass_pizz', { hi: 43, p: .3 }), L_('celli_pizz', { lo: 38, hi: 60, p: .25 }), L_('violins_pizz', { lo: 58, p: -.3 })], TREM = [L_('celli_trem', { hi: 55, p: .3 }), L_('violas_trem', { lo: 50, hi: 68, p: .05 }), L_('violins_trem', { lo: 62, p: -.3 })];
+  const BRS = [L_('tuba', { hi: 43, p: .3 }), L_('trombone', { lo: 40, hi: 60, p: .25 }), L_('horn', { lo: 48, hi: 70, g: .8, p: -.3 }), L_('trumpet', { lo: 61, p: .2 })], BST = [L_('tuba_stac', { hi: 43, p: .3 }), L_('trombone_stac', { lo: 38, hi: 60, p: .25 }), L_('horn_stac', { lo: 48, hi: 70, g: .8, p: -.3 }), L_('trumpet_stac', { lo: 61, p: .2 })];
+  const PATCH = {
+    // strings
+    string_orchestra: [ORCH, { a: .05, r: .3, e: .2 }], strings_slow: [ORCH, { a: .28, r: .7, e: .3 }], strings_spiccato: [SPIC, { a: .003, r: .2, ring: 1, e: .1 }], strings_pizzicato: [PIZ, { a: .002, r: .35, ring: 1, e: .22 }], strings_tremolo: [TREM, { a: .04, r: .22, e: .15 }], strings_octaves: [ORCH.concat([L_('violins', { lo: 50, hi: 84, o: 12, g: .45, p: -.35 })]), { a: .06, r: .35, e: .25 }],
+    violin_section: ['violins', { a: .04, r: .28, p: -.3, e: .25 }], viola_section: ['violas', { a: .05, r: .3, p: .1, e: .2 }], cello_section: ['celli', { a: .04, r: .3, p: .3, e: .2 }], contrabass: ['contrabass', { a: .03, r: .2, p: .1, e: .05 }], contrabass_pizz: ['contrabass_pizz', { a: .002, r: .25, ring: 1, p: .1, e: .05 }], solo_violin: ['solo_violin', { a: .03, r: .22, p: -.15, e: .35 }], solo_cello: [[L_('celli', { g: .8 }), L_('contrabass', { g: .35, lo: 45 })], { a: .03, r: .25, p: .2, e: .3 }],
+    // woodwinds
+    flute: ['flute', { a: .03, r: .18, p: -.12, e: .35 }], flute_plain: ['flute_plain', { a: .03, r: .15, p: -.12, e: .3 }], flute_staccato: ['flute_stac', { a: .003, r: .15, ring: 1, p: -.12, e: .25 }], piccolo: ['piccolo', { a: .02, r: .15, p: -.2, e: .3, g: .8 }], oboe: ['oboe', { a: .02, r: .16, p: .12, e: .33 }], oboe_staccato: ['oboe_stac', { a: .003, r: .12, ring: 1, p: .12, e: .2 }], clarinet: ['clarinet', { a: .03, r: .16, p: .18, e: .3 }], clarinet_staccato: ['clarinet_stac', { a: .003, r: .12, ring: 1, p: .18, e: .2 }], bassoon: ['bassoon', { a: .02, r: .14, p: .22, e: .15 }], bassoon_staccato: ['bassoon_stac', { a: .003, r: .12, ring: 1, p: .22, e: .1 }],
+    recorder: ['recorder', { a: .02, r: .14, p: -.15, e: .35 }], bass_recorder: ['recorder_bass', { a: .03, r: .18, p: .15, e: .3 }], ocarina: ['ocarina', { a: .02, r: .16, p: -.1, e: .4 }], ocarina_high: ['ocarina_small', { a: .02, r: .15, p: -.2, e: .4 }], pan_flute: ['pan_flute', { a: .01, r: .2, p: -.2, e: .4 }], shakuhachi: ['shakuhachi', { a: .01, r: .25, p: -.1, e: .4 }], tin_whistle: ['whistle', { a: .01, r: .14, p: -.2, e: .35, g: .75 }], tenor_sax: ['sax', { a: .02, r: .15, p: .15, e: .28 }], harmonica: ['harmonica', { a: .02, r: .14, p: .2, e: .3 }], crumhorn: ['crumhorn', { a: .01, r: .1, p: .1, e: .2, c: 5000 }], bagpipe: ['bagpipe', { a: .01, r: .1, p: 0, e: .2, c: 6000 }], accordion: ['accordion', { a: .02, r: .12, p: .2, e: .2, c: 7000 }],
+    wind_choir: [[L_('bassoon', { hi: 58 }), L_('clarinet', { lo: 52, hi: 76, p: .2 }), L_('oboe', { lo: 66, g: .5, p: .1 }), L_('flute', { lo: 64, p: -.2 })], { a: .04, r: .22, e: .3 }], flute_and_oboe: [[L_('flute', { p: -.15 }), L_('oboe', { g: .5, p: .15 })], { a: .03, r: .18, e: .33 }], flute_and_strings: [[L_('flute', { g: .85 }), L_('violins', { g: .4, p: -.3 }), L_('violas', { g: .3, o: -12, p: .15 })], { a: .04, r: .25, e: .3 }], oboe_and_clarinet: [[L_('oboe', { g: .8 }), L_('clarinet', { g: .5, o: -12, p: .2 })], { a: .03, r: .18, e: .3 }],
+    // brass
+    brass_orchestra: [BRS, { a: .02, r: .18, e: .18 }], brass_staccato: [BST, { a: .003, r: .16, ring: 1, e: .15 }], french_horn: ['horn', { a: .03, r: .22, p: -.3, e: .3 }], horn_section: [[L_('horn', { d: -6, p: -.2 }), L_('horn', { d: 7, p: .1, t: .012 })], { a: .035, r: .25, p: -.2, e: .3 }], muted_horn: ['horn_mute', { a: .03, r: .2, p: -.3, e: .3 }], horn_staccato: ['horn_stac', { a: .003, r: .15, ring: 1, p: -.3, e: .2 }], trumpet: ['trumpet', { a: .012, r: .13, p: .15, e: .25 }], trumpet_solo: ['trumpet_vib', { a: .015, r: .16, p: .08, e: .32 }], trumpet_section: [[L_('trumpet', { d: -5, p: -.12 }), L_('trumpet_vib', { d: 6, p: .15, t: .01 }), L_('trombone', { o: -12, g: .45, p: .25 })], { a: .015, r: .15, p: .1, e: .2 }], trumpet_muted: ['trumpet_mute', { a: .01, r: .12, p: .15, e: .3, g: .8 }], trumpet_straight: ['trumpet_straight', { a: .01, r: .12, p: .15, e: .25, g: .8 }], trumpet_staccato: ['trumpet_stac', { a: .002, r: .12, ring: 1, p: .15, e: .2 }], trombone: ['trombone', { a: .02, r: .15, p: .3, e: .2 }], trombone_staccato: ['trombone_stac', { a: .003, r: .14, ring: 1, p: .3, e: .15 }], tuba: ['tuba', { a: .02, r: .12, p: .2, e: .08 }], tuba_staccato: ['tuba_stac', { a: .003, r: .12, ring: 1, p: .2, e: .08 }], low_brass: [[L_('trombone', { p: .2 }), L_('tuba', { o: -12, g: .7, lo: 40 }), L_('horn', { g: .5, p: -.25 })], { a: .02, r: .18, e: .18 }], brass_and_strings: [[L_('trumpet', { g: .8, p: .1 }), L_('horn', { g: .5, o: -12, p: -.25 }), L_('violins', { g: .5, p: -.3 })], { a: .02, r: .2, e: .22 }],
+    // keys
+    upright_piano: ['piano', { a: .002, r: .22, p: -.1, e: .15 }], grand_piano: ['piano_grand', { a: .002, r: .28, p: -.1, e: .15 }], church_organ: ['church_organ', { a: .02, r: .3, e: .15, c: 8000 }], pipe_organ: ['pipe_organ', { a: .03, r: .35, e: .15 }], organ_full: [[L_('church_organ', { p: -.2 }), L_('pipe_organ', { o: -12, g: .7, p: .2 })], { a: .02, r: .35, e: .15 }], harpsichord: ['harpsichord', { a: .001, r: .16, p: -.2, e: .2 }], harpsichord_bright: ['harpsichord_bright', { a: .001, r: .16, p: .2, e: .2 }], electric_piano: ['fm_piano', { a: .002, r: .3, p: .15, e: .25 }], clavinet: ['clavi', { a: .001, r: .1, p: .2, e: .12 }], piano_and_strings: [[L_('piano_grand'), L_('violas', { g: .3, p: .2 })], { a: .004, r: .4, e: .2 }],
+    // plucked
+    concert_harp: ['harp', { a: .001, r: .8, ring: 1, p: -.35, e: .3 }], folk_harp: ['folk_harp', { a: .001, r: .7, ring: 1, p: -.3, e: .3 }], nylon_guitar: ['nylon_guitar', { a: .001, r: .3, ring: 1, p: -.25, e: .22 }], steel_guitar: ['steel_guitar', { a: .001, r: .35, ring: 1, p: .25, e: .2 }], clean_guitar: ['clean_guitar', { a: .001, r: .3, p: .25, e: .25 }], drive_guitar: ['drive_guitar', { a: .003, r: .1, p: .25, e: .12, c: 5000, g: .8 }], lute: ['lute', { a: .001, r: .35, ring: 1, p: -.2, e: .2 }], sitar: ['sitar', { a: .001, r: .4, ring: 1, p: .15, e: .25 }], shamisen: ['shamisen', { a: .001, r: .2, ring: 1, p: .2, e: .22 }], koto: ['koto', { a: .001, r: .5, ring: 1, p: -.2, e: .28 }], psaltery: ['psaltery', { a: .001, r: .6, ring: 1, p: -.25, e: .3 }], strumstick: ['strumstick', { a: .001, r: .3, ring: 1, p: .2, e: .2 }], dulcimer: ['dulcimer', { a: .001, r: .6, ring: 1, p: .2, e: .28 }],
+    // bass
+    finger_bass: ['finger_bass', { a: .003, r: .07, e: .02 }], slap_bass: ['slap_bass', { a: .001, r: .06, e: .03 }], pick_bass: ['pick_bass', { a: .002, r: .07, e: .02 }], fretless_bass: ['fretless_bass', { a: .02, r: .12, e: .06 }], synth_bass: ['synth_bass', { a: .003, r: .07, e: .02 }], sub_bass: ['sub_bass', { a: .01, r: .12, e: 0 }], upright_bass: [[L_('contrabass_pizz'), L_('sub_bass', { g: .45 })], { a: .002, r: .12, e: .05 }], bowed_bass: [[L_('contrabass'), L_('celli', { o: 12, g: .35, p: .2 }), L_('sub_bass', { g: .35 })], { a: .04, r: .25, e: .06 }], march_bass: [[L_('tuba_stac', { p: .1 }), L_('contrabass_pizz', { g: .6 }), L_('sub_bass', { g: .3 })], { a: .003, r: .12, e: .05 }], deep_bass: [[L_('finger_bass'), L_('contrabass', { g: .4, p: .15 })], { a: .004, r: .12, e: .04 }],
+    // mallets and bells
+    marimba: ['marimba', { a: .001, r: .4, ring: 1, p: .3, e: .3 }], xylophone: ['xylophone', { a: .001, r: .2, ring: 1, p: .3, e: .25 }], vibraphone: ['vibraphone', { a: .001, r: .7, ring: 1, p: .25, e: .3 }], glockenspiel: ['glockenspiel', { a: .001, r: .8, ring: 1, p: .3, e: .35, g: .7 }], tubular_bells: ['tubular_bells', { a: .001, r: 1.2, ring: 1, p: .25, e: .25 }], hand_chimes: ['hand_chimes', { a: .001, r: .9, ring: 1, p: -.2, e: .35 }], kalimba: ['kalimba', { a: .001, r: .5, ring: 1, p: .25, e: .32 }], mbira: ['mbira', { a: .001, r: .4, ring: 1, p: .25, e: .28 }], balafon: ['balafon', { a: .001, r: .3, ring: 1, p: .3, e: .25 }], steel_drum: ['steel_drum', { a: .001, r: .4, ring: 1, p: .2, e: .28 }], music_box: ['music_box', { a: .001, r: .7, ring: 1, p: .15, e: .38 }], celesta: ['celesta', { a: .001, r: .7, ring: 1, p: .2, e: .36 }], crystal: ['crystal', { a: .001, r: 1, ring: 1, p: .2, e: .4 }], church_bell: ['church_bell', { a: .001, r: 1.4, ring: 1, p: -.2, e: .25 }], glass_harp: ['wine_glass', { a: .12, r: .6, p: -.2, e: .4 }], timpani: ['d_timpani', { a: .001, r: .8, ring: 1, p: .1, e: .1 }],
+    harp_and_celesta: [[L_('harp', { p: -.25 }), L_('celesta', { g: .4, o: 12, p: .3 })], { a: .001, r: .8, ring: 1, e: .32 }], bell_choir: [[L_('hand_chimes', { p: -.25 }), L_('glockenspiel', { g: .3, o: 12, p: .3 })], { a: .001, r: .9, ring: 1, e: .36 }], gamelan: [[L_('vibraphone', { g: .6, d: -9, p: -.3 }), L_('kalimba', { g: .7, d: 8, p: .3 }), L_('crystal', { g: .25, o: 12 })], { a: .001, r: .6, ring: 1, e: .35 }],
+    // voices
+    choir_aah: ['choir_aah', { a: .06, r: .45, e: .25 }], choir_ooh: ['choir_ooh', { a: .08, r: .5, e: .28 }], choir_ohh: ['choir_ohh', { a: .06, r: .45, e: .26 }], choir_men: ['choir_men', { a: .06, r: .4, e: .2 }], solo_voice: ['solo_voice', { a: .05, r: .35, p: -.05, e: .4 }], choir_full: [[L_('choir_men', { hi: 57 }), L_('choir_aah', { lo: 48, p: -.1 }), L_('choir_ohh', { lo: 55, g: .5, p: .2 })], { a: .06, r: .5, e: .26 }], choir_dark: [[L_('choir_men', { hi: 62 }), L_('choir_ooh', { lo: 48, p: .15 }), L_('celli', { g: .3, hi: 66, p: .3 })], { a: .12, r: .6, e: .3 }], choir_and_strings: [[L_('choir_aah', { g: .8, p: -.1 }), L_('violas', { g: .5, p: .2 }), L_('celli', { g: .5, hi: 58, p: .3 })], { a: .08, r: .5, e: .26 }],
+    // pads and synths
+    synth_strings: ['synth_strings', { a: .08, r: .5, e: .25, c: 7000 }], soft_pad: ['soft_pad', { a: .2, r: .8, e: .3 }], glass_pad: ['glass_pad', { a: .2, r: .9, e: .38 }], dark_pad: ['dark_pad', { a: .25, r: .9, e: .3 }], strings_pad: [[L_('violas', { p: -.25 }), L_('soft_pad', { g: .7, p: .1 }), L_('celli', { g: .5, hi: 60, p: .3 })], { a: .2, r: .7, e: .28 }], choir_pad: [[L_('choir_ooh', { p: -.2 }), L_('soft_pad', { g: .7, p: .2 })], { a: .2, r: .8, e: .3 }], crystal_pad: [[L_('glass_pad', { p: -.2 }), L_('crystal', { g: .3, o: 12, p: .25 })], { a: .03, r: .9, e: .4 }], square_lead: ['square_lead', { a: .008, r: .1, e: .3, c: 6000, g: .8 }], saw_lead: ['saw_lead', { a: .008, r: .1, e: .28, c: 6000, g: .8 }], theremin: ['theremin', { a: .06, r: .25, e: .4 }]
+  };
+  // names used by the songs and effects written for the first engine
+  const ALIAS = { royal_lead: 'trumpet_solo', dark_lead: 'oboe', victory_brass: 'brass_orchestra', ghost_voice: 'solo_voice', soft_organ: 'pipe_organ', hollow_organ: 'pipe_organ', flute_breath: 'flute', murk_pad: 'dark_pad', warm_pad: 'strings_pad', strings: 'string_orchestra', choir: 'choir_aah', triangle_bass: 'upright_bass', drone_bass: 'bowed_bass', dungeon_bass: 'deep_bass', arcane_pluck: 'folk_harp', harp_pluck: 'concert_harp', crystal_bell: 'crystal', glass_bell: 'celesta' };
+  const REF = .16;                                                 // every sample is brought to this loudness
+  for (const k in PATCH) { const P = PATCH[k]; PATCH[k] = Object.assign({ L: Array.isArray(P[0]) ? P[0] : [typeof P[0] === 'string' ? { s: P[0] } : P[0]] }, P[1]); }
+  const patchOf = n => { const k = PATCH[n] && !(ALIAS[n] && ALIAS[n] !== n) ? n : ALIAS[n] || n; return PATCH[k]; };
+
   // ---------- drum kit ----------
   const KIT = { cache: null };
   function kit() {
@@ -105,21 +159,59 @@ const SSE = (() => {
   const KVOL = { KCK: 1, SNR: .8, HAT: .5, OHT: .55, TOM: .9, CRS: .55 };
   const kbuf = {};
 
-  // ---------- buses (stereo placement + level per music voice) ----------
-  const LEV = { pulse1: .7, pulse2: .52, triangle: .78, noise: .6, aux: .52, x1: .46, x2: .38, x3: .3 };
-  const PAN = { pulse1: 0, pulse2: .3, triangle: 0, noise: 0, aux: -.35, x1: -.22, x2: 0, x3: .2 };
-  const buses = { ac: null };
+  // ---------- buses: level + echo send per music voice ----------
+  const LEV = { pulse1: 1, pulse2: .4, triangle: .7, noise: .66, aux: .36, x1: .56, x2: .45, x3: .5 };
+  const PAN = { pulse1: 0, pulse2: .3, triangle: 0, noise: 0, aux: -.35, x1: -.22, x2: 0, x3: .2 };       // used by the stand-in voices only
+  const buses = { ac: null }; let echoT = .19;
   function bus(ac, dest, k) {
     if (buses.ac !== ac) { for (const x in buses) delete buses[x]; buses.ac = ac; }
     if (k === 'fx') return dest;
-    if (!buses[k]) { const g = ac.createGain(); g.gain.value = LEV[k] || .2; const p = ac.createStereoPanner(); p.pan.value = PAN[k] || 0; g.connect(p); p.connect(dest); buses[k] = g; }
+    if (!buses[k]) { const g = ac.createGain(); g.gain.value = LEV[k] || .2; g.connect(dest); buses[k] = g; }
     return buses[k];
+  }
+  // stereo ping-pong echo, repeats get darker each time round (the console did this with a small filter in its echo loop)
+  function echo(ac, dest) {
+    if (buses.ac !== ac) bus(ac, dest, 'x1'); if (buses.echo) return buses.echo;
+    const inp = ac.createGain(), dl = ac.createDelay(1), dr = ac.createDelay(1), lp = ac.createBiquadFilter(), hp = ac.createBiquadFilter(), fb = ac.createGain(), pl = ac.createStereoPanner(), pr = ac.createStereoPanner(), out = ac.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = 3600; hp.type = 'highpass'; hp.frequency.value = 260; fb.gain.value = .36; pl.pan.value = -.65; pr.pan.value = .65; out.gain.value = .8; dl.delayTime.value = dr.delayTime.value = echoT;
+    inp.connect(hp); hp.connect(lp); lp.connect(dl); dl.connect(dr); dr.connect(fb); fb.connect(lp); dl.connect(pl); dr.connect(pr); pl.connect(out); pr.connect(out); out.connect(dest);
+    buses.dl = dl; buses.dr = dr; return buses.echo = inp;
+  }
+  function tempo(bpm) {                                             // echo time = the note value (16th, 8th, triplet 8th) closest to 190 ms
+    const q = 60 / bpm, c = [q / 4, q / 3, q / 2]; echoT = c.reduce((a, b) => Math.abs(b - .19) < Math.abs(a - .19) ? b : a); if (buses.dl) for (const d of [buses.dl, buses.dr]) d.delayTime.setTargetAtTime(echoT, buses.ac.currentTime, .05);
+  }
+  // Shared seats: every note goes straight to one of a few fixed (place, brightness, echo) outputs, so a note costs only a source and a gain per layer (tablets!)
+  function seat(ac, dest, pan, bright, ec) {
+    if (buses.ac !== ac) bus(ac, dest, 'x1');
+    const pq = Math.max(-4, Math.min(4, Math.round(pan * 5))), bq = bright < 5500 ? 0 : bright < 8500 ? 1 : 2, eq = ec <= 0 ? 0 : ec < .13 ? 1 : ec < .27 ? 2 : 3, k = 's' + pq + bq + eq; if (buses[k]) return buses[k];
+    const inp = ac.createGain(); let h = inp; if (bq < 2) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .5; f.frequency.value = bq ? 7000 : 4500; h.connect(f); h = f; }
+    if (pq) { const p = ac.createStereoPanner(); p.pan.value = pq / 5; h.connect(p); h = p; } h.connect(dest);
+    if (eq) { const s = ac.createGain(); s.gain.value = [0, .08, .22, .36][eq]; h.connect(s); s.connect(echo(ac, dest)); }
+    return buses[k] = inp;
+  }
+  function play(ac, dest, ch, t, dur, P, midi, vol, op) {          // one note of a recorded instrument
+    const fx = ch === 'fx', hold = t + dur, a = Math.min(P.a || .004, dur * .6), r = P.r || .15, end = hold + r * (P.ring ? 2 : 1.7) + .02, base = vol * (P.g || 1) * (fx ? 1.7 : LEV[ch] || .2);
+    const bright = Math.min(P.c || 12000, 3200 + 11000 * Math.min(1, vol * 1.1)); let n = 0;      // quieter notes are darker, as on the real instruments
+    for (const l of P.L) {
+      if (l.lo != null && midi < l.lo || l.hi != null && midi > l.hi) continue; const m = midi + (l.o || 0), z = zone(l.s, m); if (!z) continue;
+      let k = 1; if (P.L.length > 2) { if (l.lo != null && midi < l.lo + 4) k = .5 + (midi - l.lo) * .125; if (l.hi != null && midi > l.hi - 4) k = Math.min(k, .5 + (l.hi - midi) * .125); }       // soft edges between neighbouring sections
+      const s = ac.createBufferSource(), b = zbuf(ac, z), R = z.r * 2, rate = Math.pow(2, (m - z.m + (l.d || 0) / 100) / 12), T = t + (l.t || 0), g = ac.createGain(), pk = Math.max(.0002, base * (l.g || 1) * k * Math.min(4, REF / (z.v || REF)));
+      s.buffer = b; if (z.l >= 0) { s.loop = true; s.loopStart = z.l * 2 / R; s.loopEnd = z.n * 2 / R; }
+      if (op && op.slide) { s.playbackRate.setValueAtTime(rate, t + dur * .25); s.playbackRate.exponentialRampToValueAtTime(rate * Math.pow(2, ((op.slideMidi == null ? midi : op.slideMidi) - midi) / 12), hold); } s.playbackRate.value = rate;
+      if (a > .003) { g.gain.setValueAtTime(.0001, T); g.gain.linearRampToValueAtTime(pk, T + a); } else g.gain.setValueAtTime(pk, T); g.gain.setValueAtTime(pk, hold); g.gain.setTargetAtTime(0, hold, P.ring ? r * .5 : r * .38);
+      s.connect(g); g.connect(fx ? dest : seat(ac, dest, (P.p || 0) + (l.p || 0), bright, P.e || 0));
+      s.start(T); s.stop(end); s.onended = () => { try { g.disconnect(); } catch (e) { } }; n++;
+    }
+    return n > 0;
   }
   let nbuf = null; const noiseBuf = ac => nbuf && nbuf.ac === ac ? nbuf.b : (nbuf = { ac, b: (() => { const b = ac.createBuffer(1, SR, SR), d = b.getChannelData(0); for (let i = 0; i < SR; i++) d[i] = rnd() * 2 - 1; return b; })() }).b;
 
+  const STAND = {}; for (const k in ALIAS) if (V[k]) STAND[ALIAS[k]] = k; Object.assign(STAND, { grand_piano: 'harp_pluck', music_box: 'music_box', concert_harp: 'harp_pluck', nylon_guitar: 'harp_pluck', slap_bass: 'dungeon_bass', finger_bass: 'triangle_bass', french_horn: 'royal_lead' });
   // ---------- playback ----------
   function note(ac, dest, ch, t, dur, name, midi, vol, op) {
-    const v = V[name]; if (!v) return false;
+    if (NB && ready()) { const P = patchOf(name); if (P && play(ac, dest, ch, t, dur, P, midi, vol, op)) return true; } else load();
+    const v = V[name] || V[STAND[name]] || V.strings;
+    if (!V[name]) name = V[STAND[name]] ? STAND[name] : 'strings';
     const smp = sample(name, midi), buf = buffer(ac, smp), out = bus(ac, dest, ch), f = mhz(midi), rate = f / smp.f, env = v.env;
     const pk = Math.max(.0002, vol * (v.vol || 1)), hold = t + dur, rel = v.ring ? env.r : env.r;
     const g = ac.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(pk, t + Math.min(env.a, dur));
@@ -144,13 +236,40 @@ const SSE = (() => {
     srcs[0].onended = () => { try { g.disconnect(); if (lg) lg.disconnect(); } catch (e) { } };
     return true;
   }
-  function drum(ac, dest, t, name, vol) {
-    const K = kit(), d = K[name]; if (!d) return false;
-    let b = kbuf[name]; if (!b || kbuf.ac !== ac) { if (kbuf.ac !== ac) { for (const x in kbuf) delete kbuf[x]; kbuf.ac = ac; } b = kbuf[name] = ac.createBuffer(1, d.length, SR); b.getChannelData(0).set(d); }
-    const out = bus(ac, dest, 'noise'), s = ac.createBufferSource(); s.buffer = b; const g = ac.createGain(); g.gain.value = (KVOL[name] || .7) * vol; s.connect(g);
-    if (KPAN[name]) { const p = ac.createStereoPanner(); p.pan.value = KPAN[name]; g.connect(p); p.connect(out); } else g.connect(out);
-    s.start(t); s.onended = () => { try { g.disconnect(); } catch (e) { } }; return true;
+  // kits: drum name -> [sample, gain, tuning in semitones, pan] (several = layered). '+' names are the generated drums
+  const K_ = { bd: [['d_bass_drum', 1, 0, 0], ['+KCK', .45, 0, 0]], rock: [['d_kick_big', .7, 3, 0], ['+KCK', .75, 0, 0]] };
+  const KITS = {
+    battle: { KCK: K_.rock, SNR: [['d_snare_modern', .9, 0, .05], ['d_snare_rope', .3, 0, -.1]], HAT: [['d_hihat', .4, 0, .3]], OHT: [['d_hihat_open', .4, 0, .3]], TOM: [['d_tom_lo', .9, 0, -.25]], CRS: [['d_cymbal', .7, 0, -.3], ['d_clash', .3, 0, .3]] },
+    orchestra: { KCK: K_.bd, SNR: [['d_snare_rope', .75, 0, .1]], HAT: [['d_tambourine', .3, 2, .35]], OHT: [['d_triangle', .35, 0, .4]], TOM: [['d_timpani', .9, 0, .15]], CRS: [['d_clash', .8, 0, 0]] },
+    march: { KCK: K_.bd, SNR: [['d_snare_rope', .9, 0, .1]], HAT: [['d_snare_modern2', .3, 0, .2]], OHT: [['d_tambourine', .4, 0, .3]], TOM: [['d_tom_lo', .9, -2, -.2]], CRS: [['d_clash', .8, 0, 0]] },
+    tribal: { KCK: [['d_tom_lo', 1, -7, 0], ['+KCK', .4, 0, 0]], SNR: [['d_conga', .85, 0, .2], ['d_frame_drum', .5, 2, -.2]], HAT: [['d_shaker', .4, 0, .35]], OHT: [['d_cabasa', .45, 0, -.35]], TOM: [['d_tom_hi', .9, -4, -.3]], CRS: [['d_gong', .5, 5, -.2]] },
+    desert: { KCK: [['d_frame_drum', 1, -3, 0], ['+KCK', .3, 0, 0]], SNR: [['d_darbuka', .9, 0, .15]], HAT: [['d_tambourine', .3, 0, .35]], OHT: [['d_cabasa', .4, 0, -.3]], TOM: [['d_darbuka', .9, -5, -.2]], CRS: [['d_gong', .6, 3, 0]] },
+    tavern: { KCK: [['d_bass_drum', .8, 3, 0], ['+KCK', .35, 0, 0]], SNR: [['d_frame_drum', .8, 3, .1], ['d_tambourine', .35, 0, .2]], HAT: [['d_tambourine', .28, 3, .35]], OHT: [['d_sleigh', .35, 0, -.3]], TOM: [['d_tom_hi', .8, 0, -.25]], CRS: [['d_cymbal', .5, 0, -.2]] },
+    mine: { KCK: K_.rock, SNR: [['d_woodblock', .6, -3, .2], ['d_snare_rope', .5, 0, -.1]], HAT: [['d_claves', .28, 4, .35]], OHT: [['d_anvil', .35, 0, -.3]], TOM: [['d_cowbell', .45, -3, .3]], CRS: [['d_anvil', .6, -5, 0], ['d_cymbal', .4, 0, 0]] },
+    iron: { KCK: [['d_kick_big', .9, 0, 0], ['+KCK', .6, 0, 0]], SNR: [['d_snare_modern', .7, -2, 0], ['d_anvil', .28, 0, .3]], HAT: [['d_hihat', .4, -2, .3]], OHT: [['d_anvil', .28, 3, -.3]], TOM: [['d_tom_lo', 1, -3, -.2]], CRS: [['d_clash', .7, -2, 0], ['d_gong', .4, 0, 0]] },
+    soft: { KCK: [['d_bass_drum', .7, 0, 0]], SNR: [['d_frame_drum', .5, 0, .1]], HAT: [['d_shaker', .28, 0, .35]], OHT: [['d_triangle', .28, 0, .35]], TOM: [['d_conga', .5, -3, -.25]], CRS: [['d_mark_tree', .5, 0, -.2]] },
+    toy: { KCK: [['d_bass_drum', .7, 5, 0]], SNR: [['d_snare_modern2', .5, 3, .1]], HAT: [['d_woodblock', .28, 5, .35]], OHT: [['d_triangle', .32, 0, -.35]], TOM: [['d_castanet', .6, 0, .25]], CRS: [['d_clash', .5, 3, 0]] },
+    ritual: { KCK: [['d_bass_drum', 1, -4, 0], ['+KCK', .3, 0, 0]], SNR: [['d_frame_drum', .7, -4, 0], ['d_vibraslap', .18, 0, .3]], HAT: [['d_cabasa', .3, 0, .35]], OHT: [['d_sleigh', .3, -3, -.35]], TOM: [['d_tom_lo', .9, -5, -.2]], CRS: [['d_gong', .7, 0, 0]] }
+  };
+  const DREF = { d_hihat: .12, d_hihat_open: .12, d_shaker: .1, d_cabasa: .1, d_triangle: .09, d_mark_tree: .1 };
+  function drum0(ac, out, t, name, g0, pan) {
+    const d = kit()[name]; let b = kbuf[name]; if (!b || kbuf.ac !== ac) { if (kbuf.ac !== ac) { for (const x in kbuf) delete kbuf[x]; kbuf.ac = ac; } b = kbuf[name] = ac.createBuffer(1, d.length, SR); b.getChannelData(0).set(d); }
+    const s = ac.createBufferSource(); s.buffer = b; const g = ac.createGain(); g.gain.value = (KVOL[name] || .7) * g0; s.connect(g);
+    if (pan) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out); } else g.connect(out);
+    s.start(t); s.onended = () => { try { g.disconnect(); } catch (e) { } };
   }
+  function drum(ac, dest, t, name, vol, kitName) {
+    if (!kit()[name]) return false; const out = bus(ac, dest, 'noise');
+    if (!NB || !ready()) { load(); drum0(ac, out, t, name, vol, KPAN[name]); return true; }
+    const hits = (KITS[kitName] || KITS.battle)[name];
+    for (const [id, g0, tune, pan] of hits) {
+      if (id[0] === '+') { drum0(ac, out, t, id.slice(1), g0 * vol, pan); continue; } const z = Z[id] && Z[id][0]; if (!z) continue;
+      const s = ac.createBufferSource(); s.buffer = zbuf(ac, z); s.playbackRate.value = Math.pow(2, (tune + (rnd() - .5) * .3) / 12); const g = ac.createGain(); g.gain.value = LEV.noise * g0 * vol * Math.min(9, (DREF[id] || .15) / z.v); s.connect(g); g.connect(seat(ac, dest, pan, 12000, .05)); s.start(t); s.onended = () => { try { g.disconnect(); } catch (e) { } };
+    }
+    return true;
+  }
+  // decode the instruments of a song before it starts, a little at a time
+  function warm(ac, names, kitName) { if (!NB || !ready()) { load(); return; } const q = []; for (const n of names) { const P = patchOf(n); if (P) for (const l of P.L) for (const z of Z[l.s] || []) if (!z.buf || z.ac !== ac) q.push(z); } for (const k in KITS[kitName] || {}) for (const h of KITS[kitName][k]) for (const z of Z[h[0]] || []) if (!z.buf) q.push(z); const go = () => { const t0 = performance.now(); while (q.length && performance.now() - t0 < 5) zbuf(ac, q.shift()); if (q.length) setTimeout(go, 12); }; go(); }
 
   // ---------- automatic orchestration: three extra voices derived from the song's own notes ----------
   const PADS = { warm_pad: 1, murk_pad: 1, soft_organ: 1 };
@@ -249,7 +368,7 @@ const SSE = (() => {
     mon_default: [B(0, .15, .4, 200, 120, 'triangle')]
   };
   FXS.lightning = FXS.zap;
-  const TRIM = { swing: 3, charge_n: 3, mon_bat: 2.5, mon_skeleton: 2.5, boom: .6, ult: .6, stone2: .65, secret: .75, stone: .85, hammer: .85, stone_fall: .8, stone_loss: .8, sword_hit: .85, charge_s_full: .85, drop_warn: .85, drop_land: .85, lightning: .9, zap: .9, perfect_block: .9 };
+  const TRIM = { die: .8, swing: 3, charge_n: 3, mon_bat: 2.5, mon_skeleton: 2.5, boom: .6, ult: .6, stone2: .65, secret: .75, stone: .85, hammer: .85, stone_fall: .8, stone_loss: .8, sword_hit: .85, charge_s_full: .85, drop_warn: .85, drop_land: .85, lightning: .9, zap: .9, perfect_block: .9 };
   function fx(ac, dest, name, t) {
     const L = FXS[name]; if (!L) return false; let end = t;
     const out = ac.createGain(); out.gain.value = .8 * (TRIM[name] || 1); out.connect(dest);
@@ -277,5 +396,6 @@ const SSE = (() => {
     return end;
   }
 
-  return { note, drum, fx, fxHas: n => !!FXS[n], orchestrate, has: n => !!V[n], voices: () => Object.keys(V).filter(k => V[k]), V };
+  return { bank, load, ready, warm, tempo, patches: () => Object.keys(PATCH), PATCH, KITS, ALIAS, Z, LEV, note, drum, fx, fxHas: n => !!FXS[n], orchestrate, has: n => !!V[n] || !!patchOf(n), voices: () => Object.keys(PATCH), V };
 })();
+if (typeof MSE !== 'undefined' && MSE.S && MSE.S.mix === 'super') SSE.load();

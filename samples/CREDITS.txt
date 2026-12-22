@@ -1,0 +1,3 @@
+Recorded instruments: VSCO 2 Community Edition and Versilian Community Sample Library (VCSL) by Versilian Studios / Sam Gossner and contributors.
+Both are dedicated to the public domain under CC0 1.0. https://github.com/sgossner/VSCO-2-CE  https://github.com/sgossner/VCSL
+Choirs, basses, guitars, pads and other instruments not in those libraries were generated for this game (tools/samples/synth.js).

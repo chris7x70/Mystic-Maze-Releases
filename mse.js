@@ -54,7 +54,7 @@ const MSE = (() => {
   };
 
   // ---------- audio graph ----------
-  let ac = null, master, musicBus, sfxBus, ambBus, comp, noiseLong, noiseShort, ana, musicIn, duck, mixLP, mixPk, revSend, revRet, sfxLP; let duckUntil = 0, duckDepth = 1; const chBus = {};
+  let ac = null, master, musicBus, sfxBus, ambBus, comp, noiseLong, noiseShort, ana, musicIn, duck, mixLP, mixPk, revSend, revRet, revHP, mixAir, sfxLP; let duckUntil = 0, duckDepth = 1; const chBus = {};
   function ctx() {
     if (!ac) {
       try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch (e) { return null; }
@@ -62,9 +62,9 @@ const MSE = (() => {
       musicBus = ac.createGain(); sfxBus = ac.createGain(); ambBus = ac.createGain();
       // soft mix: music -> duck -> treble roll-off -> mid dip (room for effects) -> bus, plus a dark reverb send; effects get a gentle top roll-off
       musicIn = ac.createGain(); duck = ac.createGain(); mixLP = ac.createBiquadFilter(); mixPk = ac.createBiquadFilter(); sfxLP = ac.createBiquadFilter();
-      mixLP.type = 'lowpass'; mixLP.Q.value = .5; mixPk.type = 'peaking'; mixPk.frequency.value = 2800; mixPk.Q.value = .9; sfxLP.type = 'lowpass'; sfxLP.Q.value = .5;
-      musicIn.connect(duck); duck.connect(mixLP); mixLP.connect(mixPk); mixPk.connect(musicBus);
-      const revHP = ac.createBiquadFilter(); revHP.type = 'highpass'; revHP.frequency.value = 380; revSend = ac.createGain(); revRet = ac.createGain(); const conv = ac.createConvolver();
+      mixLP.type = 'lowpass'; mixLP.Q.value = .5; mixPk.type = 'peaking'; mixPk.frequency.value = 2800; mixAir = ac.createBiquadFilter(); mixAir.type = 'highshelf'; mixAir.frequency.value = 2400; mixAir.gain.value = 0; mixPk.Q.value = .9; sfxLP.type = 'lowpass'; sfxLP.Q.value = .5;
+      musicIn.connect(duck); duck.connect(mixLP); mixLP.connect(mixPk); mixPk.connect(mixAir); mixAir.connect(musicBus);
+      revHP = ac.createBiquadFilter(); revHP.type = 'highpass'; revHP.frequency.value = 380; revSend = ac.createGain(); revRet = ac.createGain(); const conv = ac.createConvolver();
       { const n = Math.floor(ac.sampleRate * 1.7), ir = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const x = i / n; lp += ((Math.random() * 2 - 1) - lp) * (.5 - .4 * x); d[i] = lp * Math.pow(1 - x, 2.6) * (i < ac.sampleRate * .018 ? i / (ac.sampleRate * .018) : 1) * 2.2; } } conv.buffer = ir; }
       mixPk.connect(revHP); revHP.connect(revSend); revSend.connect(conv); conv.connect(revRet); revRet.connect(musicBus);
       musicBus.connect(master); sfxBus.connect(sfxLP); sfxLP.connect(master); ambBus.connect(master); master.connect(comp); comp.connect(ac.destination); ana = ac.createAnalyser(); ana.fftSize = 256; ana.smoothingTimeConstant = .72; comp.connect(ana);
@@ -78,7 +78,7 @@ const MSE = (() => {
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 7500 : 9500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixPk.gain.setTargetAtTime(soft ? -3.5 : 0, t, .05); sfxLP.frequency.setTargetAtTime(soft ? 9000 : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .7 : .5) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? .9 : soft ? .8 : 1, t, .05); }
+  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 9500 : 13500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixAir.gain.setTargetAtTime(sup ? 4.5 : 0, t, .05); mixPk.gain.setTargetAtTime(sup ? 0 : soft ? -3.5 : 0, t, .05); revHP.frequency.setTargetAtTime(sup ? 190 : 380, t, .05); if (sup) SSE.load(); sfxLP.frequency.setTargetAtTime(soft ? 9000 : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .5 : .32) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? (dc ? .8 : .68) : soft ? .8 : 1, t, .05); }
   function applyVol() { if (!ac) return; applyMix(); const t = ac.currentTime; master.gain.setTargetAtTime(S.master, t, .02); musicBus.gain.setTargetAtTime(S.music, t, .02); sfxBus.gain.setTargetAtTime(S.sfx, t, .02); ambBus.gain.setTargetAtTime(S.amb, t, .02); }
   const waves = {};
   function pulseWave(duty) { // band-limited pulse via Fourier series
@@ -137,6 +137,7 @@ const MSE = (() => {
     for (const ch in song.channels) {
       if (!CHANNELS.includes(ch)) { err('unknown channel ' + ch); continue; }
       const c = song.channels[ch], isX = ch[0] === 'x', inst = isX ? { type: 'pulse' } : INST[c.instrument]; const isDrum = ch === 'noise';
+      if (c.super !== undefined && !(typeof c.super === 'string' || Array.isArray(c.super) && c.super.every(x => Array.isArray(x) && Number.isInteger(x[0]) && typeof x[1] === 'string'))) err(ch + ': super must be an instrument name or [[bar, name], ...]');
       if (isX) { if (!XINST.includes(c.instrument)) err(ch + ': unknown super voice ' + c.instrument); }
       else if (isDrum) { if (!NOISE_INST[c.instrument]) err(ch + ': instrument must be a noise instrument (battle_drums/drumkit/battle_snare/war_drum/metallic_hat)'); }
       else if (!inst) err(ch + ': unknown instrument ' + c.instrument);
@@ -171,13 +172,16 @@ const MSE = (() => {
     return E;
   }
   const compiled = {}; const SONGS = {}; const INAME = new Map(); for (const k in INST) INAME.set(INST[k], k);
+  // the Super engine's own instrument for a channel: one name, or a list of [from bar, name] so a melody can be handed from player to player
+  const supBars = (sp, n) => { if (!sp) return null; const one = x => { const m = /^(.*?)([+-]\d+)?$/.exec(x); return { n: m[1], o: m[2] ? +m[2] : 0 }; };      // "oboe-12" = the oboe, an octave down
+    if (typeof sp === 'string') return new Array(n).fill(one(sp)); sp = sp.map(x => [x[0], one(x[1])]); const o = []; let k = 0; for (let b = 0; b < n; b++) { while (k + 1 < sp.length && sp[k + 1][0] <= b) k++; o.push(sp[k][1]); } return o; };
   function compile(song) {
     const spb = song.stepsPerBeat || 4, bpb = song.beatsPerBar || 4, L = spb * bpb, bars = Object.values(song.channels)[0].order.length;
     const ch = {}, xch = {};
     for (const k in song.channels) {
       const c = song.channels[k], isX = k[0] === 'x', inst = isX ? null : INST[c.instrument] || null, drums = k === 'noise';
-      if (isX) { xch[k] = { inst: null, sse: c.instrument, drums: false, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: midiOf(nt), op: op || {} }))) }; continue; }
-      ch[k] = { inst, drums, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: drums ? nt : midiOf(nt), op: op || {} }))) };
+      if (isX) { xch[k] = { inst: null, sse: c.instrument, sup: supBars(c.super, bars), g: c.superGain || 1, drums: false, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: midiOf(nt), op: op || {} }))) }; continue; }
+      ch[k] = { inst, sup: supBars(c.super, bars), g: c.superGain || 1, drums, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: drums ? nt : midiOf(nt), op: op || {} }))) };
     }
     return { id: song.id, bpm: song.bpm, L, bars, spb, loopStart: song.loopStartBar || 0, loopEnd: song.loopEndBar == null ? bars : song.loopEndBar, loop: song.loop !== false, sync: song.sync || '', ch, xch, title: song.title || song.id, state: song.state || '' };
   }
@@ -186,10 +190,15 @@ const MSE = (() => {
   // ---------- sequencer (lookahead scheduler on the audio clock) ----------
   const LOOK = .3, TICK = 40;
   const P = { song: null, bar: 0, step: 0, nextT: 0, timer: null, pending: null, voices: {}, id: null, stopT: 0, muteUntil: { pulse2: 0, noise: 0 } };
+  function prep(s) {       // Super engine: echo time from the tempo, instruments decoded ahead of the first note
+    if (!ac || S.mix !== 'super' || typeof SSE === 'undefined') return;
+    SSE.tempo(s.bpm); prepNames(s);
+  }
+  const prepNames = s => { const n = new Set(); for (const g of [s.ch, s.xch || {}]) for (const k in g) if (!g[k].drums) for (const x of g[k].sup || [{ n: g[k].sse || INAME.get(g[k].inst) }]) n.add(x.n); SSE.warm(ac, n, s.ch.noise && s.ch.noise.sup ? s.ch.noise.sup[0].n : 'battle'); };
   const stepDur = s => 60 / s.bpm / s.spb;
   function start(id, opt = {}) {
     const s = compiled[id]; if (!s || !ctx()) return false;
-    P.song = s; P.id = id; P.bar = opt.bar != null ? opt.bar : 0; P.step = 0; P.nextT = Math.max(ac.currentTime + .06, opt.at || 0);
+    prep(s); P.song = s; P.id = id; P.bar = opt.bar != null ? opt.bar : 0; P.step = 0; P.nextT = Math.max(ac.currentTime + .06, opt.at || 0);
     if (opt.skipIntro && P.bar < s.loopStart) P.bar = s.loopStart;
     if (!P.timer) P.timer = setInterval(tick, TICK);
     return true;
@@ -201,7 +210,7 @@ const MSE = (() => {
       const c = chs[k]; const evs = c.bars[P.bar]; if (!evs) continue;
       for (const ev of evs) if (ev.st === P.step) {
         if (S.chip === 'strict' && P.muteUntil[k] > t) continue;           // strict mode: sfx steals pulse2 / noise
-        if (sup) { const ov = c.vol * (ev.op.vol == null ? 1 : ev.op.vol); if (c.drums) { if (SSE.drum(ac, musicIn, t, ev.n, ov)) continue; } else { const nm = c.sse || INAME.get(c.inst); if (SSE.has(nm)) { const dd = Math.max(.03, ev.du * sd * (nm === 'triangle_bass' || c.sse ? .98 : .94)), sl = ev.op.slide ? { slide: 1, slideMidi: midiOf(ev.op.slide) } : null; if (SSE.note(ac, musicIn, k, t, dd, nm, ev.n, ov, sl)) { if (ev.op.chord) for (const off of ev.op.chord) SSE.note(ac, musicIn, k, t, dd, nm, ev.n + off, ov, sl); continue; } } } }
+        if (sup) { const ov = c.vol * (c.g || 1) * (ev.op.vol == null ? 1 : ev.op.vol); if (c.drums) { if (SSE.drum(ac, musicIn, t, ev.n, ov, c.sup && c.sup[P.bar].n)) continue; } else { const su = c.sup && c.sup[P.bar], nm = su ? su.n : c.sse || INAME.get(c.inst), mi = ev.n + (su ? su.o : 0); if (SSE.has(nm)) { const dd = Math.max(.03, ev.du * sd * (nm === 'triangle_bass' || c.sse ? .98 : .94)), sl = ev.op.slide ? { slide: 1, slideMidi: midiOf(ev.op.slide) + mi - ev.n } : null; if (SSE.note(ac, musicIn, k, t, dd, nm, mi, ov, sl)) { if (ev.op.chord) for (const off of ev.op.chord) SSE.note(ac, musicIn, k, t, dd, nm, mi + off, ov * .85, sl); continue; } } } }
         const dest = chBus[k], dur = ev.du * sd;
         if (c.drums) { drum(dest, t, ev.n, c.vol * (ev.op.vol == null ? 1 : ev.op.vol)); }
         else { const i = c.inst, o = { midi: ev.n, vol: i.vol * c.vol * (ev.op.vol == null ? 1 : ev.op.vol), env: i.env, wave: i.type === 'triangle' ? 'triangle' : 'pulse', duty: i.duty, vib: i.vib, pitch: i.pitch, slideTo: ev.op.slide ? midiOf(ev.op.slide) : null, arp: ev.op.arp, arpStep: Math.min(.05, sd / 2) }; tone(dest, t, Math.max(.02, dur * (i.type === 'triangle' ? .98 : .94)), o); }
@@ -217,7 +226,7 @@ const MSE = (() => {
       let bar = n.bar != null ? n.bar : 0;
       if (n.sync !== false && ns.sync && ns.sync === s.sync) { const nl = ns.loopEnd - ns.loopStart; bar = ns.loopStart + (((P.bar - s.loopStart) % nl) + nl) % nl; } // same position in the loop
       else if (n.skipIntro && bar < ns.loopStart) bar = ns.loopStart;
-      P.song = ns; P.id = n.id; P.bar = bar; return;
+      prep(ns); P.song = ns; P.id = n.id; P.bar = bar; return;
     }
     if (P.bar >= s.loopEnd) { if (s.loop) P.bar = s.loopStart; else { P.song = null; P.id = null; if (MSE.onEnd) MSE.onEnd(s.id); } }
   }
@@ -239,7 +248,7 @@ const MSE = (() => {
     if (compiled[key]) return key;
     const b = compiled[e.id]; if (!b) return null;
     const v = Object.assign({}, b, { id: key, bpm: e.bpm || b.bpm, ch: {}, _sup: null });
-    for (const k in b.ch) { const c = b.ch[k]; const inst = e.inst && e.inst[k] ? INST[e.inst[k]] : c.inst; v.ch[k] = Object.assign({}, c, { inst, bars: c.drums || !e.tr ? c.bars : c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) }); }
+    for (const k in b.ch) { const c = b.ch[k]; const own = e.inst && e.inst[k], inst = own ? INST[own] : c.inst; v.ch[k] = Object.assign({}, c, { inst, sup: own ? null : c.sup, bars: c.drums || !e.tr ? c.bars : c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) }); }
     v.xch = {}; for (const k in (b.xch || {})) { const c = b.xch[k]; v.xch[k] = Object.assign({}, c, { bars: e.tr ? c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) : c.bars }); }
     compiled[key] = v; return key;
   }
@@ -262,7 +271,7 @@ const MSE = (() => {
       if (PRI[state] < PRI[D.state] && now - D.since < (MINDUR[D.state] || 0)) return;        // keep the current tension a while
       if (D.state in ONESHOT && P.song && state !== 'results' && PRI[state] < PRI[D.state]) return;
     }
-    const id = songFor(state); D.state = state; D.since = now; if (!id || !compiled[id]) return;
+    const id = songFor(state); D.state = state; D.since = now; if (!id || !compiled[id]) return; if (P.song && P.id !== id && S.mix === 'super' && typeof SSE !== 'undefined' && ac) prepNames(compiled[id]);
     if (P.id === id) return;
     if (!ctx()) return;
     const imm = !P.song || ONESHOT[state] && false;
@@ -383,7 +392,7 @@ const MSE = (() => {
     S, save, applyVol, ctx, validate, register, play, setState, setWorld, stop, start, songs: SONGS, state: () => D.state, current: () => P.id, FX, INST, DRUM,
     setSets(s) { SETS = s; }, sets: () => SETS, bar: () => P.bar, midiOf, compiled,
     set(k, v) { S[k] = v; save(); applyVol(); if (k === 'mood') remix(); },
-    onEnd: null,
+    onEnd: null, reset() { ac = null; P.song = null; P.id = null; P.pending = null; }, ahead(T) { let n = 0; while (P.song && P.nextT < T && n++ < 20000) scheduleStep(); }, prep,
     spectrum() { if (!ana) return null; const d = new Uint8Array(ana.frequencyBinCount); ana.getByteFrequencyData(d); return d; }
   };
   return api;
