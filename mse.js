@@ -54,7 +54,7 @@ const MSE = (() => {
   };
 
   // ---------- audio graph ----------
-  let ac = null, master, musicBus, sfxBus, ambBus, comp, noiseLong, noiseShort, musicIn, duck, mixLP, mixPk, revSend, revRet, sfxLP; let duckUntil = 0, duckDepth = 1; const chBus = {};
+  let ac = null, master, musicBus, sfxBus, ambBus, comp, noiseLong, noiseShort, ana, musicIn, duck, mixLP, mixPk, revSend, revRet, sfxLP; let duckUntil = 0, duckDepth = 1; const chBus = {};
   function ctx() {
     if (!ac) {
       try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch (e) { return null; }
@@ -67,7 +67,7 @@ const MSE = (() => {
       const revHP = ac.createBiquadFilter(); revHP.type = 'highpass'; revHP.frequency.value = 380; revSend = ac.createGain(); revRet = ac.createGain(); const conv = ac.createConvolver();
       { const n = Math.floor(ac.sampleRate * 1.7), ir = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const x = i / n; lp += ((Math.random() * 2 - 1) - lp) * (.5 - .4 * x); d[i] = lp * Math.pow(1 - x, 2.6) * (i < ac.sampleRate * .018 ? i / (ac.sampleRate * .018) : 1) * 2.2; } } conv.buffer = ir; }
       mixPk.connect(revHP); revHP.connect(revSend); revSend.connect(conv); conv.connect(revRet); revRet.connect(musicBus);
-      musicBus.connect(master); sfxBus.connect(sfxLP); sfxLP.connect(master); ambBus.connect(master); master.connect(comp); comp.connect(ac.destination);
+      musicBus.connect(master); sfxBus.connect(sfxLP); sfxLP.connect(master); ambBus.connect(master); master.connect(comp); comp.connect(ac.destination); ana = ac.createAnalyser(); ana.fftSize = 256; ana.smoothingTimeConstant = .72; comp.connect(ana);
       const lev = { pulse1: .26, pulse2: .2, triangle: .34, noise: .24, aux: .2 };
       for (const k in lev) { chBus[k] = ac.createGain(); chBus[k].gain.value = lev[k]; chBus[k].connect(musicIn); }
       // noise sources: long (white) and short (periodic, metallic)
@@ -383,7 +383,8 @@ const MSE = (() => {
     S, save, applyVol, ctx, validate, register, play, setState, setWorld, stop, start, songs: SONGS, state: () => D.state, current: () => P.id, FX, INST, DRUM,
     setSets(s) { SETS = s; }, sets: () => SETS, bar: () => P.bar, midiOf, compiled,
     set(k, v) { S[k] = v; save(); applyVol(); if (k === 'mood') remix(); },
-    onEnd: null
+    onEnd: null,
+    spectrum() { if (!ana) return null; const d = new Uint8Array(ana.frequencyBinCount); ana.getByteFrequencyData(d); return d; }
   };
   return api;
 })();
