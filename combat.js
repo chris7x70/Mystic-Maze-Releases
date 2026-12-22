@@ -58,6 +58,7 @@ function strike(atk, e, sx, sy, amount) {
   const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
   G.lastHit = { dmg: d, id: ab.id, t: G.time };
+  if ((typeof DISP === 'undefined' || DISP.dnum !== 0) && d >= 1) G.fx.push({ k: 'text', x: e.x + (Math.random() - .5) * 8, y: e.y - 16, str: String(Math.round(d)), col: 2, t: .7 });   // damage numbers
   const dead = e.isPlayer ? (wasAlive && !e.alive) : G.enemies.indexOf(e) < 0;
   if (!dead) { applyStatus(e, st); if (ab.kb) knockback(e, sx, sy, ab.kb); }
   else if (ab.drain && atk.healed < ab.drain && own.alive) { const h = Math.min(ab.drain - atk.healed, 10); atk.healed += h; own.hp = Math.min(own.maxhp, own.hp + h); floatText(own.x, own.y - 14, '+' + h, 2); }
