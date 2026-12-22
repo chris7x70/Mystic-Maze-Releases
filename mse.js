@@ -7,7 +7,7 @@
 // ============================================================================
 const MSE = (() => {
   const SETKEY = 'mm_audio';
-  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true, mood: 'caffeinated' }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
+  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true, mood: 'caffeinated', mix: 'soft' }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   const save = () => { try { localStorage.setItem(SETKEY, JSON.stringify(S)); } catch (e) { } };
 
   // ---------- notes ----------
@@ -54,15 +54,22 @@ const MSE = (() => {
   };
 
   // ---------- audio graph ----------
-  let ac = null, master, musicBus, sfxBus, ambBus, comp, noiseLong, noiseShort; const chBus = {};
+  let ac = null, master, musicBus, sfxBus, ambBus, comp, noiseLong, noiseShort, musicIn, duck, mixLP, mixPk, revSend, revRet, sfxLP; let duckUntil = 0, duckDepth = 1; const chBus = {};
   function ctx() {
     if (!ac) {
       try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch (e) { return null; }
       master = ac.createGain(); comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = .003; comp.release.value = .15;
       musicBus = ac.createGain(); sfxBus = ac.createGain(); ambBus = ac.createGain();
-      musicBus.connect(master); sfxBus.connect(master); ambBus.connect(master); master.connect(comp); comp.connect(ac.destination);
+      // soft mix: music -> duck -> treble roll-off -> mid dip (room for effects) -> bus, plus a dark reverb send; effects get a gentle top roll-off
+      musicIn = ac.createGain(); duck = ac.createGain(); mixLP = ac.createBiquadFilter(); mixPk = ac.createBiquadFilter(); sfxLP = ac.createBiquadFilter();
+      mixLP.type = 'lowpass'; mixLP.Q.value = .5; mixPk.type = 'peaking'; mixPk.frequency.value = 2800; mixPk.Q.value = .9; sfxLP.type = 'lowpass'; sfxLP.Q.value = .5;
+      musicIn.connect(duck); duck.connect(mixLP); mixLP.connect(mixPk); mixPk.connect(musicBus);
+      const revHP = ac.createBiquadFilter(); revHP.type = 'highpass'; revHP.frequency.value = 380; revSend = ac.createGain(); revRet = ac.createGain(); const conv = ac.createConvolver();
+      { const n = Math.floor(ac.sampleRate * 1.7), ir = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const x = i / n; lp += ((Math.random() * 2 - 1) - lp) * (.5 - .4 * x); d[i] = lp * Math.pow(1 - x, 2.6) * (i < ac.sampleRate * .018 ? i / (ac.sampleRate * .018) : 1) * 2.2; } } conv.buffer = ir; }
+      mixPk.connect(revHP); revHP.connect(revSend); revSend.connect(conv); conv.connect(revRet); revRet.connect(musicBus);
+      musicBus.connect(master); sfxBus.connect(sfxLP); sfxLP.connect(master); ambBus.connect(master); master.connect(comp); comp.connect(ac.destination);
       const lev = { pulse1: .26, pulse2: .2, triangle: .34, noise: .24, aux: .2 };
-      for (const k in lev) { chBus[k] = ac.createGain(); chBus[k].gain.value = lev[k]; chBus[k].connect(musicBus); }
+      for (const k in lev) { chBus[k] = ac.createGain(); chBus[k].gain.value = lev[k]; chBus[k].connect(musicIn); }
       // noise sources: long (white) and short (periodic, metallic)
       const mk = (n, per) => { const b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); if (per) { let s = 1; const seq = []; for (let i = 0; i < 93; i++) { const bit = (s ^ (s >> 6)) & 1; s = (s >> 1) | (bit << 14); seq.push(s & 1 ? 1 : -1); } for (let i = 0; i < n; i++) d[i] = seq[i % 93]; } else for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return b; };
       noiseLong = mk(ac.sampleRate * 2, 0); noiseShort = mk(ac.sampleRate, 1);
@@ -71,7 +78,8 @@ const MSE = (() => {
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  function applyVol() { if (!ac) return; const t = ac.currentTime; master.gain.setTargetAtTime(S.master, t, .02); musicBus.gain.setTargetAtTime(S.music, t, .02); sfxBus.gain.setTargetAtTime(S.sfx, t, .02); ambBus.gain.setTargetAtTime(S.amb, t, .02); }
+  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixPk.gain.setTargetAtTime(soft ? -3.5 : 0, t, .05); sfxLP.frequency.setTargetAtTime(soft ? 9000 : 22000, t, .05); revSend.gain.setTargetAtTime(soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(soft ? .8 : 1, t, .05); }
+  function applyVol() { if (!ac) return; applyMix(); const t = ac.currentTime; master.gain.setTargetAtTime(S.master, t, .02); musicBus.gain.setTargetAtTime(S.music, t, .02); sfxBus.gain.setTargetAtTime(S.sfx, t, .02); ambBus.gain.setTargetAtTime(S.amb, t, .02); }
   const waves = {};
   function pulseWave(duty) { // band-limited pulse via Fourier series
     const k = String(duty); if (waves[k]) return waves[k];
@@ -355,7 +363,12 @@ const MSE = (() => {
     let end = now; for (const o of def.ops) end = Math.max(end, playOp(o, now, bus));
     live.push({ ch: def.ch, p: def.p, end, bus }); setTimeout(() => { try { bus.disconnect(); } catch (e) { } }, (end - now + .2) * 1000);
     if (S.chip === 'strict' && def.p >= 2) { const u = end + .02; P.muteUntil.pulse2 = u; P.muteUntil.noise = u; }
-    if (def.p >= 4 && musicBus) { musicBus.gain.cancelScheduledValues(now); musicBus.gain.setTargetAtTime(S.music * .55, now, .01); musicBus.gain.setTargetAtTime(S.music, now + .35, .15); }   // duck for big moments
+    if (S.mix === 'classic') { if (def.p >= 4 && musicBus) { musicBus.gain.cancelScheduledValues(now); musicBus.gain.setTargetAtTime(S.music * .55, now, .01); musicBus.gain.setTargetAtTime(S.music, now + .35, .15); } }
+    else if (def.p >= 2 && duck && !def.amb) {      // soft mix: every real effect makes a little room, big ones more
+      const want = def.p >= 5 ? .42 : def.p >= 4 ? .55 : def.p >= 3 ? .7 : .84, hold = Math.min(.5, Math.max(.12, end - now)) + .04;
+      const dep = now < duckUntil ? Math.min(duckDepth, want) : want; duckDepth = dep; duckUntil = Math.max(duckUntil, now + hold);
+      duck.gain.cancelScheduledValues(now); duck.gain.setTargetAtTime(dep, now, .012); duck.gain.setTargetAtTime(1, duckUntil, .14);
+    }
   }
 
   const api = {
