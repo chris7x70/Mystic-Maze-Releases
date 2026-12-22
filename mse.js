@@ -362,7 +362,8 @@ const MSE = (() => {
     if (grp.length >= MAXV[def.ch]) { let low = grp.reduce((a, b) => (b.p < a.p ? b : a)); if (low.p > def.p) return; if (low.p === def.p && grp.length >= MAXV[def.ch] + 1) return; try { low.bus.disconnect(); } catch (e) { } live.splice(live.indexOf(low), 1); }
     lastPlay[name] = now;
     const bus = ac.createGain(); bus.gain.value = 1; bus.connect(def.amb ? ambBus : sfxBus);
-    let end = now; for (const o of def.ops) end = Math.max(end, playOp(o, now, bus));
+    let end = now; const key = ALIAS[name] || name;
+    if (S.mix === 'super' && typeof SSE !== 'undefined' && SSE.fxHas(key)) end = Math.max(end, SSE.fx(ac, bus, key, now)); else for (const o of def.ops) end = Math.max(end, playOp(o, now, bus));
     live.push({ ch: def.ch, p: def.p, end, bus }); setTimeout(() => { try { bus.disconnect(); } catch (e) { } }, (end - now + .2) * 1000);
     if (S.chip === 'strict' && def.p >= 2) { const u = end + .02; P.muteUntil.pulse2 = u; P.muteUntil.noise = u; }
     if (S.mix === 'classic') { if (def.p >= 4 && musicBus) { musicBus.gain.cancelScheduledValues(now); musicBus.gain.setTargetAtTime(S.music * .55, now, .01); musicBus.gain.setTargetAtTime(S.music, now + .35, .15); } }

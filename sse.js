@@ -111,6 +111,7 @@ const SSE = (() => {
   const buses = { ac: null };
   function bus(ac, dest, k) {
     if (buses.ac !== ac) { for (const x in buses) delete buses[x]; buses.ac = ac; }
+    if (k === 'fx') return dest;
     if (!buses[k]) { const g = ac.createGain(); g.gain.value = LEV[k] || .2; const p = ac.createStereoPanner(); p.pan.value = PAN[k] || 0; g.connect(p); p.connect(dest); buses[k] = g; }
     return buses[k];
   }
@@ -171,5 +172,110 @@ const SSE = (() => {
     return { x1: { inst: null, sse: 'strings', drums: false, vol: .55, bars: x1 }, x2: { inst: null, sse: 'warm_pad', drums: false, vol: .5, bars: x2 }, x3: { inst: null, sse: 'choir', drums: false, vol: .45, bars: x3 } };
   }
 
-  return { note, drum, orchestrate, has: n => !!V[n], voices: () => Object.keys(V).filter(k => V[k]), V };
+  // ---------- sound effects: layered, soft, slightly different every time ----------
+  // layers: N noise sweep, B body (oscillator sweep), M metallic FM hit, I instrument note
+  const N = (at, d, v, ty, f0, f1, q, att) => ({ L: 'N', at, d, v, ty, f0, f1: f1 || f0, q: q || .8, att: att || .003 });
+  const B = (at, d, v, f0, f1, w, lp) => ({ L: 'B', at, d, v, f0, f1: f1 || f0, w: w || 'sine', lp });
+  const M = (at, d, v, f, ratio, idx) => ({ L: 'M', at, d, v, f, ratio, idx });
+  const I = (at, voice, notes, step, v, d) => ({ L: 'I', at, voice, notes: [].concat(notes), step: step || 0, v: v || .5, d: d || .25 });
+  const mid = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); };
+  const FXS = {
+    menu: [I(0, 'music_box', 'E6', 0, .3, .08)],
+    ok: [I(0, 'music_box', ['E6', 'B6'], .06, .35, .1)],
+    swing: [N(0, .16, .5, 'bandpass', 500, 2600, 1.1, .05)],
+    sword_hit: [M(0, .22, .5, 1700, 2.76, 3), N(0, .07, .5, 'highpass', 3000, 3000), B(0, .07, .5, 220, 90)],
+    hit: [B(0, .11, .9, 170, 60), N(0, .07, .5, 'lowpass', 1800, 400)],
+    hammer: [B(0, .32, 1, 110, 38), N(0, .22, .7, 'lowpass', 900, 200), M(0, .2, .25, 700, 3.1, 2)],
+    shoot: [N(0, .13, .45, 'bandpass', 2400, 700, 1.5, .01), B(0, .09, .3, 700, 250, 'triangle')],
+    arrow: [N(0, .11, .4, 'bandpass', 4500, 1800, 2, .01), B(0, .05, .22, 1200, 500, 'triangle')],
+    zap: [N(0, .24, .45, 'highpass', 2500, 6500), N(.05, .04, .5, 'highpass', 5000, 5000), N(.11, .04, .5, 'highpass', 5000, 5000), N(.17, .05, .4, 'highpass', 5000, 5000), B(0, .22, .3, 300, 1500, 'sawtooth', 1800)],
+    fire: [N(0, .38, .55, 'bandpass', 700, 1400, .8, .08), N(.06, .05, .3, 'lowpass', 1500, 1500), N(.17, .05, .3, 'lowpass', 1800, 1800), N(.27, .05, .25, 'lowpass', 1500, 1500)],
+    fireball: [B(0, .38, .5, 300, 90), N(0, .42, .6, 'bandpass', 900, 300, .7, .06)],
+    ice: [I(0, 'glass_bell', ['E6', 'G#6', 'B6'], .04, .4, .3), N(0, .16, .18, 'highpass', 7000, 7000)],
+    poison: [B(0, .12, .35, 200, 420, 'sine'), B(.1, .12, .3, 240, 470, 'sine'), B(.2, .14, .3, 190, 380, 'sine'), N(0, .3, .15, 'lowpass', 500, 300)],
+    boom: [B(0, .75, 1.1, 90, 28), N(0, .65, .9, 'lowpass', 1400, 120), N(0, .16, .4, 'highpass', 1000, 1000)],
+    block: [M(0, .16, .5, 1400, 3.1, 2), B(0, .06, .5, 260, 120)],
+    perfect_block: [M(0, .3, .35, 2093, 2, 1.2), I(0, 'glass_bell', ['E6', 'B6', 'E7'], .05, .45, .3)],
+    guard_break: [M(0, .35, .5, 600, 2.76, 2.5), N(0, .32, .6, 'lowpass', 2500, 300), I(.05, 'glass_bell', ['G5', 'E5', 'C5'], .08, .3, .3)],
+    stone: [I(0, 'crystal_bell', ['E5', 'B5', 'E6'], .07, .5, .3)],
+    stone2: [I(0, 'crystal_bell', ['E5', 'B5', 'E6', 'G#6', 'B6'], .06, .5, .3)],
+    stone_fall: [I(0, 'crystal_bell', ['B6', 'G6', 'E6', 'B5', 'E6'], .08, .4, .3)],
+    stone_loss: [I(0, 'glass_bell', ['B5', 'F5', 'B4'], .08, .5, .4), N(0, .14, .25, 'highpass', 3000, 3000)],
+    awaken: [I(0, 'choir', ['C4', 'G4', 'C5'], .14, .55, .9), I(.3, 'strings', ['E5', 'G5', 'C6'], .1, .45, .8), B(0, .9, .8, 65, 130), N(0, .7, .45, 'lowpass', 400, 1800, .8, .3)],
+    ult_charge: [N(0, .55, .4, 'bandpass', 300, 3000, 1.5, .4), B(0, .55, .3, 110, 880)],
+    ult: [B(0, .75, 1, 120, 34), N(0, .75, .9, 'lowpass', 1800, 150), I(0, 'glass_bell', ['C6', 'C5', 'G5', 'C4'], .06, .45, .5), I(.05, 'choir', ['C4', 'G4'], .1, .45, .8)],
+    aw_warn: [I(0, 'glass_bell', 'A5', 0, .5, .2)],
+    aw_end: [I(0, 'harp_pluck', ['G5', 'E5', 'C5', 'G4'], .08, .5, .3)],
+    nomana: [B(0, .2, .4, 180, 110, 'triangle'), N(0, .12, .25, 'lowpass', 400, 300)],
+    charge_n: [N(0, .28, .3, 'bandpass', 400, 1400, 1.2, .2)],
+    charge_n_full: [I(0, 'glass_bell', ['C6', 'G6'], .06, .45, .25)],
+    charge_s: [I(0, 'harp_pluck', ['C5', 'E5', 'G5', 'C6', 'E6'], .05, .4, .25)],
+    charge_s_full: [I(0, 'glass_bell', ['C6', 'E6', 'G6'], .07, .5, .3)],
+    hurt: [B(0, .2, .8, 200, 70), N(0, .13, .5, 'lowpass', 1200, 300), B(0, .16, .25, 330, 180, 'triangle')],
+    die: [I(0, 'strings', ['G4', 'F4', 'D#4', 'D4', 'A#3', 'G3', 'D3'], .1, .5, .35), B(0, .6, .5, 200, 50), N(.1, .5, .25, 'lowpass', 900, 200)],
+    spike: [N(0, .09, .6, 'highpass', 2000, 5000), B(0, .06, .4, 160, 110)],
+    spike_warn: [B(0, .05, .3, 330, 330, 'triangle'), B(.09, .05, .3, 330, 330, 'triangle')],
+    gate: [N(0, .32, .5, 'lowpass', 800, 300, .8, .05), B(0, .32, .6, 90, 60, 'triangle')],
+    wall_move: [N(0, .5, .4, 'lowpass', 500, 250, .8, .1), B(0, .5, .4, 70, 55)],
+    wall_break: [N(0, .12, .6, 'lowpass', 1500, 600), N(.1, .14, .5, 'lowpass', 900, 400), N(.22, .18, .4, 'lowpass', 500, 200), B(0, .3, .5, 120, 45)],
+    collapse: [B(0, .65, .7, 160, 35), N(0, .55, .5, 'lowpass', 700, 100)],
+    pit: [B(0, .5, .45, 900, 90), N(0, .3, .15, 'bandpass', 600, 200)],
+    door: [B(0, .16, .6, 120, 70), N(0, .22, .4, 'lowpass', 600, 300), I(.05, 'harp_pluck', ['G3', 'E3', 'C3'], .09, .4, .4)],
+    locked: [B(0, .08, .5, 200, 180, 'triangle'), B(.1, .1, .5, 150, 130, 'triangle'), N(0, .03, .3, 'highpass', 3000, 3000)],
+    unlock: [M(0, .16, .45, 2400, 2.9, 2), I(.06, 'harp_pluck', ['C6', 'G6'], .06, .45, .3)],
+    key: [I(0, 'harp_pluck', ['C6', 'E6', 'G6', 'C7'], .05, .45, .3)],
+    gold: [I(0, 'glass_bell', ['B5', 'E6'], .05, .38, .2)],
+    gem: [I(0, 'crystal_bell', ['G6', 'C7'], .05, .4, .25)],
+    pick: [I(0, 'harp_pluck', ['C5', 'G5'], .05, .5, .2), N(0, .03, .2, 'highpass', 3000, 3000)],
+    heart: [I(0, 'harp_pluck', ['C5', 'G5'], .09, .5, .35), I(0, 'warm_pad', 'C4', 0, .3, .3)],
+    chest: [N(0, .16, .3, 'bandpass', 300, 700, 3, .04), I(.12, 'harp_pluck', ['C5', 'E5', 'G5', 'C6', 'E6'], .07, .45, .35)],
+    secret: [I(0, 'glass_bell', ['E5', 'G#5', 'B5', 'E6'], .11, .45, .5), I(0, 'strings', 'E4', 0, .35, .8)],
+    warn: [B(0, .13, .45, 420, 420, 'triangle'), B(.16, .13, .45, 420, 420, 'triangle')],
+    alarm: [I(0, 'dark_lead', ['A4', 'E4', 'A4', 'E4'], .13, .5, .12)],
+    timer: [I(0, 'music_box', ['A5', 'A5'], .12, .4, .08)],
+    monster_spawn: [B(0, .35, .5, 100, 70), N(0, .3, .3, 'lowpass', 500, 200, .8, .08)],
+    water: [B(0, .08, .25, 500, 900), B(.07, .07, .2, 650, 1100)],
+    coffin: [N(0, .42, .4, 'bandpass', 200, 500, 2, .1), B(0, .42, .4, 110, 160, 'triangle')],
+    drop_warn: [I(0, 'glass_bell', ['C5', 'E5', 'G5'], .14, .5, .3)],
+    drop: [B(0, .42, .5, 1000, 400)],
+    drop_land: [B(0, .32, .9, 120, 40), N(0, .3, .8, 'lowpass', 900, 150)],
+    win: [I(0, 'harp_pluck', ['C5', 'E5', 'G5', 'C6', 'G5', 'C6'], .13, .5, .4), I(0, 'victory_brass', ['C5', 'E5', 'G5', 'C6'], .13, .3, .2), I(.5, 'strings', ['C4', 'G4'], .1, .4, .8)],
+    mon_bat: [N(0, .08, .3, 'bandpass', 4000, 6500, 3), N(.08, .08, .3, 'bandpass', 6000, 4200, 3)],
+    mon_skeleton: [N(0, .04, .5, 'bandpass', 2500, 2500, 4), N(.06, .04, .5, 'bandpass', 2900, 2900, 4), N(.12, .04, .5, 'bandpass', 2500, 2500, 4)],
+    mon_wolf: [B(0, .28, .35, 140, 90, 'sawtooth', 600), N(0, .22, .25, 'lowpass', 400, 250)],
+    mon_ghost: [B(0, .32, .25, 500, 1000, 'sine'), B(.3, .3, .25, 1000, 600, 'sine'), I(0, 'choir', 'A4', 0, .25, .5)],
+    mon_dragon: [B(0, .55, .5, 110, 55, 'sawtooth', 500), N(0, .55, .5, 'lowpass', 600, 200)],
+    mon_blob: [B(0, .06, .3, 262), B(.05, .06, .3, 330), B(.1, .06, .3, 294), B(.15, .07, .3, 392)],
+    mon_default: [B(0, .15, .4, 200, 120, 'triangle')]
+  };
+  FXS.lightning = FXS.zap;
+  const TRIM = { swing: 3, charge_n: 3, mon_bat: 2.5, mon_skeleton: 2.5, boom: .6, ult: .6, stone2: .65, secret: .75, stone: .85, hammer: .85, stone_fall: .8, stone_loss: .8, sword_hit: .85, charge_s_full: .85, drop_warn: .85, drop_land: .85, lightning: .9, zap: .9, perfect_block: .9 };
+  function fx(ac, dest, name, t) {
+    const L = FXS[name]; if (!L) return false; let end = t;
+    const out = ac.createGain(); out.gain.value = .8 * (TRIM[name] || 1); out.connect(dest);
+    const rv = 1 + (rnd() - .5) * .12;                // every hit a little different
+    for (const l of L) {
+      const T = t + l.at;
+      if (l.L === 'N') {
+        const s = ac.createBufferSource(); s.buffer = noiseBuf(ac); s.loop = true; const f = ac.createBiquadFilter(); f.type = l.ty; f.Q.value = l.q;
+        f.frequency.setValueAtTime(l.f0 * rv, T); if (l.f1 !== l.f0) f.frequency.exponentialRampToValueAtTime(Math.max(40, l.f1 * rv), T + l.d);
+        const g = ac.createGain(); g.gain.setValueAtTime(.0001, T); g.gain.linearRampToValueAtTime(l.v, T + Math.min(l.att, l.d * .5)); g.gain.exponentialRampToValueAtTime(.0005, T + l.d);
+        s.connect(f); f.connect(g); g.connect(out); s.start(T, rnd()); s.stop(T + l.d + .03); end = Math.max(end, T + l.d);
+      } else if (l.L === 'B') {
+        const o = ac.createOscillator(); o.type = l.w; o.frequency.setValueAtTime(l.f0 * rv, T); if (l.f1 !== l.f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, l.f1 * rv), T + l.d);
+        const g = ac.createGain(); g.gain.setValueAtTime(l.v, T); g.gain.exponentialRampToValueAtTime(.0005, T + l.d); let h = o;
+        if (l.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = l.lp; o.connect(f); h = f; }
+        h.connect(g); g.connect(out); o.start(T); o.stop(T + l.d + .03); end = Math.max(end, T + l.d);
+      } else if (l.L === 'M') {
+        const c = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain(), f = l.f * rv;
+        c.frequency.value = f; m.frequency.value = f * l.ratio; mg.gain.setValueAtTime(f * l.idx, T); mg.gain.exponentialRampToValueAtTime(1, T + l.d); m.connect(mg); mg.connect(c.frequency);
+        g.gain.setValueAtTime(l.v, T); g.gain.exponentialRampToValueAtTime(.0005, T + l.d); c.connect(g); g.connect(out); c.start(T); m.start(T); c.stop(T + l.d + .03); m.stop(T + l.d + .03); end = Math.max(end, T + l.d);
+      } else if (l.L === 'I') {
+        l.notes.forEach((n, i) => { const tt = T + i * l.step; note(ac, out, 'fx', tt, l.d, l.voice, mid(n), l.v, null); end = Math.max(end, tt + l.d + .4); });
+      }
+    }
+    return end;
+  }
+
+  return { note, drum, fx, fxHas: n => !!FXS[n], orchestrate, has: n => !!V[n], voices: () => Object.keys(V).filter(k => V[k]), V };
 })();
