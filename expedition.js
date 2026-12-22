@@ -196,7 +196,22 @@ function allyThink(p) {
     const far = Math.abs(x - lx) + Math.abs(y - ly);
     // a companion who cannot keep up (traps, locked ways) regroups with the leader after a few seconds
     if (far > 12 || (far > 3 && B.dist[idx(lx, ly)] < 0)) { if (p.lostAt === undefined) p.lostAt = G.time; else if (G.time - p.lostAt > 6) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = lead.x; p.y = p.py = p.safeY = lead.y; p.lostAt = undefined; p.aiPath = []; p.aiGoal = { x: lx, y: ly, kind: 'follow' }; return; } } else p.lostAt = undefined;
-    if (e && (order === 'ATTACK' || far < 10)) { goal = [tx(e), ty(e)]; kind = 'fight'; if (ranged && Math.abs(tx(e) - x) + Math.abs(ty(e) - y) <= 3 && (tx(e) === x || ty(e) === y)) goal = [x, y]; }
+    if (e && (order === 'ATTACK' || far < 10)) {
+      goal = [tx(e), ty(e)]; kind = 'fight';
+      // shooters, mages and throwers look for a firing spot: a clear straight or diagonal line, a few tiles back, close to the leader
+      const ab0 = abilityFor(p, 'normal');
+      if (ranged && (ab0.g === 'proj' || ab0.g === 'beam' || ab0.g === 'throw' || ab0.g === 'chain')) {
+        const ex = tx(e), ey = ty(e), rng = Math.min(ab0.r || 5, 6); let bestS = 1e9;
+        for (let b = 1; b < MH - 1; b++) for (let a = 1; a < MW - 1; a++) {
+          const d = B.dist[idx(a, b)]; if (d < 0 || d > 7 || (G.haz[idx(a, b)])) continue;
+          const dx = ex - a, dy = ey - b, ad = Math.max(Math.abs(dx), Math.abs(dy));
+          if (!(dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)) || ad < 2 || ad > rng || !sightClear(a, b, ex, ey)) continue;
+          const s = d * 1.2 + Math.abs(ad - 3) * .6 + (Math.abs(lx - a) + Math.abs(ly - b)) * .25 + (a === x && b === y ? -1.5 : 0);
+          if (s < bestS) { bestS = s; goal = [a, b]; }
+        }
+      }
+      if (p.hp < p.maxhp * (order === 'ATTACK' ? .18 : .3) && order !== 'HOLD') { goal = [lx, ly]; kind = 'flee'; }   // badly hurt: fall back to the leader and only swat what blocks the way
+    }
     else if (far > (order === 'DEFEND' ? 1 : 2)) goal = [lx, ly];
     // careful companions back away from anything that gets close, staying inside reach of the leader
     if (T_.kite && e && kind === 'fight') {

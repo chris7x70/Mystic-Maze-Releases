@@ -562,7 +562,8 @@ function aiControl(p, dt) {
     ctl[pl.btn] = true; pl.hold -= dt; if (pl.hold <= 0) { p.plan = null; p.planGap = .15 + (1 - p.aiSkill) * .6; }
   } else if (p.planGap <= 0 && p.cd <= .05 && !p.attackHeld && !p.spHeld) {
     let tgt = null, td = 1e9;
-    const look = e => { const d = Math.abs(tx(e) - px) + Math.abs(ty(e) - py) - (e.isPlayer ? 1 : 0); if (d < td && d <= 12 && !(e.isPlayer && e.aw)) { td = d; tgt = e; } };   // nobody can hurt an awakened warrior
+    const crew = p.aggr !== undefined && G.stage && p.team === 0;   // companions: finish weak foes and back up the leader's target
+    const look = e => { const d = Math.abs(tx(e) - px) + Math.abs(ty(e) - py) - (e.isPlayer ? 1 : 0) - (crew ? (e.hp < 15 ? 2 : 0) + (e === G.lockT ? 2 : 0) : 0); if (d < td && d <= 12 && !(e.isPlayer && e.aw)) { td = d; tgt = e; } };   // nobody can hurt an awakened warrior
     for (const e of G.enemies) look(e);
     for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q)) look(q);
     if (p.aiGoal && p.aiGoal.kind === 'flee' && td > 2) tgt = null;   // running: only swat what is in the way
@@ -602,6 +603,7 @@ function aiControl(p, dt) {
     const g = p.aiGoal;
     if (g && g.kind === 'chest' && Math.hypot(g.x * TS + 8 - p.x, g.y * TS + 8 - p.y) < 14 && !p.opening) ctl.interact = true;
   } else if (p.aiGoal && p.aiGoal.kind === 'chest') { if (!p.opening) ctl.interact = true; }
+  else if (p.aggr !== undefined && G.stage && p.team === 0 && p.aiGoal && p.aiGoal.kind !== 'secret') { /* companions hold their spot instead of pacing about */ }
   else { // idle wander
     if (!p.wander || p.wander <= 0) { p.wdir = Math.floor(Math.random() * 4); p.wander = .7 + Math.random(); } p.wander -= dt;
     const d = p.wdir; if (!solidT(px + DX[d], py + DY[d]) && !G.haz[idx(px + DX[d], py + DY[d])]) { ctl.mx = DX[d]; ctl.my = DY[d]; }
