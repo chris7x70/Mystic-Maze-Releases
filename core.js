@@ -1,6 +1,7 @@
 'use strict';
 // ===== Mystic Maze core: constants, RNG, input, audio, bitmap font =====
-const TS = 16, MW = 48, MH = 32, HUDH = 32, VW = MW * TS, VH = MH * TS + HUDH, OY = HUDH;
+const TS = 16, MW = 48, MH = 32, VW = MW * TS;
+let HUDH = 32, VH = MH * TS + HUDH, OY = HUDH;   // the HUD layout (hud.js) can make the screen taller while a match is on
 // directions 0..3 = up, right, down, left (facing, movement, sprites); 4..7 = up-right, down-right, down-left, up-left (aim only)
 const DX = [0, 1, 0, -1, 1, 1, -1, -1], DY = [-1, 0, 1, 0, -1, 1, 1, -1];
 const DSP = [1, 1, 1, 1, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2];          // unit length of each direction
@@ -86,7 +87,8 @@ const Input = (() => {
         if (b(0)) add('attack'); if (b(1)) add('block'); if (b(2)) add('swap'); if (b(3)) add('interact');
         if (b(4)) add('prevw'); if (b(5)) add('alt'); if (b(6)) add('block'); if (b(7)) add('attack');
         if (b(8)) add('select'); if (b(9) || b(16)) add('start');
-        if (b(10)) add('swap'); if (b(11)) add('interact');                 // stick clicks
+        const quest = typeof G !== 'undefined' && G && G.stage && typeof U !== 'undefined' && U.screen === 'game';
+        if (b(10) || b(11)) { if (quest) add('swchar'); else { if (b(10)) add('swap'); if (b(11)) add('interact'); } }   // stick clicks: switch warrior in a quest stage
         for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block'); // C / Z / paddles
         if (b(12)) add('up'); if (b(13)) add('down'); if (b(14)) add('left'); if (b(15)) add('right');
         const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];

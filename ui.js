@@ -176,7 +176,7 @@ function drawGame() {
   drawHUD();
   drawModeHUD(); drawBossBar();
   if (G.lab) drawLab();
-  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, VH - 14, 2, 1, pal); }
+  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + MH * TS - 14, 2, 1, pal); }
   if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), y = OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], PCOL[p.id], G.pal[2]] : G.pal; }
@@ -301,6 +301,7 @@ function drawFx(f) {
   else if (f.k === 'spark') { rectF(pal[2], f.x - 3, f.y, 7, 1); rectF(pal[2], f.x, f.y - 3, 1, 7); }
 }
 function drawHUD() {
+  if (hudFull()) return drawFullHUD();
   if (G.stage) return drawPartyHUD();
   const pal = G.pal, c = ctx;
   rectF(pal[0], 0, 0, VW, HUDH); rectF(pal[1], 0, HUDH - 2, VW, 2);
@@ -347,7 +348,7 @@ U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U.upd.info = null; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
 const SET_CATS = [
-  { k: 'display', name: 'DISPLAY', desc: 'FULLSCREEN, SCALING AND ZOOM', rows: ['full', 'scale', 'zoom'] },
+  { k: 'display', name: 'DISPLAY', desc: 'FULLSCREEN, SCALING AND ZOOM', rows: ['full', 'scale', 'zoom', 'hud'] },
   { k: 'graphics', name: 'GRAPHICS', desc: 'LOOK, LIGHTING, EFFECTS, FRAME RATE', rows: ['pcolors', 'look', 'light', 'part', 'fxi', 'shadow', 'shake', 'flash', 'crt', 'fps'] },
   { k: 'sound', name: 'AUDIO', desc: 'MUSIC, EFFECTS AND VOLUME', rows: ['master', 'mood', 'music', 'sfx', 'amb', 'chip', 'dyn', 'test', 'tune'] },
   { k: 'controls', name: 'CONTROLS', desc: 'BATTLE LOCK, GAMEPAD AND KEYBOARD GUIDE', rows: ['lock', 'guide'] },
@@ -364,8 +365,8 @@ function drawSettings() {
   const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null, shown = cat || SET_CATS[U.setCur] || SET_CATS[0];
   panel(46, 70, 232, 424, s); panel(286, 70, 436, 424, s);
   SET_CATS.forEach((c, i) => { const y = 84 + i * 50, on = cat ? U.setCat === i : U.setCur === i; button(58, y, 208, 42, s, on && !cat, '', '', 2); if (on && cat) plate(58, y, 208, 42, s.gold, s.red); T2(c.name, 162, y + 14, s.l, textW(c.name, 2) > 196 ? 1 : 2, s.pal, 'c'); hit(58, y, 208, 42, () => { U.setCat = i; U.setCur = 0; sfx('ok'); }); });
-  const val = { lock: DISP.lock ? 'ON' : 'OFF', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: A.mood === 'decaf' ? 'DECAF' : 'CAFFEINATED', look: DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'ON' : 'OFF', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { lock: 'BATTLE LOCK', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', look: 'VISUAL LOOK', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'REDUCE FLASHES', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  const val = { hud: hudMode() === 'full' ? 'FULL HUD' : 'SLIM HUD', lock: DISP.lock ? 'ON' : 'OFF', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: A.mood === 'decaf' ? 'DECAF' : 'CAFFEINATED', look: DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'ON' : 'OFF', dyn: A.dynamic ? 'ON' : 'OFF', test: 'PRESS A', tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { hud: 'HUD LAYOUT', lock: 'BATTLE LOCK', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', look: 'VISUAL LOOK', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'REDUCE FLASHES', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   T2(shown.name, 504, 88, s.gold, 2, s.pal, 'c');
   shown.rows.forEach((k, i) => {
     const pit = shown.rows.length > 8 ? 32 : 36, y = 122 + i * pit, sel = !!cat && U.setCur === i; if (sel) plate(298, y - 10, 412, pit - 2, s.l, s.red);
@@ -408,6 +409,7 @@ function updateSettings() {
     else if (k === 'room' && go) { edStart('room', LAN.name, 16, " ABCDEFGHIJKLMNOPQRSTUVWXYZ'0123456789"); sfx('ok'); }
     else if (k === 'netov') { NET.toggle(); sfx('menu'); }
     else if (k === 'netlog') { if (go) { U.screen = 'netlog'; sfx('ok'); } }
+    else if (k === 'hud') { DISP.hud = hudMode() === 'full' ? 'slim' : 'full'; saveDisp(); sfx('menu'); }
     else if (k === 'lock') { DISP.lock = DISP.lock ? 0 : 1; saveDisp(); sfx('menu'); }
     else if (k === 'hand') { DISP.hand = DISP.hand === 'left' ? 'right' : 'left'; saveDisp(); sfx('menu'); }
     else if (k === 'skin') { DISP.skin = DISP.skin === 'classic' ? 'universal' : 'classic'; saveDisp(); sfx('menu'); }
@@ -542,8 +544,8 @@ function drawQSheet() {
 function drawControls() {
   const pal = WORLDS[U.world].pal;
   page(U.world, 'CONTROLS', 104, 28, 560, 484);
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A / R2', 'MAIN WEAPON  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['R1', 'PICKED-UP WEAPON'], ['L2', 'DEFEND'], ['START', 'MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
-  rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 30, 2, 2, pal); T2(r[1], 330, 118 + i * 30, 1, 2, pal); });
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A / R2', 'MAIN WEAPON  HOLD: CHARGE'], ['B', 'DEFEND (YOUR CLASS) / BACK'], ['X', 'TAP: MAGIC  HOLD: BIG/ULT'], ['Y', 'INTERACT: CHESTS, SEAL DOORWAYS'], ['R1', 'PICKED-UP WEAPON'], ['L2', 'DEFEND'], ['START', 'MENU'], ['SELECT', 'ZOOM IN MATCH / BACK'], ['R STICK', 'FLICK LEFT/RIGHT: WEAPON  UP/DOWN: ORDERS'], ['STICK CLICK', 'QUEST: SWITCH WARRIOR'], ['KEYBOARD', 'ARROWS/WASD  Z X C V  ENTER']];
+  rows.forEach((r, i) => { T2(r[0], 140, 118 + i * 28, 2, 2, pal); T2(r[1], 330, 118 + i * 28, 1, textW(r[1], 2) > 330 ? 1 : 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 440, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 470, 1, 2, pal, 'c');
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
@@ -563,7 +565,9 @@ function updateStagePause() {
 }
 function openPauseSettings() { U.setBack = 'pause'; U.setCat = -1; U.setCur = 0; U.screen = 'settings'; sfx('ok'); }
 function drawPause() {
-  const pal = G.pal;
+  const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
+}
+function drawPauseBox(pal) {
   if (G.stage) { box(214, 116, 340, 296, pal); T2('MENU', VW / 2, 130, 2, 3, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 174 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 160, 280, 206, pal); T2('MENU', VW / 2, 176, 2, 4, pal, 'c');
   ['RESUME', 'SETTINGS', 'QUIT MATCH'].forEach((s, i) => { const y = 236 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
 }
@@ -676,7 +680,7 @@ function updateUI(dt) {
   } else if (U.screen === 'versus') { updateVersus(dt);
   } else if (U.screen === 'game') {
     if (G.lab && updateLab()) return;
-    if (G.stage && G.coop) { if (Input.pressed('nextw')) Expedition.switchNext(); else if (Input.pressed('prevw')) Expedition.switchPrev(); if (Input.pressed('orup')) Expedition.order(-1); else if (Input.pressed('ordn')) Expedition.order(1); }
+    if (G.stage && G.coop) { if (Input.pressed('swchar')) Expedition.switchNext(); else if (Input.pressed('nextw')) Expedition.switchNext(); else if (Input.pressed('prevw')) Expedition.switchPrev(); if (Input.pressed('orup')) Expedition.order(-1); else if (Input.pressed('ordn')) Expedition.order(1); }
     else if (G.coop && (Input.pressed('nextw') || Input.pressed('prevw'))) Expedition.switchNext();
     if (Input.pressed('select')) { U.zoom = (U.zoom + 1) % ZOOMS.length; U.zoomMsg = 1.2; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
     if (Input.pressed('start')) { U.screen = 'pause'; U.pauseCur = 0; sfx('menu'); return; }
@@ -693,7 +697,7 @@ function updateUI(dt) {
   }
 }
 function render() {
-  ctx.imageSmoothingEnabled = false;
+  applyHudLayout(); ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
     case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
@@ -754,7 +758,7 @@ requestAnimationFrame(frame);
 
 function drawBossBar() {
   const e = G.enemies.find(m => m.boss && !m.decoy); if (!e) return;
-  const pal = G.pal, w = 360, x = (VW - w) / 2, y = VH - 26;
+  const pal = G.pal, w = 360, x = (VW - w) / 2, y = OY + MH * TS - 26;
   rectF(pal[0], x - 4, y - 14, w + 8, 34); T2(e.b.name, VW / 2, y - 10, 2, 1, pal, 'c');
   rectF(pal[1], x, y + 1, w, 12); rectF(pal[0], x + 2, y + 3, w - 4, 8); rectF(pal[2], x + 2, y + 3, Math.max(1, Math.round((w - 4) * e.hp / e.maxhp)), 8);
 }
