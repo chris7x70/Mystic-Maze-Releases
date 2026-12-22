@@ -58,12 +58,22 @@ function awakenHUD(p, x, pal) {
       triangle: { T: run(['D2', 'D3', 'D2', 'D3', 'D2', 'D3', 'D2', 'D3'], 2, 2), U: run(['A#2', 'A#3', 'A#2', 'A#3', 'A2', 'A3', 'A2', 'A3'], 2, 2) },
       noise: { N: [[0, 'KCK', 1], [2, 'HAT', 1], [4, 'SNR', 1], [6, 'HAT', 1], [8, 'KCK', 1], [10, 'KCK', 1], [12, 'SNR', 1], [14, 'HAT', 1]] }
     } });
+  // the Decaf awakening: not the same tune slowed down. A pedal D under a creeping chromatic pad, a heartbeat, and the Awakening motif stretched into something that waits.
+  MSE.register({ format: 'MMS', version: 1, id: 'awakening_dc', title: 'Mystic Awakening (Decaf)', state: 'awaken', bpm: 84, stepsPerBeat: 4, beatsPerBar: 4, loopStartBar: 0, loopEndBar: 8,
+    channels: { pulse1: { instrument: 'ghost_voice', order: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], volume: .75 }, pulse2: { instrument: 'murk_pad', order: ['A', 'B', 'C', 'D', 'A', 'E', 'F', 'G'], volume: .55 }, aux: { instrument: 'warm_pad', order: ['A', 'A', 'B', 'B', 'A', 'A', 'C', 'C'], volume: .42 }, triangle: { instrument: 'drone_bass', order: ['A', 'A', 'B', 'B', 'A', 'A', 'C', 'C'], volume: .9 }, noise: { instrument: 'battle_drums', order: ['A', 'B', 'A', 'B', 'A', 'B', 'A', 'C'], volume: .55 } },
+    patterns: {
+      pulse1: { A: [[0, 'D5', 3], [4, 'A5', 8]], B: [[0, 'G#5', 4], [4, 'A5', 4], [10, 'F5', 6]], C: [[0, 'G5', 6], [8, 'A#5', 8]], D: [[0, 'A5', 4], [4, 'G5', 4], [8, 'F5', 4], [12, 'D#5', 4]], E: [[0, 'D5', 3], [4, 'A5', 4], [8, 'D6', 8]], F: [[0, 'C#6', 4], [4, 'D6', 4], [10, 'A5', 6]], G: [[0, 'C#6', 8], [8, 'E6', 8]], H: [[0, 'F6', 4], [4, 'E6', 12]] },
+      pulse2: { A: [[0, 'A3', 16]], B: [[0, 'A3', 8], [8, 'G#3', 8]], C: [[0, 'A#3', 16]], D: [[0, 'A#3', 8], [8, 'A3', 8]], E: [[0, 'A3', 12], [12, 'A#3', 4]], F: [[0, 'E4', 16]], G: [[0, 'E4', 8], [8, 'F4', 8]] },
+      aux: { A: [[0, 'F4', 16]], B: [[0, 'G4', 16]], C: [[0, 'C#5', 16]] },
+      triangle: { A: [[0, 'D2', 16]], B: [[0, 'D#2', 16]], C: [[0, 'A2', 16]] },
+      noise: { A: [[0, 'KCK', 2, { vol: .62 }], [3, 'KCK', 1, { vol: .42 }], [8, 'TOM', 2, { vol: .26 }]], B: [[0, 'KCK', 2, { vol: .62 }], [3, 'KCK', 1, { vol: .42 }], [8, 'TOM', 2, { vol: .26 }], [12, 'TOM', 1, { vol: .22 }], [14, 'TOM', 1, { vol: .3 }]], C: [[0, 'CRS', 2, { vol: .3 }], [4, 'TOM', 1, { vol: .26 }], [8, 'TOM', 1, { vol: .3 }], [10, 'TOM', 1, { vol: .34 }], [12, 'TOM', 1, { vol: .4 }], [13, 'TOM', 1, { vol: .46 }], [14, 'TOM', 1, { vol: .52 }], [15, 'TOM', 1, { vol: .58 }]] }
+    } });
   const PITCH = { C: 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4, F: 5, 'F#': 6, GB: 6, G: 7, 'G#': 8, AB: 8, A: 9, 'A#': 10, BB: 10, B: 11 };
-  for (const set of Object.values(MSE.sets())) {
+  for (const [name, set] of Object.entries(MSE.sets())) {
     const e = set.explore, song = MSE.songs[typeof e === 'string' ? e : e && e.id];
     const root = song && song.key ? PITCH[String(song.key).split(' ')[0].toUpperCase()] : undefined;
     let tr = root === undefined ? 0 : root - 2 + ((e && e.tr) || 0); tr = ((tr % 12) + 17) % 12 - 5;
-    set.awaken = { id: 'awakening', tr };
+    set.awaken = { id: /^d(default|w\d+)$/.test(name) ? 'awakening_dc' : 'awakening', tr };
   }
 }
 
