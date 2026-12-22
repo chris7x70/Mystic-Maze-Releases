@@ -24,6 +24,15 @@ function applyHudLayout() {
 const hudBottomY = () => OY + MH * TS;
 
 // ---------- pieces ----------
+const HUD_ICON = {
+  heart: ['.##..##.', '########', '########', '########', '.######.', '..####..', '...##...', '........'],
+  mana: ['...##...', '...##...', '..####..', '.######.', '########', '########', '.######.', '..####..'],
+  coin: ['..####..', '.######.', '###..###', '##.##.##', '##.##.##', '###..###', '.######.', '..####..'],
+  power: ['...##...', '..####..', '.######.', '...##...', '...##...', '...##...', '...##...', '........'],
+  range: ['........', '#......#', '##....##', '########', '##....##', '#......#', '........', '........'],
+  speed: ['#..#....', '.#..#...', '..#..#..', '...#..#.', '..#..#..', '.#..#...', '#..#....', '........']
+};
+function hudIcon(name, x, y, col, pal) { const m = HUD_ICON[name]; if (!m) return; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (m[j][i] === '#') rectF(col, x + i, y + j, 1, 1); }
 function hudBox(x, y, w, h, pal, hi) {
   rectF(hi ? pal[2] : pal[1], x, y, w, h); rectF(pal[0], x + 1, y + 1, w - 2, h - 2);
   rectF(hi ? pal[2] : pal[1], x + 2, y + 2, 3, 1); rectF(hi ? pal[2] : pal[1], x + 2, y + 2, 1, 3);   // corner studs
@@ -33,7 +42,7 @@ function hudBar(x, y, w, h, frac, col, pal, txt, tcol) {
   frac = Math.max(0, Math.min(1, frac));
   rectF(pal[0], x, y, w, h); rectF(pal[1], x + 1, y + 1, w - 2, h - 2);
   const f = Math.round((w - 2) * frac); if (f > 0) rectF(col, x + 1, y + 1, f, h - 2);
-  if (txt) T2(txt, x + w / 2, y + Math.floor((h - 7) / 2) + 1, 0, 1, pal, 'c');
+  if (txt) { const ty = y + Math.floor((h - 7) / 2) + 1, cx = x + w / 2; for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) T2(txt, cx + ox, ty + oy, 0, 1, pal, 'c'); T2(txt, cx, ty, 2, 1, pal, 'c'); }   // light digits with a dark rim read on any fill
 }
 function hudSprite(p, x, y, k, pal) {
   const cols = G.pcolors ? [pal[0], PCOL[p.id], pal[2]] : pal, spr = Spr.get('warrior', cols, { cls: p.cls, cos: p.cos, dir: 2, frame: Math.floor(G.time * 2) % 2 });
@@ -58,19 +67,18 @@ function hudBuffs(p) { const tm = []; if (p.sh > 0) tm.push('SHIELD ' + Math.cei
 function drawFullTop() {
   const pal = G.pal, p = hudMe(), c = ctx;
   rectF(pal[0], 0, 0, VW, HUDH); rectF(pal[1], 0, HUDH - 3, VW, 1); rectF(pal[2], 0, HUDH - 2, VW, 1); rectF(pal[1], 0, HUDH - 1, VW, 1);
-  // left: portrait, name, health and mana
+  // left: portrait, name, then health and mana underneath
   hudBox(4, 4, 288, 46, pal);
   hudBox(8, 8, 36, 38, pal, true); if (p.alive) hudSprite(p, 12, 11, 2, pal); hudBadge(p, 27, 9, pal);
-  const lv = hudLevel(p); T2(cname(p.cls), 52, 9, 2, 2, pal); if (lv) T2('LV ' + lv, 52, 27, 1, 1, pal);
-  if (p.out) { T2('OUT', 150, 20, 1, 2, pal); }
-  else if (p.escaped) { T2('ESCAPED', 150, 20, 2, 2, pal); }
-  else if (!p.alive) { T2('FALLEN  RESPAWN ' + Math.ceil(p.respawnT), 150, 20, 1, 1, pal); }
+  const lv = hudLevel(p), nm = cname(p.cls); T2(nm, 52, 7, 2, 2, pal);
+  if (lv) { const lx = 52 + textW(nm, 2) + 8; rectF(pal[1], lx, 8, textW('LV ' + lv, 1) + 6, 11); T2('LV ' + lv, lx + 3, 10, 2, 1, pal); }
+  if (p.out) { T2('OUT', 52, 28, 1, 2, pal); }
+  else if (p.escaped) { T2('ESCAPED', 52, 28, 2, 2, pal); }
+  else if (!p.alive) { T2('FALLEN  RESPAWN ' + Math.ceil(p.respawnT), 52, 30, 1, 1, pal); }
   else {
-    T2('HEALTH', 150, 6, 1, 1, pal); T2('MANA', 150, 26, 1, 1, pal);
-    const hearts = Math.min(5, Math.ceil(p.maxhp / 20)); for (let h = 0; h < hearts; h++) { const v = p.hp - h * (p.maxhp / hearts); c.drawImage(Spr.get('heartH', pal, { s: v >= p.maxhp / hearts * .75 ? 2 : v > 0 ? 1 : 0 }), 192 + h * 10, 5); }
-    hudBar(150, 14, 136, 10, p.hp / p.maxhp, pal[2], pal, Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxhp);
-    hudBar(150, 34, 136, 9, p.mana / 100, pal[2], pal, Math.round(p.mana) + ' / 100');
-    rectF(pal[1], 150, 45, 136, 2); rectF(p.shieldBreak > 0 ? pal[0] : pal[2], 150, 45, Math.round(136 * Math.min(1, p.shieldE / p.shieldMax)), 2);
+    hudIcon('heart', 52, 23, pal[2], pal); hudBar(64, 22, 222, 10, p.hp / p.maxhp, pal[2], pal, Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxhp);
+    hudIcon('mana', 52, 34, pal[2], pal); hudBar(64, 33, 222, 10, p.mana / 100, pal[2], pal, Math.round(p.mana) + ' / 100');
+    rectF(pal[1], 64, 45, 222, 2); rectF(p.shieldBreak > 0 ? pal[0] : pal[2], 64, 45, Math.round(222 * Math.min(1, p.shieldE / p.shieldMax)), 2);
   }
   // centre: objective / mode, clock, score
   const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), ss = left % 60, low = left <= 30 && Math.floor(G.time * 3) % 2;
@@ -81,16 +89,18 @@ function drawFullTop() {
   if (top) T2(top.slice(0, 24), 384, 8, 2, 1, pal, 'c');
   T2(G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 18, low ? 1 : 2, 3, pal, 'c');
   T2('SCORE ' + hudScore(p), 384, 41, 2, 1, pal, 'c');
-  // right: main / alt weapons, runes, gold
+  // right: weapons, runes, and what you have gathered
   hudBox(476, 4, 288, 46, pal);
   T2('MAIN', 483, 7, 1, 1, pal); hudWeapon(p, 0, 481, 15, 32, pal, false);
   T2('ALT', 523, 7, 1, 1, pal); hudWeapon(p, 1, 519, 15, 32, pal, true);
-  if (p.aw) T2('AWAKENED', 596, 12, Math.floor(G.time * 6) % 2 ? 2 : 1, 1, pal, 'c'); else hudStones(p, 560, 9, pal);
-  if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), 690, 6, 16, 16);
-  const tm = hudBuffs(p); if (tm.length) T2(tm.slice(0, 2).join(' '), 560, 24, 2, 1, pal);
-  const tg = (p.power ? 'POW ' + p.power + '  ' : '') + (p.rangeB ? 'RNG ' + p.rangeB + '  ' : '') + (p.boots ? 'SPD ' + p.boots : ''); if (tg) T2(tg, 560, 35, 1, 1, pal);
-  if (G.stage) { orderPix(ORDERS[G.order], 700, 27, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h)); T2(ORDERS[G.order], 732, 38, 2, 1, pal, 'c'); }
-  else { T2('GOLD', 726, 8, 1, 1, pal, 'c'); T2(String(p.stats.gold || 0), 726, 20, 2, 2, pal, 'c'); }
+  rectF(pal[1], 558, 8, 1, 38);
+  if (p.aw) T2('AWAKENED', 566, 8, Math.floor(G.time * 6) % 2 ? 2 : 1, 1, pal); else hudStones(p, 566, 8, pal);
+  const tm = hudBuffs(p); if (tm.length) T2(tm.slice(0, 1)[0], 618, 9, 2, 1, pal);
+  if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), 740, 5, 16, 16);
+  const stat = (ic, x, y, n, max, txt) => { hudIcon(ic, x, y, pal[2], pal); if (txt !== undefined) T2(txt, x + 13, y + 1, 2, 1, pal); else for (let k = 0; k < max; k++) { rectF(pal[1], x + 13 + k * 9, y, 7, 7); rectF(k < n ? pal[2] : pal[0], x + 14 + k * 9, y + 1, 5, 5); } };
+  stat('coin', 566, 22, 0, 0, String(G.stage ? (G.stageGold || 0) : (p.stats.gold || 0)));
+  stat('power', 566, 35, p.power || 0, 2); stat('range', 640, 22, p.rangeB || 0, 2); stat('speed', 640, 35, p.boots || 0, 3);
+  if (G.stage) { orderPix(ORDERS[G.order], 724, 24, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h)); T2(ORDERS[G.order], 742, 41, 2, 1, pal, 'c'); }
 }
 
 // ---------- the bottom row: everyone else ----------
@@ -106,9 +116,9 @@ function drawFullBottom() {
     if (p.out) { T2('OUT', nx, y + 26, 1, 2, pal); return; }
     if (p.escaped) { T2('ESCAPED', nx, y + 26, 2, 1, pal); return; }
     if (!p.alive) { T2(G.stage ? 'FALLEN' : 'RESPAWN ' + Math.ceil(p.respawnT), nx, y + 26, 1, 1, pal); return; }
-    const bw = Math.max(60, w - 44 - 4 - 80);
-    hudBar(nx, y + 24, bw, 9, p.hp / p.maxhp, pal[2], pal, Math.ceil(p.hp) + ' / ' + p.maxhp);
-    hudBar(nx, y + 34, bw, 5, p.mana / 100, pal[2], pal, null);
+    const bw = Math.max(60, w - 44 - 14 - 80);
+    hudIcon('heart', nx, y + 24, pal[2], pal); hudBar(nx + 11, y + 23, bw, 9, p.hp / p.maxhp, pal[2], pal, Math.ceil(p.hp) + ' / ' + p.maxhp);
+    hudIcon('mana', nx, y + 33, pal[2], pal); hudBar(nx + 11, y + 34, bw, 6, p.mana / 100, pal[2], pal, null);
     const wx = x + w - 76;
     T2('MAIN', wx + 4, y + 3, 1, 1, pal); T2('ALT', wx + 42, y + 3, 1, 1, pal);
     hudWeapon(p, 0, wx, y + 12, 28, pal, false); hudWeapon(p, 1, wx + 38, y + 12, 28, pal, false);
