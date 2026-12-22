@@ -2,22 +2,18 @@
 // ===== HUD layouts: FULL (dashboard on top, one panel per other warrior along the bottom) and SLIM (the compact bars) =====
 // The maze itself is always the same 768x512 picture; FULL just makes the window taller around it.
 // Independent of the Classic / Enhanced look: it only uses the world's own three colours.
-const HUD_TOP = 56, HUD_BOT = 48;
+const HUD_TOP = 56, HUD_BOT = 56;   // FULL: a 56px bar above and (with 3+ warriors) below the maze
 function hudMobile() { return !!(window.MMNative || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)); }
 function hudMode() { return DISP.hud === 'slim' || DISP.hud === 'full' ? DISP.hud : (hudMobile() ? 'slim' : 'full'); }
 const hudName = () => hudMode() === 'full' ? 'FULL' : 'SLIM';
 function toggleHud() { DISP.hud = hudMode() === 'full' ? 'slim' : 'full'; saveDisp(); sfx('menu'); }
-const hudMe = () => G.players[G.follow !== undefined ? G.follow : (G.me || 0)] || G.players[0];
-function hudOthers() {
-  if (!G || !G.players) return [];
-  const me = hudMe(), list = G.stage ? G.players.slice(0, 3) : G.bossFight ? [] : G.players.slice(0, 4);
-  return list.filter(q => q !== me);
-}
+// who sits where: P1 top left, P2 top right, P3 bottom left, P4 bottom right (a quest has three warriors; the fourth corner shows the stage)
+function hudSlots() { const o = [null, null, null, null]; if (!G || !G.players) return o; (G.stage ? G.players.slice(0, 3) : G.bossFight ? G.players.slice(0, 1) : G.players.slice(0, 4)).forEach((p, i) => { o[i] = p; }); return o; }
 const hudFull = () => OY === HUD_TOP;
 // called every frame before drawing: sizes the screen for the HUD in use (menus always use the standard 768x544)
 function applyHudLayout() {
   let top = 32, bot = 0;
-  if ((U.screen === 'game' || U.screen === 'pause') && typeof G !== 'undefined' && G && G.players && hudMode() === 'full') { top = HUD_TOP; bot = hudOthers().length ? HUD_BOT : 0; }
+  if ((U.screen === 'game' || U.screen === 'pause') && typeof G !== 'undefined' && G && G.players && hudMode() === 'full') { top = HUD_TOP; bot = (hudSlots()[2] || hudSlots()[3] || G.stage) ? HUD_BOT : 0; }
   const vh = MH * TS + top + bot;
   if (top !== HUDH || vh !== VH) { HUDH = OY = top; VH = vh; cv.height = VH; fit(); }
 }
@@ -63,78 +59,79 @@ function hudWeapon(p, i, x, y, s, pal, withUses) {
 function hudStones(p, x, y, pal) { for (let k = 0; k < CFG.stones.need; k++) drawDiamond(x + k * 11, y, k < p.stones ? pal[2] : pal[1], k < p.stones ? pal[0] : null); }
 function hudBuffs(p) { const tm = []; if (p.sh > 0) tm.push('SHIELD ' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HASTE ' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FRENZY ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MAGNET ' + Math.ceil(p.magnet)); return tm; }
 
-// ---------- the top dashboard: the warrior you are playing ----------
-function drawFullTop() {
-  const pal = G.pal, p = hudMe(), c = ctx;
-  rectF(pal[0], 0, 0, VW, HUDH); rectF(pal[1], 0, HUDH - 3, VW, 1); rectF(pal[2], 0, HUDH - 2, VW, 1); rectF(pal[1], 0, HUDH - 1, VW, 1);
-  // left: portrait, name, then health and mana underneath
-  hudBox(4, 4, 288, 46, pal);
-  hudBox(8, 8, 36, 38, pal, true); if (p.alive) hudSprite(p, 12, 11, 2, pal); hudBadge(p, 27, 9, pal);
-  const lv = hudLevel(p), nm = cname(p.cls); T2(nm, 52, 7, 2, 2, pal);
-  if (lv) { const lx = 52 + textW(nm, 2) + 8; rectF(pal[1], lx, 8, textW('LV ' + lv, 1) + 6, 11); T2('LV ' + lv, lx + 3, 10, 2, 1, pal); }
-  if (G.stage && !p.alive) { T2('FALLEN', 52, 28, 1, 2, pal); }
-  else if (p.out) { T2('OUT', 52, 28, 1, 2, pal); }
-  else if (p.escaped) { T2('ESCAPED', 52, 28, 2, 2, pal); }
-  else if (!p.alive) { T2('FALLEN  RESPAWN ' + Math.ceil(p.respawnT), 52, 30, 1, 1, pal); }
-  else {
-    hudIcon('heart', 52, 23, pal[2], pal); hudBar(64, 22, 222, 10, p.hp / p.maxhp, pal[2], pal, Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxhp);
-    hudIcon('mana', 52, 34, pal[2], pal); hudBar(64, 33, 222, 10, p.mana / 100, pal[2], pal, Math.round(p.mana) + ' / 100');
-    rectF(pal[1], 64, 45, 222, 2); rectF(p.shieldBreak > 0 ? pal[0] : pal[2], 64, 45, Math.round(222 * Math.min(1, p.shieldE / p.shieldMax)), 2);
+// ---------- one card per warrior: name, score and runes on the first line, health and mana, then weapons and stats ----------
+const CARD_W = 300, CARD_H = 50, CARD_X = [4, 464];
+HUD_ICON.star = ['...##...', '...##...', '########', '.######.', '..####..', '.##..##.', '##....##', '........'];
+const cardPos = i => [CARD_X[i % 2], (i >> 1) ? hudBottomY() + 3 : 3];
+function drawCard(p, x, y, hi) {
+  const pal = G.pal, c = ctx, dead = !p.alive || p.out || p.escaped;
+  hudBox(x, y, CARD_W, CARD_H, pal, hi);
+  hudBox(x + 3, y + 5, 34, 40, pal, true); if (p.alive) hudSprite(p, x + 4, y + 8, 2, pal); hudBadge(p, x + 4, y + 6, pal);
+  const nm = cname(p.cls); T2(nm, x + 41, y + 6, 2, 1, pal);
+  const sx = x + 41 + textW(nm, 1) + 8; hudIcon('star', sx, y + 6, pal[2], pal); T2(String(hudScore(p)), sx + 11, y + 6, 2, 1, pal);
+  if (p.aw) T2('AWAKE', x + 158, y + 6, Math.floor(G.time * 6) % 2 ? 2 : 1, 1, pal); else hudStones(p, x + 157, y + 5, pal);
+  if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), x + 178, y + 2, 12, 12);
+  if (!p.alive || p.out || p.escaped) {
+    const msg = p.escaped ? 'ESCAPED' : G.stage ? ((p.revived || 0) < 1 ? 'FALLEN - STAND BESIDE TO REVIVE' : 'FALLEN') : p.out ? 'OUT' : 'RESPAWN ' + Math.ceil(p.respawnT);
+    T2(msg, x + 41, y + 24, 1, 1, pal);
+  } else {
+    hudIcon('heart', x + 41, y + 16, pal[2], pal); hudBar(x + 52, y + 15, 140, 10, p.hp / p.maxhp, pal[2], pal, Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxhp);
+    hudIcon('mana', x + 41, y + 27, pal[2], pal); hudBar(x + 52, y + 26, 140, 10, p.mana / 100, pal[2], pal, Math.round(p.mana) + ' / 100');
+    rectF(pal[1], x + 52, y + 38, 140, 2); rectF(p.shieldBreak > 0 ? pal[0] : pal[2], x + 52, y + 38, Math.round(140 * Math.min(1, p.shieldE / p.shieldMax)), 2);
+    const tm = hudBuffs(p), lv = hudLevel(p), line = tm.length ? tm.slice(0, 2).join('  ') : lv ? 'LEVEL ' + lv : '';
+    if (line) T2(line, x + 41, y + 41, 1, 1, pal);
   }
-  // centre: objective / mode, clock, score
-  const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), ss = left % 60, low = left <= 30 && Math.floor(G.time * 3) % 2;
-  hudBox(298, 4, 172, 46, pal, true);
-  let top = G.lab ? 'COMBAT LAB' : '';
-  if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; top = O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''); }
-  else if (!G.lab) { const m = MODES.find(m => m.id === G.mode); if (m) top = m.name; }
-  if (top) T2(top.slice(0, 24), 384, 8, 2, 1, pal, 'c');
-  T2(G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 18, low ? 1 : 2, 3, pal, 'c');
-  T2('SCORE ' + hudScore(p), 384, 41, 2, 1, pal, 'c');
-  // right: weapons, runes, and what you have gathered
-  hudBox(476, 4, 288, 46, pal);
-  T2('MAIN', 483, 7, 1, 1, pal); hudWeapon(p, 0, 481, 15, 32, pal, false);
-  T2('ALT', 523, 7, 1, 1, pal); hudWeapon(p, 1, 519, 15, 32, pal, true);
-  rectF(pal[1], 558, 8, 1, 38);
-  if (p.aw) T2('AWAKENED', 566, 8, Math.floor(G.time * 6) % 2 ? 2 : 1, 1, pal); else hudStones(p, 566, 8, pal);
-  const tm = hudBuffs(p); if (tm.length) T2(tm.slice(0, 1)[0], 618, 9, 2, 1, pal);
-  if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), 740, 5, 16, 16);
-  const stat = (ic, x, y, n, max, txt) => { hudIcon(ic, x, y, pal[2], pal); if (txt !== undefined) T2(txt, x + 13, y + 1, 2, 1, pal); else for (let k = 0; k < max; k++) { rectF(pal[1], x + 13 + k * 9, y, 7, 7); rectF(k < n ? pal[2] : pal[0], x + 14 + k * 9, y + 1, 5, 5); } };
-  stat('coin', 566, 22, 0, 0, String(G.stage ? (G.stageGold || 0) : (p.stats.gold || 0)));
-  stat('power', 566, 35, p.power || 0, 2); stat('range', 640, 22, p.rangeB || 0, 2); stat('speed', 640, 35, p.boots || 0, 3);
-  if (G.stage) { orderPix(ORDERS[G.order], 724, 24, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h)); T2(ORDERS[G.order], 742, 41, 2, 1, pal, 'c'); }
+  // second half: weapons, then what you have gathered
+  T2('MAIN', x + 196, y + 3, 1, 1, pal); T2('ALT', x + 233, y + 3, 1, 1, pal);
+  hudWeapon(p, 0, x + 194, y + 11, 34, pal, false); hudWeapon(p, 1, x + 231, y + 11, 34, pal, true);
+  const stat = (ic, row, v) => { hudIcon(ic, x + 270, y + 5 + row * 10, dead ? pal[1] : pal[2], pal); T2(String(v), x + 281, y + 6 + row * 10, dead ? 1 : 2, 1, pal); };
+  stat('coin', 0, G.stage ? (G.stageGold || 0) : (p.stats.gold || 0)); stat('power', 1, p.power || 0); stat('range', 2, p.rangeB || 0); stat('speed', 3, p.boots || 0);
 }
-
-// ---------- the bottom row: everyone else ----------
+// the fourth corner of a quest: the stage and the battle order
+function drawStageCard(x, y) {
+  const pal = G.pal, Q = G.goal, O = OBJ[G.stage.type];
+  hudBox(x, y, CARD_W, CARD_H, pal);
+  T2(O.name, x + 10, y + 7, 2, textW(O.name, 2) > 170 ? 1 : 2, pal);
+  if (Q.need > 1) { const k = Math.min(1, Q.have / Q.need); hudBar(x + 10, y + 26, 180, 10, k, pal[2], pal, Math.min(Q.have, Q.need) + ' / ' + Q.need); }
+  try { T2('STAGE ' + (Expedition.hero.fw.run.stage + 1) + ' OF ' + STAGES, x + 10, y + 40, 1, 1, pal); } catch (e) { }
+  rectF(pal[1], x + 204, y + 6, 1, 38);
+  T2('ORDER', x + 252, y + 6, 1, 1, pal, 'c'); orderPix(ORDERS[G.order], x + 244, y + 16, 2, (a, b, w, h) => rectF(pal[2], a, b, w, h)); T2(ORDERS[G.order], x + 252, y + 36, 2, 1, pal, 'c');
+}
+function drawFullTop() {
+  const pal = G.pal, slots = hudSlots(), me = G.players[G.follow !== undefined ? G.follow : (G.me || 0)];
+  rectF(pal[0], 0, 0, VW, HUDH); rectF(pal[1], 0, HUDH - 3, VW, 1); rectF(pal[2], 0, HUDH - 2, VW, 1); rectF(pal[1], 0, HUDH - 1, VW, 1);
+  [0, 1].forEach(i => { if (slots[i]) { const [x, y] = cardPos(i); drawCard(slots[i], x, y, G.stage ? slots[i] === me : false); } });
+  // middle: the clock
+  const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), ss = left % 60, low = left <= 30 && Math.floor(G.time * 3) % 2;
+  hudBox(304, 3, 160, CARD_H, pal, true);
+  let top = G.lab ? 'COMBAT LAB' : ''; if (G.stage) top = OBJ[G.stage.type].name; else if (!G.lab) { const m = MODES.find(m => m.id === G.mode); if (m) top = m.name; }
+  if (top) T2(top.slice(0, 24), 384, 9, 2, 1, pal, 'c');
+  T2(G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 21, low ? 1 : 2, 3, pal, 'c');
+}
+function hudNote() {   // remember the last few announcements for the bottom-middle box
+  const N = G.notes || (G.notes = []);
+  if (G.banner && G.banner.text !== G._lastNote) { G._lastNote = G.banner.text; N.unshift({ text: G.banner.text, t: G.time }); if (N.length > 4) N.length = 4; }
+  if (!G.banner) G._lastNote = null;
+}
 function drawFullBottom() {
-  const pal = G.pal, list = hudOthers(), n = list.length, y0 = hudBottomY(), gap = 4, w = Math.floor((VW - 8 - gap * (n - 1)) / n), h = HUD_BOT - 5;
+  const pal = G.pal, slots = hudSlots(), y0 = hudBottomY(), me = G.players[G.follow !== undefined ? G.follow : (G.me || 0)];
   rectF(pal[0], 0, y0, VW, HUD_BOT); rectF(pal[1], 0, y0, VW, 1); rectF(pal[2], 0, y0 + 1, VW, 1);
-  list.forEach((p, i) => {
-    const x = 4 + i * (w + gap), y = y0 + 4, ally = G.stage && p.team === 0, dim = !p.alive || p.out;
-    hudBox(x, y, w, h, pal, G.stage && G.players.indexOf(p) === G.me);
-    hudSprite(p, x + 5, y + 5, 2, pal); hudBadge(p, x + 5, y + 2, pal);
-    const nx = x + 44;
-    T2(cname(p.cls), nx, y + 4, dim ? 1 : 2, 1, pal); T2('SCORE ' + hudScore(p), nx, y + 14, 1, 1, pal);
-    if (G.stage && !p.alive) { T2((p.revived || 0) < 1 ? 'FALLEN - STAND BESIDE TO REVIVE' : 'FALLEN', nx, y + 26, 1, 1, pal); return; }
-    if (p.out) { T2('OUT', nx, y + 26, 1, 2, pal); return; }
-    if (p.escaped) { T2('ESCAPED', nx, y + 26, 2, 1, pal); return; }
-    if (!p.alive) { T2(G.stage ? 'FALLEN' : 'RESPAWN ' + Math.ceil(p.respawnT), nx, y + 26, 1, 1, pal); return; }
-    const bw = Math.max(60, w - 44 - 14 - 80);
-    hudIcon('heart', nx, y + 24, pal[2], pal); hudBar(nx + 11, y + 23, bw, 9, p.hp / p.maxhp, pal[2], pal, Math.ceil(p.hp) + ' / ' + p.maxhp);
-    hudIcon('mana', nx, y + 33, pal[2], pal); hudBar(nx + 11, y + 34, bw, 6, p.mana / 100, pal[2], pal, null);
-    const wx = x + w - 76;
-    T2('MAIN', wx + 4, y + 3, 1, 1, pal); T2('ALT', wx + 42, y + 3, 1, 1, pal);
-    hudWeapon(p, 0, wx, y + 12, 28, pal, false); hudWeapon(p, 1, wx + 38, y + 12, 28, pal, false);
-    if (p.weapons[1] !== undefined) T2(String(p.uses), wx + 52, y + 31, 2, 1, pal, 'c');
-  });
+  [2, 3].forEach(i => { const [x, y] = cardPos(i); if (slots[i]) drawCard(slots[i], x, y, G.stage ? slots[i] === me : false); else if (G.stage && i === 3) drawStageCard(x, y); });
+  // middle: notifications
+  hudNote(); hudBox(304, y0 + 3, 160, CARD_H, pal, !!G.banner);
+  const live = (G.notes || []).filter(n => G.time - n.t < 14); T2('NOTICES', 384, y0 + 5, 1, 1, pal, 'c');
+  if (!live.length) T2('ALL QUIET', 384, y0 + 26, 1, 1, pal, 'c');
+  live.slice(0, 3).forEach((n, i) => { const fresh = i === 0 && G.banner, t = n.text.length > 25 ? n.text.slice(0, 24) + '.' : n.text; T2(t, 384, y0 + 16 + i * 11, fresh ? (Math.floor(G.time * 6) % 2 ? 2 : 1) : 1, 1, pal, 'c'); });
 }
 function drawFullHUD() { drawFullTop(); if (OY === HUD_TOP && VH > MH * TS + HUD_TOP) drawFullBottom(); }
 
-// quest: click a companion's panel to take control of them
+// quest: click a warrior's card to take control of them; click the stage card to change the order
 cv.addEventListener('pointerdown', e => {
   if (U.screen !== 'game' || !G || !G.stage || !hudFull()) return;
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
-  if (y > hudBottomY()) { const list = hudOthers(); if (!list.length) return; const w = (VW - 8) / list.length, q = list[Math.min(list.length - 1, Math.max(0, Math.floor((x - 4) / w)))]; Expedition.take(G.players.indexOf(q)); }
-  else if (y < HUDH && x > 476) Expedition.order();
+  const row = y > hudBottomY() ? 1 : y < HUDH ? 0 : -1; if (row < 0 || x > 304 && x < 464) return;
+  const i = row * 2 + (x > 384 ? 1 : 0);
+  if (i === 3) Expedition.order(); else if (i < 3) Expedition.take(i);
 });
 
 // a fallen warrior leaves a marker; a friend standing beside it fills the ring and brings them back

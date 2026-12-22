@@ -178,7 +178,7 @@ function drawGame() {
   drawModeHUD(); drawBossBar();
   if (G.lab) drawLab();
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + MH * TS - 14, 2, 1, pal); }
-  if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), y = OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
+  if (G.banner && !(hudFull() && VH > OY + MH * TS)) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), y = OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], PCOL[p.id], G.pal[2]] : G.pal; }
 const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
