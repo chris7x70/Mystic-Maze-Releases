@@ -108,20 +108,28 @@ function drawFullTop() {
   if (top) T2(top.slice(0, 24), 384, 9, 2, 1, pal, 'c');
   T2(G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 21, low ? 1 : 2, 3, pal, 'c');
 }
-function hudNote() {   // remember the last few announcements for the bottom-middle box
-  const N = G.notes || (G.notes = []);
-  if (G.banner && G.banner.text !== G._lastNote) { G._lastNote = G.banner.text; N.unshift({ text: G.banner.text, t: G.time }); if (N.length > 4) N.length = 4; }
-  if (!G.banner) G._lastNote = null;
-}
+function hudWrap(t, n) { const out = []; let line = ''; for (const w of t.split(' ')) { if ((line + ' ' + w).trim().length > n) { out.push(line.trim()); line = w; } else line = (line + ' ' + w).trim(); } if (line) out.push(line); return out; }
+// the bottom-middle board: mission, leaderboard and match stats take turns
 function drawFullBottom() {
   const pal = G.pal, slots = hudSlots(), y0 = hudBottomY(), me = G.players[G.follow !== undefined ? G.follow : (G.me || 0)];
   rectF(pal[0], 0, y0, VW, HUD_BOT); rectF(pal[1], 0, y0, VW, 1); rectF(pal[2], 0, y0 + 1, VW, 1);
   [2, 3].forEach(i => { const [x, y] = cardPos(i); if (slots[i]) drawCard(slots[i], x, y, G.stage ? slots[i] === me : false); else if (G.stage && i === 3) drawStageCard(x, y); });
-  // middle: notifications
-  hudNote(); hudBox(304, y0 + 3, 160, CARD_H, pal, !!G.banner);
-  const live = (G.notes || []).filter(n => G.time - n.t < 14); T2('NOTICES', 384, y0 + 5, 1, 1, pal, 'c');
-  if (!live.length) T2('ALL QUIET', 384, y0 + 26, 1, 1, pal, 'c');
-  live.slice(0, 3).forEach((n, i) => { const fresh = i === 0 && G.banner, t = n.text.length > 25 ? n.text.slice(0, 24) + '.' : n.text; T2(t, 384, y0 + 16 + i * 11, fresh ? (Math.floor(G.time * 6) % 2 ? 2 : 1) : 1, 1, pal, 'c'); });
+  const by = y0 + 3, cx = 384, party = slots.filter(Boolean), mode = G.stage ? null : MODES.find(m => m.id === G.mode);
+  const pages = ['MISSION', 'LEADERBOARD', 'MATCH STATS'], pg = Math.floor(G.time / 4) % pages.length;
+  hudBox(304, by, 160, CARD_H, pal, true);
+  T2(G.stage && pg === 2 ? 'EXPEDITION' : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
+  for (let k = 0; k < 3; k++) rectF(k === pg ? pal[2] : pal[1], 440 + k * 6, by + 6, 4, 4);
+  if (pg === 0) {
+    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
+    hudWrap(txt, 26).slice(0, 4).forEach((l, i) => T2(l, cx, by + 14 + i * 8, 2, 1, pal, 'c'));
+  } else if (pg === 1) {
+    const rank = party.slice().sort((a, b) => hudScore(b) - hudScore(a));
+    rank.slice(0, 4).forEach((q, i) => { const y = by + 14 + i * 8, col = q === me ? 2 : 1, nm = cname(q.cls).slice(0, 9); T2((i + 1) + ' ' + nm, 312, y, col, 1, pal); T2(String(hudScore(q)), 456, y, col, 1, pal, 'r'); });
+  } else {
+    const t = party.reduce((a, q) => ({ k: a.k + q.stats.kills, g: a.g + q.stats.gold, m: a.m + q.stats.gems, c: a.c + q.stats.chests, d: a.d + q.stats.deaths }), { k: 0, g: 0, m: 0, c: 0, d: 0 });
+    const mine = G.stage ? t : me.stats ? { k: me.stats.kills, g: me.stats.gold, m: me.stats.gems, c: me.stats.chests, d: me.stats.deaths } : t;
+    [['KILLS', mine.k], ['DEATHS', mine.d], ['GOLD', mine.g], ['GEMS', mine.m], ['CHESTS', mine.c], ['HAUL', G.haul || 0]].forEach(([l, v], i) => { const x = i % 2 ? 392 : 312, y = by + 15 + (i >> 1) * 10; T2(l, x, y, 1, 1, pal); T2(String(v), x + 70, y, 2, 1, pal, 'r'); });
+  }
 }
 function drawFullHUD() { drawFullTop(); if (OY === HUD_TOP && VH > MH * TS + HUD_TOP) drawFullBottom(); }
 

@@ -178,7 +178,8 @@ function drawGame() {
   drawModeHUD(); drawBossBar();
   if (G.lab) drawLab();
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + MH * TS - 14, 2, 1, pal); }
-  if (G.banner && !(hudFull() && VH > OY + MH * TS)) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), y = OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
+  // the alert drops to the lower part of the map when your warrior is up near the top
+  if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + MH * TS - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], PCOL[p.id], G.pal[2]] : G.pal; }
 const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
