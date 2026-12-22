@@ -88,7 +88,7 @@ function applyStatus(e, st) {
 function knockback(e, sx, sy, tiles) {
   const dx = e.x - sx, dy = e.y - sy, hx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0, hy = hx ? 0 : Math.sign(dy);
   if (e.isPlayer) {
-    if (e.aw || (e.blocking && kitOf(e).def.noKb)) return;
+    if (e.aw || e.stance || (e.blocking && kitOf(e).def.noKb)) return;
     for (let i = 0; i < tiles * 4; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
   } else if (e.b && e.sz < 2) {
     for (let i = 0; i < tiles; i++) { const x = e.ttx + hx, y = e.tty + hy; if (!monsterCanEnter(e, x, y)) break; e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; }
@@ -303,7 +303,7 @@ function defendPress(p, ctl) { // returns true while a held guard is up
   const down = ctl.block && p.frozen <= 0 && p.shieldBreak <= 0 && p.shieldE > 0, fresh = down && !p.blockWas;
   p.blockWas = !!ctl.block;
   if (fresh) p.parryW = p.noParry > 0 ? 0 : CFG.perfectWindow;
-  if (HOLD_DEF[def.t]) { if (!down && p.blocking) p.noParry = .4; return down; }
+  if (HOLD_DEF[def.t] || p.stance) { if (!down && p.blocking) p.noParry = .4; return down; }   // a stance turns any kit's guard into a held one
   if (!fresh) return false;
   if (p.shieldE < cost) { reject(p, 'GUARD TOO LOW'); return false; }
   p.shieldE -= cost; p.guardT = CFG.guardDelay; p.noParry = .4; interruptCharge(p);
@@ -324,16 +324,17 @@ function defendPress(p, ctl) { // returns true while a held guard is up
 function defend(t, dmg, sx, sy, owner, cat) {
   const def = kitOf(t).def, mul = CFG.guardMul[cat] || 1, perfect = t.parryW > 0;
   if (t.armor > 0) { t.armor = 0; sfx('block'); floatText(t.x, t.y - 14, 'ABSORBED', 2); return 0; }
-  if (t.bark > 0) return Math.ceil(dmg * (1 - def.red));
+  if (t.bark > 0 && !t.stance) return Math.ceil(dmg * (1 - def.red));
   if (!t.blocking || t.shieldE <= 0) return dmg;
-  const front = isFront(t, sx, sy);
+  const st = !!t.stance, hx = sx - t.x, hy = sy - t.y, front = st ? DX[t.dir] * hx + DY[t.dir] * hy > -.35 * Math.hypot(hx, hy) : isFront(t, sx, sy);   // a stance covers a wider arc
   if (def.t !== 'barrier' && !front) return dmg;
   if (def.t === 'mirror' && (cat === 'normal' || cat === 'charged') && owner && Math.hypot(sx - t.x, sy - t.y) < 14) return dmg;  // ward stops projectiles and magic, not blades
-  t.shieldE -= def.cost * mul * (perfect ? CFG.perfectMul : 1); t.guardT = CFG.guardDelay;
+  t.shieldE -= def.cost * mul * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1); t.guardT = CFG.guardDelay;
   sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6);
   G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
   if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
   if (t.shieldE <= 0) { t.shieldE = 0; t.shieldBreak = 2.2; t.blocking = false; t.frozen = Math.max(t.frozen, .5); interruptCharge(t); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); dislodgeStone(t, owner); }
+  if (st) { if (!HOLD_DEF[def.t]) return Math.ceil(dmg * (1 - CFG.stanceRed)); return def.t === 'brace' ? Math.ceil(dmg * (1 - Math.max(def.red, .92))) : 0; }
   return def.t === 'brace' ? Math.ceil(dmg * (1 - def.red)) : 0;
 }
 

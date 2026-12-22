@@ -244,6 +244,9 @@ function updatePlayer(p, dt) {
   if (!p.ai) useHand(p, ctl);
   const canAct = p.frozen <= 0;
   p.noParry = Math.max(0, p.noParry - dt); p.parryW = Math.max(0, p.parryW - dt);
+  // Guard Stance: a pinned (locked-on) foe + defend held = a stronger, wider guard that always faces the foe
+  { const pin = G.lockPin, was = p.stance; p.stance = !!(!p.ai && ctl.block && canAct && pin && (pin.hp > 0 || pin.alive) && p.shieldBreak <= 0 && p.shieldE > 0 && Math.hypot(pin.x - p.x, pin.y - p.y) <= 7 * TS);
+    if (p.stance) { const d = lockAim(p); if (d >= 0) { p.dir = d < 4 ? d : (DCOMP[d].includes(p.dir) ? p.dir : DCOMP[d][1]); p.aim = d; p.aimLock = true; } if (!was) { floatText(p.x, p.y - 16, 'GUARD STANCE', 2); sfx('block'); } } }
   p.blocking = defendPress(p, ctl);
   if (ctl.block && !HOLD_DEF[kitOf(p).def.t]) { p.chLock = true; p.sLock = true; p.charge = 0; p.sCharge = 0; }
   // hold attack to lock aim: strafe and back-pedal without turning

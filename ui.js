@@ -244,6 +244,7 @@ function drawPlayer(p) {
   if (p.blocking && kitOf(p).def.t === 'barrier') { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; rectF(G.pal[k % 2 ? 2 : 1], Math.round(p.x + Math.cos(a) * 11), Math.round(p.y - 2 + Math.sin(a) * 11), 2, 2); } }
   for (let k = 0; k < p.stones; k++) drawDiamond(Math.round(p.x - (p.stones - 1) * 3 + k * 6), Math.round(p.y - 21), G.pal[2], G.pal[0]);
   if (p.counter > 0 && Math.floor(G.time * 16) % 2) rectF(G.pal[2], Math.round(p.x - 5), Math.round(p.y - 15), 10, 1);
+  if (p.stance) { const f = Math.floor(G.time * 8) % 2; for (let k = -3; k <= 3; k++) { const a = Math.atan2(DY[p.dir], DX[p.dir]) + k * .32; rectF(G.pal[(k + f) & 1 ? 2 : 1], Math.round(p.x + Math.cos(a) * 14), Math.round(p.y + Math.sin(a) * 14), 2, 2); } }   // guard stance arc
   if (p.blocking) c.drawImage(Spr.get('shield', G.pal, { dir: p.dir }), Math.round(p.x - 8 + DX[p.dir] * 9), Math.round(p.y - 8 + DY[p.dir] * 9));
   if (p.sh > 0 && Math.floor(G.time * 12) % 2) { c.fillStyle = G.pal[2]; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + G.time * 3; c.fillRect(Math.round(p.x + Math.cos(a) * 10), Math.round(p.y - 3 + Math.sin(a) * 10), 2, 2); } }
   if (p.haste > 0 && Math.floor(G.time * 20) % 2) { rectF(G.pal[2], Math.round(p.x - DX[p.dir] * 9 - 1), Math.round(p.y - DY[p.dir] * 9 + 2), 2, 1); rectF(G.pal[1], Math.round(p.x - DX[p.dir] * 12 - 1), Math.round(p.y - DY[p.dir] * 12 - 1), 2, 1); }
@@ -547,8 +548,8 @@ function drawQSheet() {
 function drawControls() {
   const pal = WORLDS[U.world].pal;
   page(U.world, 'CONTROLS', 104, 28, 560, 484);
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'MAIN ATTACK  HOLD: CHARGE'], ['X', 'SPECIAL  HOLD: BIG/ULT'], ['B', 'ALTERNATE ITEM / WEAPON'], ['Y', 'USE / OPEN'], ['LT', 'DEFEND'], ['RT', 'TAP: SWITCH TARGET  HOLD: LOCK ON'], ['R1', 'TARGET LOCK ON / OFF'], ['L1', 'COMPANION ORDER'], ['START', 'ZOOM'], ['SELECT', 'MENU'], ['R STICK', 'LEFT/RIGHT: SWITCH WARRIOR / WEAPON'], ['STICK CLICK', 'QUEST: SWITCH WARRIOR'], ['KEYBOARD', 'ARROWS  Z X C V  G LOCK  H TARGET'], ['IN MENUS', 'A OK  B BACK  START OK']];
-  rows.forEach((r, i) => { T2(r[0], 130, 92 + i * 24, 2, 2, pal); T2(r[1], 300, 92 + i * 24, 1, textW(r[1], 2) > 360 ? 1 : 2, pal); });
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'MAIN ATTACK  HOLD: CHARGE'], ['X', 'SPECIAL  HOLD: BIG/ULT'], ['B', 'ALTERNATE ITEM / WEAPON'], ['Y', 'USE / OPEN'], ['LT', 'DEFEND'], ['RT', 'TAP: SWITCH TARGET  HOLD: LOCK ON'], ['R1', 'TARGET LOCK ON / OFF'], ['LT + TARGET', 'GUARD STANCE: HEAVY DEFENSE'], ['L1', 'COMPANION ORDER'], ['START', 'ZOOM'], ['SELECT', 'MENU'], ['R STICK', 'LEFT/RIGHT: SWITCH WARRIOR / WEAPON'], ['STICK CLICK', 'QUEST: SWITCH WARRIOR'], ['KEYBOARD', 'ARROWS  Z X C V  G LOCK  H TARGET'], ['IN MENUS', 'A OK  B BACK  START OK']];
+  rows.forEach((r, i) => { T2(r[0], 130, 86 + i * 22, 2, 2, pal); T2(r[1], 300, 86 + i * 22, 1, textW(r[1], 2) > 360 ? 1 : 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 458, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 484, 1, 2, pal, 'c');
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }

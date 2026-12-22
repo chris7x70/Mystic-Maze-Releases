@@ -5,7 +5,7 @@
 const CFG = {
   hp: 100, mana: 100, guard: 100, manaRegen: 2, guardRegen: 15, guardDelay: 1, hitGrace: .25,
   chargeSlow: .65, perfectWindow: .15, perfectMul: .25, ccResist: 1.5,
-  guardMul: { normal: 1, charged: 1.5, magic: 1.75, ult: 2.5 },
+  stanceCost: .45, stanceRed: .65, guardMul: { normal: 1, charged: 1.5, magic: 1.75, ult: 2.5 },
   directCap: 40,
   awCap: { aNormal: 40, aCharged: 65, aMagic: 55, ult: 80 },   // awakened damage limits per activation
   stones: { start: 1, initial: 2, need: 3, max: 8, dropMin: 35, dropMax: 55, lossCd: 4, ownerLock: 1, chest: .2, crate: .03 },
