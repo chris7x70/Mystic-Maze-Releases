@@ -78,7 +78,7 @@ const MSE = (() => {
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixPk.gain.setTargetAtTime(soft ? -3.5 : 0, t, .05); sfxLP.frequency.setTargetAtTime(soft ? 9000 : 22000, t, .05); revSend.gain.setTargetAtTime(soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(soft ? .8 : 1, t, .05); }
+  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 7500 : 9500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixPk.gain.setTargetAtTime(soft ? -3.5 : 0, t, .05); sfxLP.frequency.setTargetAtTime(soft ? 9000 : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .7 : .5) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? .9 : soft ? .8 : 1, t, .05); }
   function applyVol() { if (!ac) return; applyMix(); const t = ac.currentTime; master.gain.setTargetAtTime(S.master, t, .02); musicBus.gain.setTargetAtTime(S.music, t, .02); sfxBus.gain.setTargetAtTime(S.sfx, t, .02); ambBus.gain.setTargetAtTime(S.amb, t, .02); }
   const waves = {};
   function pulseWave(duty) { // band-limited pulse via Fourier series
@@ -167,7 +167,7 @@ const MSE = (() => {
     if (song.loop !== undefined && typeof song.loop !== 'boolean') err('loop must be boolean');
     return E;
   }
-  const compiled = {}; const SONGS = {};
+  const compiled = {}; const SONGS = {}; const INAME = new Map(); for (const k in INST) INAME.set(INST[k], k);
   function compile(song) {
     const spb = song.stepsPerBeat || 4, bpb = song.beatsPerBar || 4, L = spb * bpb, bars = Object.values(song.channels)[0].order.length;
     const ch = {};
@@ -192,10 +192,12 @@ const MSE = (() => {
   }
   function scheduleStep() {
     const s = P.song, t = P.nextT, sd = stepDur(s);
-    for (const k in s.ch) {
-      const c = s.ch[k]; const evs = c.bars[P.bar]; if (!evs) continue;
+    const sup = S.mix === 'super' && typeof SSE !== 'undefined', chs = sup ? (s._sup || (s._sup = Object.assign({}, s.ch, SSE.orchestrate(s, i => INAME.get(i))))) : s.ch;
+    for (const k in chs) {
+      const c = chs[k]; const evs = c.bars[P.bar]; if (!evs) continue;
       for (const ev of evs) if (ev.st === P.step) {
         if (S.chip === 'strict' && P.muteUntil[k] > t) continue;           // strict mode: sfx steals pulse2 / noise
+        if (sup) { const ov = c.vol * (ev.op.vol == null ? 1 : ev.op.vol); if (c.drums) { if (SSE.drum(ac, musicIn, t, ev.n, ov)) continue; } else { const nm = c.sse || INAME.get(c.inst); if (SSE.has(nm) && SSE.note(ac, musicIn, k, t, Math.max(.03, ev.du * sd * (nm === 'triangle_bass' || c.sse ? .98 : .94)), nm, ev.n, ov, ev.op.slide ? { slide: 1, slideMidi: midiOf(ev.op.slide) } : null)) continue; } }
         const dest = chBus[k], dur = ev.du * sd;
         if (c.drums) { drum(dest, t, ev.n, c.vol * (ev.op.vol == null ? 1 : ev.op.vol)); }
         else { const i = c.inst, o = { midi: ev.n, vol: i.vol * c.vol * (ev.op.vol == null ? 1 : ev.op.vol), env: i.env, wave: i.type === 'triangle' ? 'triangle' : 'pulse', duty: i.duty, vib: i.vib, pitch: i.pitch, slideTo: ev.op.slide ? midiOf(ev.op.slide) : null, arp: ev.op.arp, arpStep: Math.min(.05, sd / 2) }; tone(dest, t, Math.max(.02, dur * (i.type === 'triangle' ? .98 : .94)), o); }
@@ -232,7 +234,7 @@ const MSE = (() => {
     const key = e.id + '@' + (e.tr || 0) + '/' + (e.bpm || 0) + '/' + JSON.stringify(e.inst || {});
     if (compiled[key]) return key;
     const b = compiled[e.id]; if (!b) return null;
-    const v = Object.assign({}, b, { id: key, bpm: e.bpm || b.bpm, ch: {} });
+    const v = Object.assign({}, b, { id: key, bpm: e.bpm || b.bpm, ch: {}, _sup: null });
     for (const k in b.ch) { const c = b.ch[k]; const inst = e.inst && e.inst[k] ? INST[e.inst[k]] : c.inst; v.ch[k] = Object.assign({}, c, { inst, bars: c.drums || !e.tr ? c.bars : c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) }); }
     compiled[key] = v; return key;
   }
