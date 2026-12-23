@@ -18,6 +18,8 @@ const OBJ = {
   cursed: { family: 'hunt', name: 'CURSED MAZE', tip: 'HUNT THE MONSTERS UNDER A CURSE', dur: 210 },
   boss: { family: 'boss', name: 'FINAL BOSS', tip: 'DEFEAT THE LORD OF THIS WORLD', dur: 300 }
 };
+// the adventure (adventure.js) shares the stage screens and companion orders. Hidden from the lists the eight stages are drawn from
+Object.defineProperty(OBJ, 'adventure', { value: { family: 'adventure', name: 'THE HAUNTED CRYPT', tip: 'FIND THE WAY NORTH' }, enumerable: false });
 const CURSES = { burning: 'THE DUNGEON BURNS', swift: 'MONSTERS ARE SWIFT', famine: 'NO HEARTS APPEAR', swarm: 'MORE MONSTERS', tough: 'MONSTERS ARE TOUGHER', elite: 'ELITE INVASION', nomagic: 'MAGIC IS FADING', storm: 'A MYSTIC STORM', golden: 'GOLDEN MAZE: DOUBLE GOLD' };
 const RISE = [1, 1.1, 1.2, 1.35, 1.4, 1.55, 1.7, 1.85];   // how hard each of the eight stages presses
 const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'CAREFUL', 'HOLD'];
@@ -102,9 +104,8 @@ const Expedition = {
     };
     announce('STAGE ' + (n + 1) + ': ' + O.name, 3.5);
   },
-  // runs after every simulation step of a stage
-  tick(dt) {
-    const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
+  // the fallen, their revival, and who holds the controls: shared with the adventure
+  care(dt, party, alive) {
     for (const p of party) if (!p.alive) { p.out = true; p.respawnT = 0; }   // the fallen sit out the rest of the stage... unless a friend stands beside them
     for (const p of party) if (!p.alive && !p.escaped && (p.revived || 0) < 1) {
       const near = alive.find(q => Math.hypot(q.x - p.x, q.y - p.y) < 22);
@@ -115,6 +116,11 @@ const Expedition = {
       }
     }
     if (!G.players[G.me].alive && alive.length) Expedition.take(G.players.indexOf(alive[0]));
+  },
+  // runs after every simulation step of a stage
+  tick(dt) {
+    const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
+    Expedition.care(dt, party, alive);
     // a companion never walks off with the key: it passes to whoever you control
     for (const p of party) if (p.key && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].key) { G.players[G.me].key = p.key; p.key = null; }
     // relics pass to whoever you control, just as the key does
@@ -192,7 +198,8 @@ function allyThink(p) {
     }
     const base = pass; pass = (a, b) => base(a, b) && !bad.has(idx(a, b)) || (a === x && b === y);
   }
-  const B = bfs(x, y, pass, 2000);
+  const B = bfs(x, y, pass, G.adv ? 60 : 2000);
+  if (G.adv) { const g = Adventure.allyGoal(p, B); if (g) { p.aiGoal = { x: g[0], y: g[1], kind: 'hold' }; p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';

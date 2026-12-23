@@ -104,6 +104,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
   if (t.isPlayer) {
     if (!t.alive || t.escaped) return false;
     if (t.aw) { if (kind === 'void' && !owner) rescue(t); return false; }   // awakened: nothing can harm or interrupt
+    if (kind === 'void' && !owner && G.adv) { if (t.inv > 0 && t.fell > 0) { rescue(t); return false; } t.hp -= 25; t.inv = 1; t.fell = 1; t.flash = .25; if (t.hp <= 0) killPlayer(t, null, kind); rescue(t); return true; }   // an adventure forgives a fall: it hurts and sets you back
     if (kind === 'void' && !owner) { t.hp = 0; killPlayer(t, null, kind); return true; }   // pits and crushing gates: nothing saves you
     const env = !owner && (kind === 'fire' || kind === 'spike' || kind === 'blast');
     if (t.sh > 0 || t.dodge > 0 || (env ? t.envCd > 0 : t.inv > 0)) return false;
@@ -156,6 +157,7 @@ function cycleWeapon(p, d) { if (p.weapons.length > 1) { p.wi = (p.wi + d + p.we
 // ---------- pickups ----------
 function collect(p, it) {
   const t = it.type;
+  if (t === 'quest') return Adventure.pickup(p, it);
   if (t === 'gold') { addScore(p, 10, true); p.stats.gold++; G.haul += 1; sfx('gold'); return true; }
   if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; G.haul += 3; sfx('gem'); return true; }
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
@@ -177,6 +179,7 @@ function collect(p, it) {
 }
 function PNAME(p) { return 'P' + (p.id + 1); }
 function openChest(p, c) {
+  if (G.adv) return Adventure.openChest(p, c);
   c.state = 2; addScore(p, 250, true); p.stats.chests++; sfx('chest'); G.haul += 4;
   const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
   const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
@@ -260,7 +263,7 @@ function updatePlayer(p, dt) {
   }
   // Battle Lock: any attack or magic button turns you to face the best target in reach, so you only have to position
   if (!p.ai && typeof DISP !== 'undefined' && DISP.lock && !p.lockOff && canAct && !p.blocking && (ctl.attack || ctl.spec || ctl.alt)) { const d = lockAim(p); if (d >= 0) { p.dir = d < 4 ? d : (DCOMP[d].includes(p.dir) ? p.dir : DCOMP[d][1]); p.aim = d; p.aimLock = true; } }
-  let mx = ctl.mx, my = ctl.my;
+  let mx = ctl.mx, my = ctl.my; p.wantX = mx; p.wantY = my;
   // 8-way aim: the stick or keys, snapped to the nearest of eight directions, point attacks and spells (frozen while aim-lock or block is held)
   if ((mx || my) && canAct && !p.blocking && !p.aimLock && !p.ai) p.aim = octOf(mx, my);
   if (!canAct || p.root > 0) { if (canAct && !p.blocking && (mx || my)) p.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0); mx = my = 0; }
@@ -301,7 +304,7 @@ function updatePlayer(p, dt) {
   else if (!G.haz[idx(px, py)]) { p.safeX = px * TS + 8; p.safeY = py * TS + 8; }
   if (t === T.EXIT && G.exitOpen && Math.abs(p.x - (px * TS + 8)) < 6 && Math.abs(p.y - (py * TS + 8)) < 6) tryEscape(p);
   if (p.key === 'gold' || true) { const ax = px + DX[p.dir], ay = py + DY[p.dir]; if (p.key === 'gold' && tileAt(ax, ay) === T.DOOR && (ctl.mx || ctl.my)) { setTile(ax, ay, T.FLOOR); p.key = null; sfx('door'); announce('THE VAULT IS OPEN!', 2.5); G.fx.push({ k: 'dust', x: ax * TS + 8, y: ay * TS + 8, t: .4 }); } }
-  if (!p.ai && p.key !== 'gold' && (ctl.mx || ctl.my) && !(p.lockT > G.time) && tileAt(px + DX[p.dir], py + DY[p.dir]) === T.DOOR) { p.lockT = G.time + 1.5; sfx('locked'); }      // rattling the vault door without its key
+  if (!p.ai && p.key !== 'gold' && (ctl.mx || ctl.my) && !(p.lockT > G.time) && tileAt(px + DX[p.dir], py + DY[p.dir]) === T.DOOR && !G.adv) { p.lockT = G.time + 1.5; sfx('locked'); }      // rattling the vault door without its key
   for (const s of G.W.secrets) if (!s.found && s.x === px && s.y === py) { s.found = true; addScore(p, 500, true); p.stats.secrets++; announce('SECRET CHAMBER FOUND!', 2); sfx('secret'); }
   if (p.magnet > 0) for (const it of G.items) { if (!MAGNETIC[it.type]) continue; const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy); if (d < 72 && d > 1) { it.x += dx / d * 150 * dt; it.y += dy / d * 150 * dt; } }
   for (let i = G.items.length - 1; i >= 0; i--) { const it = G.items[i]; if (Math.abs(it.x - p.x) < 9 && Math.abs(it.y - p.y) < 9 && collect(p, it)) G.items.splice(i, 1); }
@@ -320,6 +323,7 @@ function interact(p) {
   let best = null, bd = 99;
   for (const c of G.W.chests) if (c.state === 0) { const d = Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y); if (d < 18 && d < bd) { bd = d; best = c; } }
   if (best) { p.opening = { c: best, t: p.chestT }; sfx('menu'); return; }
+  if (G.adv) { Adventure.interact(p); return; }
   const ax = tx(p) + DX[p.dir], ay = ty(p) + DY[p.dir];
   if (tileAt(ax, ay) === T.SPAWN) { const s = G.W.spawners.find(s => s.x === ax && s.y === ay); if (s && !s.sealed) { s.sealed = true; s.state = 'sealed'; addScore(p, 150, true); sfx('unlock'); floatText(p.x, p.y - 14, 'SEALED', 2); } }
 }
@@ -356,7 +360,9 @@ function trapStep(tr, dt) {
   else { tr.s = 'dormant'; tr.t = cfg.dorm * hot * (.85 + Math.random() * .3); }
 }
 function updateTraps(dt) {
+  const lead = G.players[G.me];
   for (const tr of G.W.traps) {
+    if (G.adv && (Math.abs(tr.x - tx(lead)) > 48 || Math.abs(tr.y - ty(lead)) > 32)) continue;   // in a large dungeon only the traps around the party run
     if (tr.type === 'fall') {
       if (tr.s === undefined) tr.s = 'solid';
       if (tr.s === 'solid') { for (const p of G.players) if (p.alive && !p.escaped && tx(p) === tr.x && ty(p) === tr.y) { tr.s = 'cracking'; tr.t = .9; sfx('spike'); } for (const e of G.enemies) if (e.sz >= 2 && tx(e) === tr.x && ty(e) === tr.y) { tr.s = 'cracking'; tr.t = .9; } }
@@ -508,7 +514,7 @@ function aiPass(p) {
   return (x, y) => {
     const t = tileAt(x, y);
     if (G.mines.some(m => m.tx === x && m.ty === y && m.own !== p && m.arm <= 0)) return false;
-    if (t === T.WALL || t === T.SPAWN || t === T.ARROW || t === T.GATEC || t === T.PIT) return false;
+    if (t === T.WALL || t === T.SPAWN || t === T.ARROW || t === T.GATEC || t === T.PIT || t >= T.SEAL) return false;
     if (t === T.CRACK) return canCrack; if (t === T.DOOR) return p.key === 'gold';
     if (G.haz[idx(x, y)] >= 1) return false;
     return true;
@@ -590,6 +596,7 @@ function aiControl(p, dt) {
     for (const e of G.enemies) look(e);
     for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q)) look(q);
     if (p.aiGoal && p.aiGoal.kind === 'flee' && td > 2) tgt = null;   // running: only swat what is in the way
+    if (crew && tgt && td > 3 && p.aiPath && p.aiPath.length && [T.CRATE, T.BARREL, T.CRACK].includes(tileAt(p.aiPath[0][0], p.aiPath[0][1]))) tgt = null;   // something stands in the way: clear it before minding a foe who is not here yet
     if (tgt) { const c = aiChoose(p, tgt); if (c && (p.aw || Math.random() < (.35 + .5 * p.aiSkill) * (p.aggr || 1))) p.plan = c; else p.planGap = .2 / (p.aggr || 1); }
   }
   // defend against incoming shots and rivals winding up nearby
@@ -641,8 +648,9 @@ function aiControl(p, dt) {
 // ---------- new game / update ----------
 function newGame(o) {
   const seed = o.seed >>> 0 || ((Math.random() * 4294967295) >>> 0);
-  const W = genWorld(seed);
-  shapeWorld(W, o.stage ? OBJ[o.stage.type].family : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
+  if (o.adv) setDims(ADV.w, ADV.h); else setDims(AW, AH);
+  const W = o.adv ? AdvGen.build(o.adv) : genWorld(seed);
+  if (!o.adv) shapeWorld(W, o.stage ? OBJ[o.stage.type].family : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
   const world = WORLDS[o.world || 0];
   G = {
     seed, W, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: (o.lab || o.quest) ? 'rush' : o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
@@ -659,8 +667,8 @@ function newGame(o) {
   G.W.traps.forEach(t => { t.s = t.type === 'fall' ? 'solid' : 'dormant'; if (t.type !== 'fall') t.t = (t.t || 0) + 1; });
   for (const it of W.items) tileItem(it.type, it.x, it.y);
   // initial monsters
-  populate();
-  { const reach = bfs(STARTS[0].x, STARTS[0].y, (x, y) => !solidT(x, y) || BREAKABLE(tileAt(x, y)) && tileAt(x, y) !== T.CRACK);
+  if (!o.adv) populate();
+  if (!o.adv) { const reach = bfs(STARTS[0].x, STARTS[0].y, (x, y) => !solidT(x, y) || BREAKABLE(tileAt(x, y)) && tileAt(x, y) !== T.CRACK);
     const pool = dropPool(false).filter(([x, y]) => reach.dist[idx(x, y)] > 8);
     for (let i = 0; i < CFG.stones.initial && pool.length; i++) { const [x, y] = pool.splice(mrand.int(0, pool.length - 1), 1)[0]; tileItem('stone', x, y); } }
   G.sched = buildSchedule();
@@ -668,9 +676,10 @@ function newGame(o) {
   if (o.dur) { G.dur = o.dur; G.sched = G.sched.map(e => [e[0] * o.dur / 300, ...e.slice(1)]); }   // events keep their place in a shorter or longer match
   if (o.skill !== null && o.skill !== undefined) for (const p of G.players) if (p.ai) p.aiSkill = o.skill + Math.random() * .12;
   G.redrawAll = () => { };
+  if (o.adv) Adventure.setup(G, o.adv);
   if (o.stage) Expedition.setup(G, o.stage);
   if (o.bossFight) setupBossFight(G);
-  if (!o.stage && !o.bossFight && !o.lab && !o.quest) setupMode(G);
+  if (!o.stage && !o.adv && !o.bossFight && !o.lab && !o.quest) setupMode(G);
   return G;
 }
 function computeFields() {
@@ -685,12 +694,13 @@ function updateGame(dt) {
   G.dfT -= dt; if (G.dfT <= 0) { G.dfT = .25; computeFields(); }
   if (G.banner) { G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
   G.shake = Math.max(0, G.shake - dt);
-  updateDirector(dt); updateTraps(dt); updateSpawners(dt);
+  if (!G.adv) updateDirector(dt); updateTraps(dt); updateSpawners(dt);
   for (const p of G.players) updatePlayer(p, dt);
-  for (const e of G.enemies.slice()) updateEnemy(e, dt);
+  for (const e of G.enemies.slice()) if (!G.adv || Adventure.awake(e)) updateEnemy(e, dt);
   updateCombat(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }
   // end conditions
+  if (G.adv) return Adventure.tick(dt);
   if (G.stage) return Expedition.tick(dt);
   if (G.bossFight) { const me = G.players[0]; if (G.bossDown || !me.alive) { me.respawnT = 0; G.winner = me.alive ? me : G.players[1]; return endGame(); } }
   if (G.rules && G.rules.tick && G.rules.tick(G, dt)) return endGame();

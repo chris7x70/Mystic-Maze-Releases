@@ -263,6 +263,7 @@ HQD.hall = {
     panel(320, 132, 436, 376, s); T2('PAST EXPEDITIONS', 538, 142, s.gold, 2, s.pal, 'c'); const L = F.hall, vis = 6, cur = Math.min(H.c.hall || 0, Math.max(0, L.length - 1)), f = win(L.length, cur, vis);
     if (!L.length) wrap('NO EXPEDITION HAS FINISHED YET. YOUR STORY STARTS AT THE GATE.', 360).forEach((l, i) => T2(l, 538, 300 + i * 20, s.dim, 2, s.pal, 'c'));
     for (let i = f; i < Math.min(L.length, f + vis); i++) { const h = L[i], y = 166 + (i - f) * 56, sel = i === cur; plate(330, y, 416, 52, sel ? s.l : s.stone, sel ? s.red : s.lo);
+      if (h.adv) { const [a, b] = Adventure.hallLine(h); T2(a, 342, y + 7, s.l, fitK(a, 396, 2), s.pal); T2(b, 342, y + 30, s.dim, 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); continue; }
       T2('EXPEDITION ' + h.n + (h.win ? '  RETURNED HOME' : '  LOST AT STAGE ' + (h.stages + 1)), 342, y + 7, s.l, 2, s.pal); T2('SCORE ' + h.score + '   ' + h.stages + '/8 STAGES   ' + h.party.map(cname).join(', '), 342, y + 30, s.dim, fitK('SCORE ' + h.score + '   ' + h.stages + '/8 STAGES   ' + h.party.map(cname).join(', '), 396, 2) > 1 ? 1 : 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); }
     scrollMarks(s, 736, 166, 492, f, vis, L.length); return 'UP/DOWN: SCROLL   B: BACK';
   }
@@ -294,7 +295,8 @@ HQD.bestiary = {
 HQD.gate = {
   scene: 'gate', title: 'EXPEDITION GATE',
   go(p) { Expedition.begin(p); openRoad(); },
-  up(H, p, F, n, lr, A) { if (A) HQD.gate.go(p); },
+  adventure() { openPage(Adventure.boardPage, () => { openHQ('gate'); }); },
+  up(H, p, F, n, lr, A) { if (lr) { H.gb = H.gb ? 0 : 1; sfx('menu'); } if (A) H.gb ? HQD.gate.adventure() : HQD.gate.go(p); },
   draw(s, p, F, H) {
     const party = partyOf(p); panel(12, 132, 744, 214, s);
     party.forEach((cl, i) => { const x = 24 + i * 246, m = Fellow.entry(p, cl); plate(x, 142, 238, 196, s.stone, s.bg); glow(x + 64, 220, 60, s.m, .35); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 62, 150, 92, PCOL[i]);
@@ -303,7 +305,8 @@ HQD.gate = {
       T2(i ? 'COMPANION' : 'LEADER', x + 62, 262, s.dim, 1, s.pal, 'c'); });
     panel(12, 354, 744, 154, s); T2('EXPEDITION ' + F.exp, 384, 362, s.l, 3, s.pal, 'c'); T2('FOES ' + (10 * (F.exp - 1)) + '% TOUGHER   EIGHT STAGES   ONE ROAD HOME', 384, 388, s.gold, 1, s.pal, 'c');
     journey(s, null, -1, 404); T2('EACH WORLD IS REVEALED WHEN YOU REACH IT', 384, 450, s.dim, 1, s.pal, 'c');
-    actBtn(s, 264, 468, 240, 36, 'SET OUT', true, () => HQD.gate.go(p)); return 'A: SET OUT   B: BACK   PARTY LOCKS ONCE YOU GO';
+    actBtn(s, 60, 466, 310, 38, 'EIGHT STAGES', !H.gb, () => HQD.gate.go(p)); actBtn(s, 398, 466, 310, 38, 'THE HAUNTED CRYPT', !!H.gb, () => { H.gb = 1; HQD.gate.adventure(); });
+    return 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK   PARTY LOCKS ONCE YOU GO';
   }
 };
 function shopNav(H, d, n, nav, lr) {
@@ -352,14 +355,14 @@ HQD.road = {
 };
 HQD.report = {
   scene: 'hall',
-  get title() { const r = G.report; return r.done ? (r.win ? 'VICTORY' : 'DEFEAT') : r.win ? 'STAGE CLEARED' : 'STAGE LOST'; },
+  get title() { const r = G.report; return r.done ? (r.win ? 'VICTORY' : r.adv ? 'HOME AGAIN' : 'DEFEAT') : r.win ? 'STAGE CLEARED' : 'STAGE LOST'; },
   go() { const r = G.report; if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
   up(H, p, F, n, lr, A) { if (A) HQD.report.go(); },
   draw(s, p, F, H) {
     const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.win ? '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; plate(x, 170, 168, 64, s.stone, s.lo); T2(k, x + 84, 178, s.dim, 1, s.pal, 'c'); T2(String(v), x + 84, 198, s.l, 3, s.pal, 'c'); });
     const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
-    if (r.done) { L.push([r.win ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
+    if (r.done) { L.push([r.win || r.adv ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win || r.adv ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
     let y = 244; L.forEach(([k, v]) => { T2(k, 384, y, s.gold, 2, s.pal, 'c'); const ls = wrap(v, 700).slice(0, 2); ls.forEach((l, i) => T2(l, 384, y + 20 + i * 16, s.l, 1, s.pal, 'c')); y += 28 + ls.length * 16; });
     if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 300, s.dim, 2, s.pal, 'c');
     actBtn(s, 264, 458, 240, 46, 'CONTINUE', true, () => HQD.report.go()); return 'A: CONTINUE';

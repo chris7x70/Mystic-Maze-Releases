@@ -411,7 +411,7 @@ function drawClientLobby() {
     if (U.screen === 'netlog') return drawNetLog();
     if (LAN.view === 'board' && LAN.G === G && (U.screen === 'game' || U.screen === 'results' || U.screen === 'versus')) return drawBoard();
     draw();
-    if (LAN.role && !LAN.view && (U.screen === 'game')) { NET.frame(); if (LAN.role === 'client') NET.badge(G.pal, 4, OY + MH * TS - 14); NET.overlay(G.pal); }
+    if (LAN.role && !LAN.view && (U.screen === 'game')) { NET.frame(); if (LAN.role === 'client') NET.badge(G.pal, 4, OY + AH * TS - 14); NET.overlay(G.pal); }
     if (LAN.role === 'client' && !LAN.view && G && (U.screen === 'game' || U.screen === 'results')) {
       const pal = G.pal;
       if (C.quit) { box(184, 230, 400, 90, pal); T2('LEAVE THE MATCH?', VW / 2, 248, 2, 3, pal, 'c'); T2('A: LEAVE   B: STAY', VW / 2, 292, 1, 2, pal, 'c'); }
@@ -474,7 +474,7 @@ const NET = (() => {
       const lines = ['FPS ' + (rec.fps[rec.fps.length - 1] || '-') + '  JUMPS ' + rec.jumps + '  DROPS ' + rec.drops];
       if (LAN.role === 'host') lines.push([...LAN.peers.values()].map(p => (p.role === 'tv' ? 'TV' : 'P' + (p.slot + 1)) + ' ' + (p.rtt != null ? Math.round(p.rtt) : '-') + 'MS').join('  '));
       else lines.push('WORST GAP ' + rec.gap + 'MS');
-      lines.forEach((l, i) => { rectF(pal[0], VW - textW(l, 1) - 8, OY + MH * TS - 26 + i * 11, textW(l, 1) + 6, 10); T2(l, VW - 5, OY + MH * TS - 25 + i * 11, 2, 1, pal, 'r'); });
+      lines.forEach((l, i) => { rectF(pal[0], VW - textW(l, 1) - 8, OY + AH * TS - 26 + i * 11, textW(l, 1) + 6, 10); T2(l, VW - 5, OY + AH * TS - 25 + i * 11, 2, 1, pal, 'r'); });
     }
   };
   return api;

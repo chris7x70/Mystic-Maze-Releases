@@ -14,10 +14,10 @@ const hudFull = () => OY === HUD_TOP;
 function applyHudLayout() {
   let top = 32, bot = 0;
   if ((U.screen === 'game' || U.screen === 'pause') && typeof G !== 'undefined' && G && G.players && hudMode() === 'full') { top = HUD_TOP; bot = (hudSlots()[2] || hudSlots()[3] || G.stage) ? HUD_BOT : 0; }
-  const vh = MH * TS + top + bot;
+  const vh = AH * TS + top + bot;
   if (top !== HUDH || vh !== VH) { HUDH = OY = top; VH = vh; cv.height = VH; fit(); }
 }
-const hudBottomY = () => OY + MH * TS;
+const hudBottomY = () => OY + AH * TS;
 
 // ---------- pieces ----------
 const HUD_ICON = {
@@ -89,6 +89,7 @@ function drawCard(p, x, y, hi) {
 }
 // the fourth corner of a quest: the stage and the battle order
 function drawStageCard(x, y) {
+  if (G.adv) return Adventure.drawCard(x, y);
   const pal = G.pal, Q = G.goal, O = OBJ[G.stage.type];
   hudBox(x, y, CARD_W, CARD_H, pal);
   T2(O.name, x + 10, y + 7, 2, textW(O.name, 2) > 170 ? 1 : 2, pal);
@@ -104,9 +105,9 @@ function drawFullTop() {
   // middle: the clock
   const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), ss = left % 60, low = left <= 30 && Math.floor(G.time * 3) % 2;
   hudBox(304, 3, 160, CARD_H, pal, true);
-  let top = G.lab ? 'COMBAT LAB' : ''; if (G.stage) top = OBJ[G.stage.type].name; else if (!G.lab) { const m = MODES.find(m => m.id === G.mode); if (m) top = m.name; }
+  let top = G.lab ? 'COMBAT LAB' : ''; if (G.adv) top = G.adv.regions[G.adv.reg].name; else if (G.stage) top = OBJ[G.stage.type].name; else if (!G.lab) { const m = MODES.find(m => m.id === G.mode); if (m) top = m.name; }
   if (top) T2(top.slice(0, 24), 384, 9, 2, 1, pal, 'c');
-  T2(G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 21, low ? 1 : 2, 3, pal, 'c');
+  T2(G.adv ? Adventure.clockText() : G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 21, low ? 1 : 2, 3, pal, 'c');
 }
 function hudWrap(t, n) { const out = []; let line = ''; for (const w of t.split(' ')) { if ((line + ' ' + w).trim().length > n) { out.push(line.trim()); line = w; } else line = (line + ' ' + w).trim(); } if (line) out.push(line); return out; }
 // the bottom-middle board: mission, leaderboard and match stats take turns
@@ -117,10 +118,10 @@ function drawFullBottom() {
   const by = y0 + 3, cx = 384, party = slots.filter(Boolean), mode = G.stage ? null : MODES.find(m => m.id === G.mode);
   const pages = ['MISSION', 'LEADERBOARD', 'MATCH STATS'], pg = Math.floor(G.time / 4) % pages.length;
   hudBox(304, by, 160, CARD_H, pal, true);
-  T2(G.stage && pg === 2 ? 'EXPEDITION' : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
+  T2(G.stage && pg === 2 ? (G.adv ? 'ADVENTURE' : 'EXPEDITION') : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
   for (let k = 0; k < 3; k++) rectF(k === pg ? pal[2] : pal[1], 440 + k * 6, by + 6, 4, 4);
   if (pg === 0) {
-    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
+    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
     hudWrap(txt, 26).slice(0, 4).forEach((l, i) => T2(l, cx, by + 14 + i * 8, 2, 1, pal, 'c'));
   } else if (pg === 1) {
     const rank = party.slice().sort((a, b) => hudScore(b) - hudScore(a));
@@ -131,7 +132,7 @@ function drawFullBottom() {
     [['KILLS', mine.k], ['DEATHS', mine.d], ['GOLD', mine.g], ['GEMS', mine.m], ['CHESTS', mine.c], ['HAUL', G.haul || 0]].forEach(([l, v], i) => { const x = i % 2 ? 392 : 312, y = by + 15 + (i >> 1) * 10; T2(l, x, y, 1, 1, pal); T2(String(v), x + 70, y, 2, 1, pal, 'r'); });
   }
 }
-function drawFullHUD() { drawFullTop(); if (OY === HUD_TOP && VH > MH * TS + HUD_TOP) drawFullBottom(); }
+function drawFullHUD() { drawFullTop(); if (OY === HUD_TOP && VH > AH * TS + HUD_TOP) drawFullBottom(); }
 
 // quest: click a warrior's card to take control of them; click the stage card to change the order
 cv.addEventListener('pointerdown', e => {

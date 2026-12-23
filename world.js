@@ -21,8 +21,8 @@ const WORLDS = [
   { name: 'THE VOID', pal: ['#050307', '#7138A8', '#F4EBFF'], mon: ['SHADOW WARRIOR', 'PHANTOM', 'VOID BEAST', 'THE VOID MAGE'], guard: 'THE REAPER' }
 ];
 
-const T = { FLOOR: 0, WALL: 1, CRACK: 2, CRATE: 3, BARREL: 4, DOOR: 5, PIT: 6, EXIT: 7, SPAWN: 8, ARROW: 9, GATEO: 10, GATEC: 11 };
-const SOLID = [0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1]; // indexed by tile type
+const T = { FLOOR: 0, WALL: 1, CRACK: 2, CRATE: 3, BARREL: 4, DOOR: 5, PIT: 6, EXIT: 7, SPAWN: 8, ARROW: 9, GATEO: 10, GATEC: 11, SEAL: 12, BLOCK: 13, POST: 14 };   // 12-14 only exist in adventures: magic bars, a pushable stone, a solid object
+const SOLID = [0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1, 1]; // indexed by tile type
 const VAULT = { x0: 21, y0: 13, x1: 25, y1: 17, door: { x: 23, y: 18 } };
 const STARTS = [{ x: 3, y: 3 }, { x: 43, y: 3 }, { x: 3, y: 27 }, { x: 43, y: 27 }];
 const EXITPOS = { x: 23, y: 29 };

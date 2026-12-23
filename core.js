@@ -1,7 +1,9 @@
 'use strict';
 // ===== Mystic Maze core: constants, RNG, input, audio, bitmap font =====
-const TS = 16, MW = 48, MH = 32, VW = MW * TS;
-let HUDH = 32, VH = MH * TS + HUDH, OY = HUDH;   // the HUD layout (hud.js) can make the screen taller while a match is on
+const TS = 16, AW = 48, AH = 32, VW = AW * TS;   // AW x AH: the arena, which is also the part of any maze the screen can show at once
+let MW = AW, MH = AH;                            // the size of the maze being played: an adventure is far larger than the arena
+function setDims(w, h) { MW = w; MH = h; }
+let HUDH = 32, VH = AH * TS + HUDH, OY = HUDH;   // the HUD layout (hud.js) can make the screen taller while a match is on
 // directions 0..3 = up, right, down, left (facing, movement, sprites); 4..7 = up-right, down-right, down-left, up-left (aim only)
 const DX = [0, 1, 0, -1, 1, 1, -1, -1], DY = [-1, 0, 1, 0, -1, 1, 1, -1];
 const DSP = [1, 1, 1, 1, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2];          // unit length of each direction

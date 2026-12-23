@@ -58,21 +58,23 @@ function drawStaticTile(c, t, pal, x, y, exitOpen) {
     case T.DOOR: c.drawImage(S('door'), X, Y); break;
     case T.PIT: c.drawImage(S('pit'), X, Y); break;
     case T.EXIT: c.drawImage(S('exit', { open: !!exitOpen }), X, Y); break;
+    case T.SEAL: c.drawImage(S('gate', { s: 'closed', h: true, f: 0 }), X, Y); break;
+    case T.BLOCK: c.drawImage(S('floor', { v }), X, Y); c.drawImage(S('block'), X, Y); break;
     case T.CRATE: c.drawImage(S('floor', { v }), X, Y); c.drawImage(S('crate'), X, Y); break;
     case T.BARREL: c.drawImage(S('floor', { v }), X, Y); c.drawImage(S('barrel'), X, Y); break;
     default: c.drawImage(S('floor', { v }), X, Y);
   }
 }
 function initLayer() {
-  const l = document.createElement('canvas'); l.width = VW; l.height = MH * TS; const lc = l.getContext('2d'); lc.imageSmoothingEnabled = false;
+  const l = document.createElement('canvas'); l.width = MW * TS; l.height = MH * TS; const lc = l.getContext('2d'); lc.imageSmoothingEnabled = false;
   G.layer = l; G.lctx = lc;
-  G.redrawTile = (x, y) => drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen);
-  G.redrawAll = () => { for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };
+  G.redrawTile = (x, y) => { if (!G.seen || G.seen[idx(x, y)]) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };   // in an adventure only what the party has seen is ever drawn
+  G.redrawAll = () => { for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (!G.seen || G.seen[idx(x, y)]) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };
   G.redrawAll();
 }
 function previewLayer(worldIdx, seed) {
   const key = worldIdx + ':' + seed; if (titleKey === key) return titleLayer;
-  const W = genWorld(seed), l = document.createElement('canvas'); l.width = VW; l.height = MH * TS; const lc = l.getContext('2d');
+  setDims(AW, AH); const W = genWorld(seed), l = document.createElement('canvas'); l.width = VW; l.height = AH * TS; const lc = l.getContext('2d');
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) drawStaticTile(lc, W.t, WORLDS[worldIdx].pal, x, y, false);
   titleKey = key; titleLayer = l; return l;
 }
@@ -81,9 +83,9 @@ function previewLayer(worldIdx, seed) {
 const ZOOMS = [1, 2, 3];
 function camUpdate() {
   const z = ZOOMS[U.zoom];
-  if (z === 1) { G.cx = 0; G.cy = 0; G.cz = 1; return 1; }
-  const vw = VW / z, vh = MH * TS / z, p = G.players[G.follow !== undefined ? G.follow : G.me || 0];
-  const tX = clamp(p.x - vw / 2, 0, VW - vw), tY = clamp(p.y - vh / 2, 0, MH * TS - vh);
+  if (z === 1 && MW === AW && MH === AH) { G.cx = 0; G.cy = 0; G.cz = 1; return 1; }
+  const vw = VW / z, vh = AH * TS / z, p = G.players[G.follow !== undefined ? G.follow : G.me || 0];
+  const tX = clamp(p.x - vw / 2, 0, MW * TS - vw), tY = clamp(p.y - vh / 2, 0, MH * TS - vh);
   if (G.cz !== z || G.cx === undefined) { G.cx = tX; G.cy = tY; G.cz = z; } else { const k = 1 - Math.pow(.8, rdtR * 60); G.cx += (tX - G.cx) * k; G.cy += (tY - G.cy) * k; }
   return z;
 }
@@ -92,14 +94,15 @@ function drawArrows(z, cx, cy) {
   const pal = G.pal, fl = Math.floor(G.time * 6) % 2, targets = [];
   for (const d of G.drops) targets.push([d.tx * TS + 8, d.ty * TS + 8, pal[2], fl]);
   const me = G.players[G.follow !== undefined ? G.follow : G.me || 0];
+  if (G.adv) for (const [x, y] of Adventure.marks()) targets.push([x * TS + 8, y * TS + 8, pal[2], fl]);
   for (const p of G.players) if (p !== me && p.alive && !p.escaped) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
-  for (const e of G.enemies) if (e.guardian || e.quarry || e.portal) targets.push([e.x, e.y, pal[2], fl]);
+  for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal) && !G.adv) targets.push([e.x, e.y, pal[2], fl]);
   if (G.stage && (G.stage.type === 'escape' || G.stage.type === 'key')) targets.push([G.W.exit.x * TS + 8, G.W.exit.y * TS + 8, pal[2], fl]);
   if (G.W.shrine && G.players[G.follow !== undefined ? G.follow : G.me || 0].relic) targets.push([G.W.shrine[0] * TS + 8, G.W.shrine[1] * TS + 8, pal[2], 1]);
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
-  for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
+  if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
   if (me.cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - me.x, ch.y * TS + 8 - me.y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
-  const vx0 = 0, vy0 = OY, vw = VW, vh = MH * TS, m = 10;
+  const vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS, m = 10;
   for (const [wx, wy, col, blink] of targets) {
     const sx = (wx - cx) * z, sy = OY + (wy - cy) * z;
     if (sx >= 0 && sx < vw && sy >= OY && sy < OY + vh) continue;
@@ -120,6 +123,7 @@ function itemSprite(it) {
   if (t.startsWith('w:')) return Spr.get('wicon', pal, { w: t.slice(2) });
   if (t === 'power' || t === 'range') return Spr.get('rune', pal, { k: t });
   if (t === 'shieldrune' || t === 'divine') return Spr.get('rune', pal, { k: 'shield' });
+  if (t === 'quest') return Adventure.sprite(it);
   if (t === 'key') return Spr.get('key', pal, { k: it.k });
   if (t === 'artifact') return Spr.get('relic', pal);
   if (t === 'cursed') return Spr.get('gem', pal);
@@ -129,22 +133,23 @@ function drawGame() {
   const pal = G.pal, fl = Math.floor(G.time * 8) % 2, c = ctx;
   rectF('#000', 0, 0, VW, VH);
   const z = camUpdate(), cx0 = Math.round(G.cx), cy0 = Math.round(G.cy);
-  c.save(); c.beginPath(); c.rect(0, OY, VW, MH * TS); c.clip(); c.translate(0, OY); c.scale(z, z); c.translate(-cx0, -cy0);
+  c.save(); c.beginPath(); c.rect(0, OY, VW, AH * TS); c.clip(); c.translate(0, OY); c.scale(z, z); c.translate(-cx0, -cy0);
   if (G.shake > 0 && DISP.shake !== 0) c.translate(Math.round((Math.random() - .5) * 4), Math.round((Math.random() - .5) * 4));
-  c.drawImage(G.layer, 0, 0);
+  const vw = VW / z, vh = AH * TS / z, big = G.layer.width > VW || G.layer.height > AH * TS, see = (x, y) => !big || (x * TS > cx0 - 24 && y * TS > cy0 - 24 && x * TS < cx0 + vw + 8 && y * TS < cy0 + vh + 8 && (!G.seen || G.seen[idx(x, y)]));
+  if (big) c.drawImage(G.layer, cx0, cy0, vw, vh, cx0, cy0, vw, vh); else c.drawImage(G.layer, 0, 0);
   const S = (n, o) => Spr.get(n, pal, o);
   // torches & dynamic wall objects
-  for (const t of G.W.torches) if (G.t[idx(t.x, t.y)] === T.WALL) c.drawImage(S('torch', { f: Math.floor(G.time * 6 + t.ph) % 3 }), t.x * TS, t.y * TS);
+  for (const t of G.W.torches) if (see(t.x, t.y) && G.t[idx(t.x, t.y)] === T.WALL) c.drawImage(S('torch', { f: Math.floor(G.time * 6 + t.ph) % 3 }), t.x * TS, t.y * TS);
   for (const s of G.W.spawners) { const st = s.sealed ? 'sealed' : s.state === 'warning' ? 'warning' : s.state === 'spawning' ? 'spawning' : 'dormant'; c.drawImage(S('spawn', { s: st, f: fl, k: s.style }), s.x * TS, s.y * TS); }
   for (const tr of G.W.traps) {
-    const X = tr.x * TS, Y = tr.y * TS, v = (tr.x * 7 + tr.y * 13) % 4;
+    if (!see(tr.x, tr.y)) continue; const X = tr.x * TS, Y = tr.y * TS, v = (tr.x * 7 + tr.y * 13) % 4;
     if (tr.type === 'spike') c.drawImage(S('spike', { v, s: tr.s === 'recover' ? 'dormant' : tr.s, f: fl }), X, Y);
     else if (tr.type === 'vent') c.drawImage(S('vent', { v, s: tr.s === 'recover' ? 'dormant' : tr.s, f: fl }), X, Y);
     else if (tr.type === 'arrow') c.drawImage(S('arrowt', { d: tr.dir, s: tr.s, f: fl }), X, Y);
     else if (tr.type === 'fall') { if (tr.s !== 'gone') c.drawImage(S('fall', { v, s: tr.s }), X, Y); }
     else if (tr.type === 'gate') { const h = !(solidT(tr.x - 1, tr.y) && solidT(tr.x + 1, tr.y)); c.drawImage(S('gate', { s: G.t[idx(tr.x, tr.y)] === T.GATEC ? 'closed' : tr.s === 'warning' ? 'warning' : 'open', h, f: fl }), X, Y); }
   }
-  for (const ch of G.W.chests) c.drawImage(S('chest', { s: ch.state === 0 ? 0 : 2 }), ch.x * TS, ch.y * TS);
+  for (const ch of G.W.chests) if (see(ch.x, ch.y)) c.drawImage(S('chest', { s: ch.state === 0 ? 0 : 2 }), ch.x * TS, ch.y * TS);
   // drop markers
   for (const d of G.drops) {
     const X = d.tx * TS, Y = d.ty * TS;
@@ -154,7 +159,8 @@ function drawGame() {
   drawCombatGround();
   drawStageGround();
   drawModeGround();
-  for (const it of G.items) { const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
+  if (G.adv) Adventure.drawGround(see);
+  for (const it of G.items) { if (!see(Math.floor(it.x / TS), Math.floor(it.y / TS))) continue; const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
   for (const f of G.fires) { if (f.delay > 0) { if (fl) c.drawImage(S('fireW'), f.tx * TS, f.ty * TS); } else c.drawImage(S('fireT', { f: Math.floor(G.time * 10 + f.tx) % 2 }), f.tx * TS, f.ty * TS); }
   for (const o of G.orbs) {
     c.drawImage(S('wicon', { w: 'orb' }), o.tx * TS, o.ty * TS);
@@ -163,7 +169,7 @@ function drawGame() {
   if (G.stage) drawFallen();
   // entities sorted by y
   const ents = [];
-  for (const e of G.enemies) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
+  for (const e of G.enemies) if (see(tx(e), ty(e))) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
   for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
   for (const e of ents) e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
@@ -171,15 +177,15 @@ function drawGame() {
   // Battle Lock reticle: four small corners around the foe you are facing
   if ((DISP.lock || G.lockPin) && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hx = X + sx * r - (sx > 0 ? 4 : 0), vy = Y + sy * r - (sy > 0 ? 4 : 0); rectF(pal[0], hx - 1, Y + sy * r - 1 + (sy > 0 ? 0 : 0), 7, 4); rectF(pal[0], X + sx * r - 1, vy - 1, 4, 7); rectF(col, hx, Y + sy * r - (sy > 0 ? 1 : 0), 5, 2); rectF(col, X + sx * r - (sx > 0 ? 1 : 0), vy, 2, 5); } }
   for (const f of G.fx) drawFx(f);
-  if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: VW / z, h: MH * TS / z });
+  if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: VW / z, h: AH * TS / z });
   c.restore();
-  if (z > 1) drawArrows(z, cx0, cy0);
+  if (z > 1 || big) drawArrows(z, cx0, cy0);
   drawHUD();
   drawModeHUD(); drawBossBar();
   if (G.lab) drawLab();
-  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + MH * TS - 14, 2, 1, pal); }
+  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + AH * TS - 14, 2, 1, pal); }
   // the alert drops to the lower part of the map when your warrior is up near the top
-  if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + MH * TS - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
+  if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + AH * TS - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], PCOL[p.id], G.pal[2]] : G.pal; }
 const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
@@ -557,8 +563,10 @@ function drawControls() {
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 458, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 484, 1, 2, pal, 'c');
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
-const stagePauseRows = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'HUD: ' + hudName(), 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
+const stagePauseRows = () => G.adv ? Adventure.pauseRows().map(r => r[0]) : stagePauseRows_();
+const stagePauseRows_ = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'HUD: ' + hudName(), 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
 function updateStagePause() {
+  if (G.adv) return Adventure.updatePause();
   const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 7) % 7; U.quitAll = 0; sfx('menu'); }
   if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; return; }
   if (U.pauseCur === 4 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
@@ -578,7 +586,7 @@ function drawPause() {
   const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
 }
 function drawPauseBox(pal) {
-  if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 158 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
+  if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); const gap = G.adv ? 29 : 34; stagePauseRows().forEach((s, i) => { const y = 158 + i * gap, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
   ['RESUME', 'SETTINGS', 'HUD: ' + hudName(), 'QUIT MATCH'].forEach((s, i) => { const y = 216 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
 }
 // championship standings between rounds, and the podium at the end
@@ -623,7 +631,7 @@ function drawResults() {
 function startMatch(extra) {
   const o = Object.assign({ cls: U.sel, cos: U.cos, world: U.world, mode: MODES[U.mode].id, pcolors: U.pcolors, seed: 0 }, extra || {});
   if (U.lastWorld !== o.world) { Spr.cache.clear(); U.lastWorld = o.world; }   // drop the previous world's palette variants
-  newGame(o); initLayer(); sfx('ok'); if (o.auto || o.lab) U.screen = 'game'; else startVersus();
+  newGame(o); initLayer(); sfx('ok'); if (o.auto || o.lab || o.adv) U.screen = 'game'; else startVersus();
 }
 // ---------- adaptive music director ----------
 U.tuneS = 'intro';
@@ -638,7 +646,7 @@ function musicTick(dt) {
   else if (s === 'board') st = 'hall';
   else if (s === 'versus') { MSE.setWorld('w' + G.worldIdx); st = 'intro'; }
   else if (s === 'game' && !G.over && G.players.some(p => p.aw && p.alive && !p.escaped)) { MSE.setWorld('w' + G.worldIdx); st = 'awaken'; }   // one theme however many are awake
-  else if (s === 'game' || s === 'pause' || s === 'results') {
+  else if (s === 'game' || s === 'pause' || s === 'results' || Adventure.paging()) {
     MSE.setWorld('w' + G.worldIdx);
     const hum = G.players.filter(p => !p.ai && p.alive && !p.escaped); const watch = hum.length ? hum : G.players.filter(p => p.alive && !p.escaped);
     const left = G.dur + G.bonusTime - G.time;
@@ -657,7 +665,7 @@ function musicTick(dt) {
       else if (G.time < comUntil) st = 'combat';
       else st = 'explore';
     }
-    if (s === 'pause') st = MSE.state() || 'explore';
+    if (s === 'pause' || Adventure.paging()) st = MSE.state() || 'explore';
   }
   MSE.setState(st);
 }
@@ -671,6 +679,7 @@ function updateUI(dt) {
   } else if (U.screen === 'keep') { updateKeep(dt);
   } else if (U.screen === 'hq') { updateHQ(dt);
   } else if (U.screen === 'camp') { updateCamp();
+  } else if (U.screen === 'advmap') { Adventure.updateMap();
   } else if (U.screen === 'settings') { updateSettings();
   } else if (U.screen === 'online') { updateOnline();
   } else if (U.screen === 'lobby') { updateLobby();
@@ -713,7 +722,7 @@ function render() {
   applyHudLayout(); ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
-    case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
+    case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
     case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
   for (const h of HITS) h.scr = U.screen;
@@ -771,7 +780,7 @@ requestAnimationFrame(frame);
 
 function drawBossBar() {
   const e = G.enemies.find(m => m.boss && !m.decoy); if (!e) return;
-  const pal = G.pal, w = 360, x = (VW - w) / 2, y = OY + MH * TS - 26;
+  const pal = G.pal, w = 360, x = (VW - w) / 2, y = OY + AH * TS - 26;
   rectF(pal[0], x - 4, y - 14, w + 8, 34); T2(e.b.name, VW / 2, y - 10, 2, 1, pal, 'c');
   rectF(pal[1], x, y + 1, w, 12); rectF(pal[0], x + 2, y + 3, w - 4, 8); rectF(pal[2], x + 2, y + 3, Math.max(1, Math.round((w - 4) * e.hp / e.maxhp)), 8);
 }

@@ -25,6 +25,10 @@ gear('a1', 'LEATHER COAT', 'armor', 1, 120, { dr: .05 }); gear('a2', 'CHAIN MAIL
 gear('a4', 'SWIFT BOOTS PLATE', 'armor', 4, 1100, { dr: .1, speed: .1 }); gear('a5', 'CELESTIAL PLATE', 'armor', 5, 2400, { dr: .22, hp: 20 });
 gear('m1', 'MANA BEAD', 'amulet', 1, 150, { regen: 1.5 }); gear('m2', 'HEART CHARM', 'amulet', 2, 340, { hp: 20 }); gear('m3', 'THIEF RING', 'amulet', 2, 340, { chest: .35 });
 gear('m4', 'MOON AMULET', 'amulet', 3, 700, { aw: 3, regen: 1 }); gear('m5', 'QUIVER STONE', 'amulet', 3, 600, { uses: 10 }); gear('m6', 'MYSTIC EYE', 'amulet', 5, 2200, { aw: 5, dmg: .1 });
+// found only in the Haunted Crypt: never sold, never part of ordinary loot
+const realmGear = (id, name, slot, tier, fx) => GEAR.push({ id, name, slot, tier, price: 0, fx, realm: 3 });
+realmGear('c1', 'GRAVEWARDEN BLADE', 'weapon', 4, { dmg: .22, guard: 25 }); realmGear('c2', 'REAPERS EDGE', 'weapon', 5, { dmg: .3, life: 5 }); realmGear('c3', 'BONE MAIL', 'armor', 4, { dr: .18, regen: 1 });
+realmGear('c4', 'SHROUD OF THE PALE', 'armor', 5, { dr: .16, speed: .12 }); realmGear('c5', 'CORPSE CANDLE', 'amulet', 4, { life: 5, regen: 2 }); realmGear('c6', 'MOURNERS RING', 'amulet', 5, { dmg: .12, aw: 4, hp: 20 });
 // one personal quest per warrior, rewarding a legendary of their own
 const GOALS = [
   ['KNIGHT', 'HOLD THE LINE: CLEAR 8 STAGES', 'stages', 8, "THE OATHKEEPER", 'weapon', { dmg: .25, guard: 40 }], ['RANGER', 'THE LONG HUNT: 60 KILLS', 'kills', 60, 'WINDSONG BOW', 'weapon', { dmg: .25, uses: 10 }],
@@ -66,5 +70,5 @@ const Fellow = {
   unequip(p, cls, slot) { const m = Fellow.entry(p, cls); if (m.gear[slot]) { p.fw.inv.push(m.gear[slot]); delete m.gear[slot]; SaveManager.save(); } },
   // what the merchant has on the shelf changes with every expedition
   stock(p) { const r = new RNG(1009 * (p.fw.exp + 1) + p.cls), pool = GEAR.filter(g => g.price && g.tier <= 2 + Math.floor(p.fw.exp / 2)); const out = []; while (out.length < 6 && pool.length) out.push(pool.splice(r.int(0, pool.length - 1), 1)[0]); return out.sort((a, b) => a.price - b.price); },
-  loot(p, big) { const r = Math.random(), top = Math.min(5, 1 + Math.floor((p.fw.exp + (big ? 2 : 0)) / 2) + (r < .15 ? 1 : 0)); const pool = GEAR.filter(g => g.only === undefined && g.tier <= top && g.tier >= (big ? top - 1 : 1)); return pool[Math.floor(Math.random() * pool.length)].id; }
+  loot(p, big) { const r = Math.random(), top = Math.min(5, 1 + Math.floor((p.fw.exp + (big ? 2 : 0)) / 2) + (r < .15 ? 1 : 0)); const pool = GEAR.filter(g => g.only === undefined && g.realm === undefined && g.tier <= top && g.tier >= (big ? top - 1 : 1)); return pool[Math.floor(Math.random() * pool.length)].id; }
 };

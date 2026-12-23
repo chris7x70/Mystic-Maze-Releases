@@ -10,7 +10,7 @@ const FX = (() => {
   };
   for (const [k, v] of Object.entries({ look: 'enhanced', shake: 1, flash: 0, ...PRESETS.enhanced })) if (DISP[k] === undefined) DISP[k] = v;
   const save = () => { try { localStorage.setItem('mm_display', JSON.stringify(DISP)); } catch (e) { } };
-  const SC = .5, WW = VW, WH = MH * TS;                 // the light map is half size: soft light, cheap to draw
+  const SC = .5, WW = VW, WH = AH * TS;                 // the light map is half size: soft light, cheap to draw
   let rs = 2463534242; const rnd = () => { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; return (rs >>> 0) / 4294967296; };
   const rr = (a, b) => a + (b - a) * rnd();
   const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
@@ -25,7 +25,10 @@ const FX = (() => {
 
   // ---------- particles: a fixed pool, the oldest is reused when it is full ----------
   const MAXP = 360, pool = Array.from({ length: MAXP }, () => ({ on: 0 })); let pi = 0, live = 0;
+  // nothing in an adventure glows or sparkles before the party has seen it
+  const shown = (x, y) => !G.seen || !!G.seen[idx(Math.floor(x / TS), Math.floor(y / TS))];
   function emit(x, y, vx, vy, life, o) {
+    if (!shown(x, y)) return;
     const p = pool[pi]; pi = (pi + 1) % MAXP;
     p.on = 1; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.t = 0; p.life = life; p.g = o.g || 0; p.s = o.s || 1; p.c = o.c || 2; p.blink = o.blink || 0; p.drag = o.drag || 0; p.wob = o.wob || 0; p.ph = rnd() * 6.28;
   }
@@ -55,7 +58,7 @@ const FX = (() => {
     for (const t of G.W.torches) {
       let ox = t.x * TS + 8, oy = t.y * TS + 8;
       for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (!solidT(t.x + dx, t.y + dy)) { ox = (t.x + dx) * TS + 8 - dx * 5; oy = (t.y + dy) * TS + 8 - dy * 5; break; }
-      torches.push({ x: ox, y: oy, ph: t.ph || 0, poly: null, v: -1 });
+      torches.push({ x: ox, y: oy, i: idx(t.x, t.y), ph: t.ph || 0, poly: null, v: -1 });
     }
   }
 
@@ -66,7 +69,7 @@ const FX = (() => {
     const kind = ATMO[G.worldIdx] || 'mote', rate = (kind === 'spark' ? 2 : 5) * st.P * dt * 60 / 60 * 6;
     let n = rate; while (n > 0) {
       if (n < 1 && rnd() > n) break; n--;
-      const x = cam.x + rnd() * cam.w, y = cam.y + rnd() * cam.h, tx = Math.floor(x / TS), ty = Math.floor(y / TS); if (solidT(tx, ty)) continue;
+      const x = cam.x + rnd() * cam.w, y = cam.y + rnd() * cam.h, tx = Math.floor(x / TS), ty = Math.floor(y / TS); if (solidT(tx, ty) || (G.seen && !G.seen[idx(tx, ty)])) continue;
       if (kind === 'ember') emit(x, y, rr(-4, 4), rr(-16, -7), rr(1.6, 3), { c: rnd() < .5 ? 2 : 1, wob: 6 });
       else if (kind === 'glint') emit(x, y, 0, 0, rr(.5, 1.1), { c: 2, blink: 1 });
       else if (kind === 'firefly') emit(x, y, rr(-5, 5), rr(-5, 5), rr(2, 4), { c: 2, blink: 1, wob: 8 });
@@ -148,11 +151,11 @@ const FX = (() => {
 
   // ---------- the lights for this frame ----------
   function gather(now, cam, V) {
-    const G = st.g, pal = G.pal, tm = now / 1000, inView = (x, y, r) => x + r > cam.x && x - r < cam.x + cam.w && y + r > cam.y && y - r < cam.y + cam.h;
+    const G = st.g, pal = G.pal, tm = now / 1000, inView = (x, y, r) => shown(x, y) && x + r > cam.x && x - r < cam.x + cam.w && y + r > cam.y && y - r < cam.y + cam.h;
     nL = 0; const flash = DISP.flash ? .5 : 1;
     if (tverSeen !== tver) { tverSeen = tver; for (const t of torches) t.v = -1; }
     for (const t of torches) {
-      const fl = .82 + .13 * Math.sin(tm * 13 + t.ph * 7) + .07 * Math.sin(tm * 31 + t.ph * 3), R = 78 * (.97 + .03 * fl);
+      if (G.seen && !G.seen[t.i]) continue; const fl = .82 + .13 * Math.sin(tm * 13 + t.ph * 7) + .07 * Math.sin(tm * 31 + t.ph * 3), R = 78 * (.97 + .03 * fl);
       if (!inView(t.x, t.y, R)) continue; if (t.v !== tver) { t.poly = visPoly(t.x, t.y, 78); t.v = tver; }
       addL(t.x, t.y, R, pal[2], fl, t.poly);
     }
@@ -170,7 +173,7 @@ const FX = (() => {
       else if (f.k === 'arc') addL((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 28, pal[2], .7 * flash);
     }
     for (let i = pulses.length - 1; i >= 0; i--) { const p = pulses[i]; if (p.t >= p.life) { pulses.splice(i, 1); continue; } addL(p.x, p.y, p.r * (.6 + .4 * p.t / p.life), pal[2], (1 - p.t / p.life) * .9 * flash); }
-    for (const c of G.W.chests) if (c.state === 0 && inView(c.x * TS, c.y * TS, 30)) addL(c.x * TS + 8, c.y * TS + 8, 28, pal[2], .38 + .14 * Math.sin(tm * 3 + c.x));
+    for (const c of G.W.chests) if (c.state === 0 && (!G.seen || G.seen[idx(c.x, c.y)]) && inView(c.x * TS, c.y * TS, 30)) addL(c.x * TS + 8, c.y * TS + 8, 28, pal[2], .38 + .14 * Math.sin(tm * 3 + c.x));
     for (const it of G.items) if (inView(it.x, it.y, 40)) {
       if (it.type === 'stone') addL(it.x, it.y, 38, pal[2], .55 + .3 * Math.sin(tm * 5 + it.x));
       else if (it.type === 'key' || it.type === 'artifact') addL(it.x, it.y, 32, pal[2], .6);
@@ -184,17 +187,19 @@ const FX = (() => {
     for (const s of G.W.spawners) if ((s.state === 'warning' || s.state === 'spawning') && inView(s.x * TS, s.y * TS, 40)) addL(s.x * TS + 8, s.y * TS + 8, 36, pal[2], .5 + .3 * Math.sin(tm * 10));
   }
   function polyPath(c, pts, k) { c.beginPath(); c.moveTo(pts[0] * k, pts[1] * k); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i] * k, pts[i + 1] * k); c.closePath(); }
-  function light(c, V) {
+  function light(c, V, cam) {
     const G = st.g, A = Math.min(.5, V.L * .5), [r, g, b] = rgb(G.pal[0]);
-    dc.globalCompositeOperation = 'source-over'; dc.clearRect(0, 0, dark.width, dark.height); dc.fillStyle = `rgba(${r},${g},${b},${A})`; dc.fillRect(0, 0, dark.width, dark.height);
+    const big = MW * TS > WW || MH * TS > WH, ox = big ? cam.x : 0, oy = big ? cam.y : 0;   // the light map only ever covers what the screen shows
+    dc.setTransform(1, 0, 0, 1, 0, 0); gc.setTransform(1, 0, 0, 1, 0, 0);
+    dc.globalCompositeOperation = 'source-over'; dc.clearRect(0, 0, dark.width, dark.height); dc.fillStyle = `rgba(${r},${g},${b},${A})`; dc.fillRect(0, 0, dark.width, dark.height); dc.setTransform(1, 0, 0, 1, -ox * SC, -oy * SC);
     dc.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < nL; i++) { const L = lights[i]; if (L.poly) { dc.save(); polyPath(dc, L.poly, SC); dc.clip(); } dc.globalAlpha = Math.max(0, Math.min(1, L.a)); dc.drawImage(mask, (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) dc.restore(); }
     dc.globalAlpha = 1;
-    gc.globalCompositeOperation = 'source-over'; gc.clearRect(0, 0, glow.width, glow.height); gc.globalCompositeOperation = 'lighter';
+    gc.globalCompositeOperation = 'source-over'; gc.clearRect(0, 0, glow.width, glow.height); gc.setTransform(1, 0, 0, 1, -ox * SC, -oy * SC); gc.globalCompositeOperation = 'lighter';
     for (let i = 0; i < nL; i++) { const L = lights[i]; gc.globalAlpha = Math.max(0, Math.min(1, L.a * .5 * Math.min(1, V.L * 1.6))); if (L.poly) { gc.save(); polyPath(gc, L.poly, SC); gc.clip(); } gc.drawImage(tint(L.col), (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) gc.restore(); }
     gc.globalAlpha = 1;
-    c.imageSmoothingEnabled = true; c.drawImage(dark, 0, 0, dark.width, dark.height, 0, 0, WW, WH);
-    c.globalCompositeOperation = 'lighter'; c.globalAlpha = .6; c.drawImage(glow, 0, 0, glow.width, glow.height, 0, 0, WW, WH);
+    c.imageSmoothingEnabled = true; c.drawImage(dark, 0, 0, dark.width, dark.height, ox, oy, WW, WH);
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = .6; c.drawImage(glow, 0, 0, glow.width, glow.height, ox, oy, WW, WH);
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.imageSmoothingEnabled = false;
   }
   function parts(c, dt) {
@@ -219,7 +224,7 @@ const FX = (() => {
       const dt = Math.min(.05, Math.max(0, (t0 - lastT) / 1000)); lastT = t0; const paused = U.screen === 'pause';
       const V = lvl(); st.P = V.P; st.F = V.F; st.L = V.L;
       if (!paused) { for (const p of pulses) p.t += dt; watch(t0, dt); for (const q of G_.projs) trail(q, dt, t0); for (const p of G_.players) if (p.aw && p.alive) { if (rnd() < .9 * V.P * 2.5) emit(p.x + rr(-6, 6), p.y + rr(-4, 8), rr(-6, 6), rr(-26, -10), rr(.5, 1), { c: rnd() < .5 ? 2 : 1, blink: 1 }); } ambient(dt, cam); }
-      if (V.L > 0) { gather(t0, cam, V); light(c, V); }
+      if (V.L > 0) { gather(t0, cam, V); light(c, V, cam); }
       if (V.P > 0 || live) parts(c, paused ? 0 : dt);
     } catch (e) { st.errors++; if (st.errors === 1) console.warn('FX', e.message); }
     // keep the cost in check: more than 3 ms a frame for a while means the device is struggling
