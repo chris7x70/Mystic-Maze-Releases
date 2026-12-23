@@ -251,10 +251,51 @@ function validateKits(kits) {
   });
   return bad;
 }
+// ---------- Power Runes: one rank per warrior, 0 to 5, for as long as they stay alive ----------
+// The switch: false plays by the rules from before the runes (a little damage, a little range, both for good), kept for comparison.
+const RULESET = { power: true };
+CFG.power = {
+  max: 5, mon: 10, pvp: 6,                 // percent more damage per rank against monsters / against warriors and their summons
+  shot: [0, 1, 1, 2, 2, 3],                // more tiles for projectiles and beams
+  fat: [0, 0, 1, 1, 2, 2],                 // projectiles hit wider: pixels on each side, on top of 3
+  size: [1, 1.15, 1.3, 1.45, 1.6, 1.8],    // how large the weapon is drawn
+  names: ['BASE', 'EMPOWERED', 'ENHANCED', 'SUPERIOR', 'EXALTED', 'MAX POWER'],
+  cap: { normal: [60, 52], aNormal: [60, 52], aCharged: [85, 75], aMagic: [75, 65], ult: [100, 90] },   // the most one attack may do to one target: monster, rival
+  carry: 2, loose: 10,                     // ranks a survivor keeps between quest stages; most runes lying about
+  arrowT: 15, checkT: 20, want: 4, wave: 2 // arrows left lying become runes; how often, up to how many and how many at once runes are added
+};
+// two upgrades per warrior: [rank, attacks, what is added, words for the player]. Only for the warrior's own weapon, never while awakened
+const POWER_UP = [
+  [[3, ['charged'], { shoulder: 1 }, 'WIDER POWER SLASH'], [5, ['magic'], { pierce: 1 }, 'SWORD BEAM PIERCES']],
+  [[3, ['charged'], { pierce: 1 }, 'DEEPER PIERCING'], [5, ['normal'], { pierce: 1 }, 'ARROWS PASS THROUGH']],
+  [[3, ['charged'], { arc: 1 }, 'GREATER BOLT ARCS'], [5, ['normal'], { arc: 1 }, 'EVERY BOLT ARCS']],
+  [[3, ['charged'], { tipM: 2 }, 'LUNGE REACHES BEYOND'], [5, ['charged'], { flank: 1 }, 'LANDING CUTS BOTH SIDES']],
+  [[3, ['charged'], { layer: 1 }, 'AXE SMASHES DEEPER'], [5, ['charged'], { front: 1 }, 'AXE SHOCK FRONT']],
+  [[3, ['charged'], { kbM: 1 }, 'HEAVIER HAMMER'], [5, ['magic'], { arms: 1 }, 'HOLY PULSE EXPANDS']],
+  [[3, ['charged'], { pierce: 1 }, 'DEEPER BONE SPEAR'], [5, ['magic', 'cmagic'], { guard: 1 }, 'SHIELDED SKELETONS']],
+  [[3, ['charged'], { fwd: 1 }, 'SPLASH REACHES ON'], [5, ['charged'], { side: 1 }, 'SPLASH SPREADS WIDE']],
+  [[3, ['charged'], { thorns: 1 }, 'SPEAR SPROUTS THORNS'], [5, ['magic'], { arms: 1 }, 'WIDER ROOTS']],
+  [[3, ['charged'], { flank: 1 }, 'BOARDING CUTS BOTH SIDES'], [5, ['magic'], { kbM: 1 }, 'HEAVIER CANNONBALLS']],
+  [[3, ['charged'], { pierce: 1 }, 'DEEPER GLACIAL SPEAR'], [5, ['normal'], { chips: 1 }, 'ICE SPLINTERS']],
+  [[3, ['charged'], { fwd: 1 }, 'EMBER BURSTS BEHIND'], [5, ['magic'], { arms: 1 }, 'GREATER FIREBALL']],
+  [[3, ['charged'], { tipM: 2 }, 'SHADOW REACHES BEYOND'], [5, ['normal', 'charged'], { blade: 1 }, 'SPECTRAL BACKSTAB']],
+  [[3, ['charged'], { rock: 1 }, 'SHATTERS ROCK BESIDE'], [5, ['magic'], { aside: 1 }, 'TREMOR THROWS ASIDE']],
+  [[3, ['charged'], { ric: 1 }, 'GREATER ORB RICOCHETS'], [5, ['normal'], { ric: 1 }, 'EVERY ORB RICOCHETS']],
+  [[3, ['charged'], { dark: 1 }, 'CLEAVE CASTS SHADOW'], [5, ['magic'], { echo: 1 }, 'SECOND SHADOW FRONT']]
+];
+const FAST_BLADE = { quick_stab: 1, twin_blade: 1, eq_dagger: 1, eq_twin: 1 };   // fast blades never grow a second tile
+const AWAKE_OF = { aNormal: 'normal', aCharged: 'charged', aMagic: 'magic', ult: 'cmagic' };
+const powerOf = p => G && G.runes ? Math.max(0, Math.min(CFG.power.max, p && p.power || 0)) : 0;
+const powerUpAt = (p, rank) => POWER_UP[p.cls].find(u => u[0] === rank);
+// ranks gathered under the older rules count once, up to the maximum
+function migratePower(p) { p.power = Math.min(CFG.power.max, (p.power || 0) + (p.rangeB || 0)); p.rangeB = 0; return p; }
+
 const KIT_ERRORS = validateKits(KITS);
 if (KIT_ERRORS.length) throw new Error('Ability registry invalid: ' + KIT_ERRORS.join('; '));
-for (const k of KITS) for (const slot in SLOTCAT) { k[slot].cat = SLOTCAT[slot]; k[slot].slot = slot; }
-for (const id in EQUIP) { EQUIP[id].ab.cat = 'normal'; EQUIP[id].ab.slot = 'equip'; EQUIP[id].ab.wid = id; }
+KITS.forEach((k, i) => { for (const slot in SLOTCAT) { k[slot].cat = SLOTCAT[slot]; k[slot].slot = slot; k[slot].kit = i; } });
+// holding the button with a found weapon: half as much again, one tile farther, a longer recovery and two uses
+const chargedEquip = ab => Object.assign({}, ab, { d: Math.min(CFG.directCap, Math.round(ab.d * 1.5)), cd: ab.cd * 1.3, r: ab.r + 1, cat: 'charged', ch: 1 });
+for (const id in EQUIP) { const a = EQUIP[id].ab; a.cat = 'normal'; a.slot = 'equip'; a.wid = id; EQUIP[id].big = chargedEquip(a); }
 
 // ---------- class cards: same resources for everyone, differences come from the kits ----------
 CLASSES.forEach((c, i) => {

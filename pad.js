@@ -114,9 +114,10 @@
     const part = (v, b) => p[v] > .12 ? Math.min(1, p[v] / chargeTime(p, b)) : 0, q = part('charge', 'attack'), sq = part('sCharge', 'spec');
     const step = hand === 'attack' && p.charge > .12 ? 'charged' : 'normal';
     set('attack', p.aw ? abilityFor(p, step).n : kitOf(p)[step].n, true);
-    paint('attack', pal, { cls, q: hand === 'attack' ? q : 0 }, rc('attack'));
+    const pips = h => G.runes && hand === h ? powerOf(p) : undefined;   // five steps of power on the weapon in use
+    paint('attack', pal, { cls, q: hand === 'attack' ? q : 0, pips: pips('attack') }, rc('attack'));
     set('alt', other ? WEAPONS[other].name + ' ' + p.uses : 'EMPTY', true);
-    paint('alt', pal, { cls, q: hand === 'alt' ? q : 0, flip: cls >= 12, weapon: other ? Spr.get('wicon', pal, { w: other }) : null, w: other }, rc('alt'));
+    paint('alt', pal, { cls, q: hand === 'alt' ? q : 0, pips: pips('alt'), flip: cls >= 12, weapon: other ? Spr.get('wicon', pal, { w: other }) : null, w: other }, rc('alt'));
     const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic');
     set('swap', magic.n, true);
     paint('swap', pal, { cls, q: sq, level: sq > 0 ? undefined : p.mana / CFG.mana, dim: !!(magic.mp && p.mana < magic.mp) }, rc('swap'));

@@ -140,6 +140,12 @@ D.rune = (g, o) => {
   else if (o.k === 'range') { g.r(2, 5, 8, 6, 1); g.r(2, 9, 6, 1, 5); g.p(2, 10, 7); g.p(2, 10, 9); g.p(2, 8, 5); }
   else { g.r(2, 5, 5, 6, 3); g.r(2, 6, 8, 4, 2); g.r(2, 7, 10, 2, 1); }
 };
+// the Power Rune: a stepped diamond around two solid arrowheads pointing up. The rim and the arrowheads take turns to shine
+D.prune = (g, o) => {
+  const W = [2, 4, 6, 8, 10, 12, 14, 16], rim = o.f ? 1 : 2;
+  for (let y = 0; y < 16; y++) { const w = W[y < 8 ? y : 15 - y]; g.r(rim, 8 - w / 2, y, w, 1); if (w > 4) g.r(0, 10 - w / 2, y, w - 4, 1); }
+  for (const top of [3, 8]) for (let k = 0; k < 3; k++) { g.r(2, 7 - k, top + k, 2 + 2 * k, 1); if (k === 2) { g.r(2, 5, top + 3, 2, 1); g.r(2, 9, top + 3, 2, 1); } }
+};
 D.hourglass = (g) => { g.r(2, 4, 2, 8, 1); g.r(2, 4, 13, 8, 1); g.r(2, 5, 3, 6, 2); g.r(1, 6, 5, 4, 2); g.r(2, 7, 7, 2, 2); g.r(1, 6, 9, 4, 1); g.r(2, 5, 10, 6, 3); };
 D.key = (g, o) => {
   const c = o.k === 'mystic' ? 1 : 2;

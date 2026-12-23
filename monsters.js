@@ -134,10 +134,11 @@ const VOICE = { bat: 'mon_bat', skeleton: 'mon_skeleton', wolf: 'mon_wolf', yeti
 const voiceOf = e => VOICE[e.id] || 'mon_default';
 
 // ---------- damage and death ----------
-function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
+function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   const B = e.b;
   if (e.hc[kind] > 0) return false;
-  if (owner && owner.dmgMul) dmg = Math.round(dmg * owner.dmgMul);
+  if (opt && opt.cap) { dmg = Math.round(dmg * (opt.mul || 1)); if (owner && owner.isPlayer && owner.cl.undead && UNDEAD[e.id]) dmg = Math.round(dmg * 1.25); dmg = Math.min(opt.cap, dmg); }   // gear and calling first, then the limit, then whatever the monster is made of
+  else if (owner && owner.dmgMul) dmg = Math.round(dmg * owner.dmgMul);
   if (e.boss) dmg = bossDamage(e, dmg, owner, kind);
   if (kind === 'fire' || kind === 'spike' || kind === 'vent') e.hc[kind] = .5;
   let stunT = 0; if (kind === 'stun') { stunT = .6; kind = 'heavy'; }
@@ -151,7 +152,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
   if (B.armor && e.st !== 'recover') dmg = Math.max(6, dmg - 8);
   if (B.frontArmor && sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) > 0) dmg = Math.max(0, dmg - 8);
   const oc = owner && owner.isPlayer ? owner.cl : null;
-  if (oc && oc.undead && UNDEAD[e.id]) dmg = Math.round(dmg * 1.25);
+  if (oc && oc.undead && UNDEAD[e.id] && !(opt && opt.cap)) dmg = Math.round(dmg * 1.25);
   if (dmg <= 0) { sfx('block'); return false; }
   if (stunT) e.stun = Math.max(e.stun, stunT);
   if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }

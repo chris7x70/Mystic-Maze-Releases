@@ -143,3 +143,26 @@ function genWorld(seed) {
   W.drops = free.map(p => p).filter(p => !used.has(I(p[0], p[1])));
   return W;
 }
+
+// ---------- Power Runes in a finished maze ----------
+// The maze is drawn exactly as before; then its power, range and spare arrows give way to eight runes and four packs of arrows:
+// one a few steps from every start (as equally far as the maze allows), two where all roads meet, two at the end of side passages.
+function placeRunes(W, survival, seed) {
+  const r = new RNG((seed ^ 0x2545F491) >>> 0), t = W.t, I = (x, y) => y * MW + x;
+  if (survival) { const last = W.items.slice(-4).filter(i => i.type === 'arrows'); last.forEach((it, i) => { it.type = i < 2 ? 'heart' : 'rune'; }); }
+  let arrows = 0; W.items = W.items.filter(it => it.type !== 'power' && it.type !== 'range' && (it.type !== 'arrows' || ++arrows <= 4)); for (const it of W.items) if (it.type === 'rune') it.type = 'power';
+  const used = new Set(W.items.map(it => I(it.x, it.y)).concat(W.chests.map(c => I(c.x, c.y)), W.traps.map(q => I(q.x, q.y))));
+  const free = i => t[i] === T.FLOOR && !used.has(i), xy = i => [i % MW, (i / MW) | 0], away = (i, x, y) => Math.abs(i % MW - x) + Math.abs(((i / MW) | 0) - y);
+  // steps from a spot; 'cover' also counts ways that a crate or barrel still blocks
+  const walk = (s, cover) => { const D = new Int16Array(MW * MH).fill(-1), q = [I(s.x, s.y)]; D[q[0]] = 0; for (let h = 0; h < q.length; h++) { const [x, y] = xy(q[h]); for (let d = 0; d < 4; d++) { const j = I(x + DX[d], y + DY[d]), k = t[j]; if (D[j] < 0 && (!SOLID[k] && k !== T.PIT || cover && (k === T.CRATE || k === T.BARREL))) { D[j] = D[q[h]] + 1; q.push(j); } } } return D; };
+  const put = i => { used.add(i); W.items.push({ type: 'power', x: i % MW, y: (i / MW) | 0 }); };
+  const D = STARTS.map(s => walk(s)), at = (k, lo, hi) => { const out = []; for (let i = 0; i < t.length; i++) if (D[k][i] >= lo && D[k][i] <= hi && free(i)) out.push(i); return out; };
+  const near = STARTS.map((s, k) => at(k, 4, 8)), same = r.shuffle([4, 5, 6, 7, 8]).find(d => near.every((l, k) => l.some(i => D[k][i] === d)));
+  STARTS.forEach((s, k) => { let l = near[k]; if (same) l = l.filter(i => D[k][i] === same); if (!l.length) l = at(k, 2, 14); if (!l.length) l = at(k, 1, 999); if (l.length) put(r.pick(l)); });
+  const C = STARTS.map(s => walk(s, true)), open = i => [0, 1, 2, 3].filter(d => !SOLID[t[i + DX[d] + DY[d] * MW]]).length, all = [];
+  for (let i = MW; i < t.length - MW; i++) if (free(i) && i % MW > 0 && i % MW < MW - 1 && C.every(c => c[i] > 8)) all.push(i);
+  const spread = i => { const q = C.map(c => c[i]); return Math.max(...q) - Math.min(...q); };
+  const cross = all.filter(i => open(i) >= 3).sort((a, b) => spread(a) - spread(b)), ends = all.filter(i => open(i) === 1), done = [];
+  const some = (list, n) => { for (; n > 0; n--) { const far = list.filter(i => !used.has(i) && done.every(j => away(i, ...xy(j)) > 7)), l = far.length ? far : (list.length ? list : all).filter(i => !used.has(i)); if (!l.length) return; const i = list === cross ? l[r.int(0, Math.min(7, l.length - 1))] : r.pick(l); done.push(i); put(i); } };
+  some(cross, 2); some(ends, 2);
+}

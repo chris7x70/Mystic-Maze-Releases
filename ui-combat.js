@@ -24,6 +24,7 @@ function drawCombatGround() {
   for (const m of G.mines) { const X = m.tx * TS, Y = m.ty * TS, armed = m.arm <= 0; rectF(pal[0], X + 4, Y + 8, 9, 6); rectF(pal[2], X + 5, Y + 9, 7, 4); rectF(pal[1], X + 7, Y + 6, 3, 3); if (armed && fl) rectF(pal[2], X + 8, Y + 4, 1, 2); }
 }
 function drawMinion(m) {
+  if (m.guard > 0) { const x = Math.round(m.x), y = Math.round(m.y), c = Math.floor(G.time * 6) % 2 ? G.pal[2] : G.pal[1]; rectF(c, x - 8, y - 6, 1, 10); rectF(c, x + 7, y - 6, 1, 10); rectF(c, x - 6, y - 10, 12, 1); }   // spectral armour
   const pal = G.pcolors ? [G.pal[0], PCOL[m.own.id], G.pal[2]] : G.pal;
   ctx.drawImage(Spr.get('m_skeleton', m.flash > 0 ? [G.pal[2], G.pal[0], G.pal[1]] : pal, { f: Math.floor(G.time * 6) % 2 }), Math.round(m.x - 8), Math.round(m.y - 9));
   rectF(G.pcolors ? PCOL[m.own.id] : G.pal[2], Math.round(m.x - 2), Math.round(m.y + 7), 4, 1);

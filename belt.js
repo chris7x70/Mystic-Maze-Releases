@@ -115,6 +115,7 @@ const Belt = (() => {
     if (o.weapon) { const top = Math.round(h * (o.flip ? .26 : .1)), box = Math.round(h * .62); p.R(inX, top, iw, box, 0); const k = Math.max(1, Math.floor(Math.min(iw, box) / Math.max(o.weapon.width, o.weapon.height))); g.drawImage(o.weapon, Math.round((w - o.weapon.width * k) / 2), Math.round(top + (box - o.weapon.height * k) / 2), o.weapon.width * k, o.weapon.height * k); }
     if (o.q > 0) { const t = cv2(32, 32); FX[T[o.cls][0]](pen(t.getContext('2d'), pal), Math.min(1, o.q)); const s = Math.min(w, h); g.drawImage(t, (w - s) / 2, (h - s) / 2, s, s); }
     if (o.q >= 1) { p.R(inX, inY, iw, 3, 2); p.R(inX, inY + ih - 3, iw, 3, 2); p.R(inX, inY, 3, ih, 2); p.R(inX + iw - 3, inY, 3, ih, 2); }
+    if (o.pips !== undefined) { const u = Math.max(3, Math.round(iw / 22)), x = Math.round((w - u * 19) / 2), y = inY + u; p.R(x - u, y - u, u * 21, u * 4, 0); for (let k = 0; k < 5; k++) p.R(x + k * u * 4, k < o.pips ? y : y + u / 2, u * 3, k < o.pips ? u * 2 : u, k < o.pips ? 2 : 1); }
     if (o.broken) { const m = w / 2; p.L(m - 8, inY, m + 6, h * .4, 2, 4); p.L(m + 6, h * .4, m - 6, h * .6, 2, 4); p.L(m - 6, h * .6, m + 8, inY + ih, 2, 4); }
   }
   // plain round plate for SELECT and BACK in the menus

@@ -56,6 +56,8 @@ function hudWeapon(p, i, x, y, s, pal, withUses) {
   ctx.drawImage(ic, x + Math.floor((s - 16 * k) / 2), y + Math.floor((s - 16 * k) / 2) - (withUses ? 2 : 0), 16 * k, 16 * k);
   if (withUses && i > 0) T2(p.uses + ' USES', x + s / 2, y + s - 9, 2, 1, pal, 'c');
 }
+// five steps of power, lit one by one
+function hudPips(p, x, y, w, h, pal) { const r = powerOf(p); for (let k = 0; k < CFG.power.max; k++) rectF(k < r ? pal[r >= CFG.power.max && Math.floor(G.time * 6) % 2 ? 1 : 2] : pal[1], x + k * (w + 1), k < r ? y : y + (h > 2 ? 1 : 0), w, k < r ? h : Math.max(1, h - 2)); }
 function hudStones(p, x, y, pal) { for (let k = 0; k < CFG.stones.need; k++) drawDiamond(x + k * 11, y, k < p.stones ? pal[2] : pal[1], k < p.stones ? pal[0] : null); }
 function hudBuffs(p) { const tm = []; if (p.sh > 0) tm.push('SHIELD ' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HASTE ' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FRENZY ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MAGNET ' + Math.ceil(p.magnet)); return tm; }
 
@@ -85,7 +87,9 @@ function drawCard(p, x, y, hi) {
   T2('MAIN', x + 196, y + 3, 1, 1, pal); T2('ALT', x + 233, y + 3, 1, 1, pal);
   hudWeapon(p, 0, x + 194, y + 11, 34, pal, false); hudWeapon(p, 1, x + 231, y + 11, 34, pal, true);
   const stat = (ic, row, v) => { hudIcon(ic, x + 270, y + 5 + row * 10, dead ? pal[1] : pal[2], pal); T2(String(v), x + 281, y + 6 + row * 10, dead ? 1 : 2, 1, pal); };
-  stat('coin', 0, G.stage ? (G.stageGold || 0) : (p.stats.gold || 0)); stat('power', 1, p.power || 0); stat('range', 2, p.rangeB || 0); stat('speed', 3, p.boots || 0);
+  stat('coin', 0, G.stage ? (G.stageGold || 0) : (p.stats.gold || 0)); stat('power', 1, p.power || 0);
+  if (G.runes) { stat('speed', 2, p.boots || 0); hudPips(p, x + (p.wi > 0 ? 231 : 194), y + 46, 6, 3, pal); }   // under the weapon in use
+  else { stat('range', 2, p.rangeB || 0); stat('speed', 3, p.boots || 0); }
 }
 // the fourth corner of a quest: the stage and the battle order
 function drawStageCard(x, y) {

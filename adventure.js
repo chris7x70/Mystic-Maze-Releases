@@ -26,7 +26,7 @@ const Adventure = {
     for (const s of A.sites) if (s.k === 'stones') Adventure.setStones(s, A.done.has(s.id));
     for (const c of G.W.chests) if (A.done.has(c.id)) c.state = 2;
     for (const s of G.W.secrets) if (G.W.chests.some(c => c.x === s.x && c.y === s.y && c.state)) { s.found = true; }
-    for (const l of A.loot) if (!A.done.has(l.id)) { const it = tileItem(l.type, l.x, l.y); it.lid = l.id; if (l.q) it.q = l.q; }
+    for (const l of A.loot) if (!A.done.has(l.id)) { const it = tileItem(G.runes && l.type === 'range' ? 'power' : l.type, l.x, l.y); it.lid = l.id; if (l.q) it.q = l.q; }
     for (const s of A.sites) if (s.k === 'flame' && A.done.has(s.id)) Adventure.quench(s);
     A.inSanct = R.at;
     G.stageKill = (e, owner) => {
@@ -197,7 +197,7 @@ const Adventure = {
     for (let i = 0; i < 3; i++) tileItem('gold', c.x, c.y, true);
     if (c.kind === 'rich') { Adventure.drop(X, Y, { k: 'gear', id: Adventure.rollGear(true) }); rel(); tileItem('gem', c.x, c.y, true); }
     else if (c.kind === 'secret') { rel(); tileItem('gem', c.x, c.y, true); tileItem('stone', c.x, c.y, true); }
-    else if (r < .34) Adventure.drop(X, Y, { k: 'gear', id: Adventure.rollGear(false) }); else if (r < .6) rel(); else if (r < .8) { tileItem('heart', c.x, c.y, true); tileItem('crystal', c.x, c.y, true); } else tileItem(mrand.pick(['power', 'range', 'boots', 'haste', 'frenzy', 'stone']), c.x, c.y, true);
+    else if (r < .34) Adventure.drop(X, Y, { k: 'gear', id: Adventure.rollGear(false) }); else if (r < .6) rel(); else if (r < .8) { tileItem('heart', c.x, c.y, true); tileItem('crystal', c.x, c.y, true); } else tileItem(mrand.pick(['power', G.runes ? 'power' : 'range', 'boots', 'haste', 'frenzy', 'stone']), c.x, c.y, true);
   },
   label: q => q.k === 'gear' ? gearById(q.id).name : q.k === 'relic' ? q.name : q.label,
   pickup(p, it) {

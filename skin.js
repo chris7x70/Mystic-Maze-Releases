@@ -207,6 +207,8 @@ const Skin = (function () {
     }
   }
   const wicon = (pal, w) => (g, r) => sprite(g, Spr.get('wicon', pal, { w }), ...r);
+  // the weapon in use wears its five steps of power along its upper edge
+  const armed = (pal, w, rank) => (g, r) => { wicon(pal, w)(g, r); const u = Math.max(4, Math.floor(r[2] / 28)), x0 = r[0] + (r[2] - u * 23) / 2, y = r[1] + 2; for (let k = 0; k < 5; k++) { g.fillStyle = pal[0]; g.fillRect(x0 + k * u * 5 - 3 + u * -.5, y - 3, u * 4 + 6, u * 2 + 6); g.fillStyle = k < rank ? pal[2] : pal[1]; g.fillRect(x0 + k * u * 5 - u * .5, k < rank ? y : y + u, u * 4, k < rank ? u * 2 : u); } };
   function sockets(pal, p) {
     if (!p) return { main: { text: 'SELECT' }, defend: { text: 'BACK' } };
     const near = G.W.chests.some(c => c.state === 0 && Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y) < 18);
@@ -215,12 +217,13 @@ const Skin = (function () {
     const part = (v, b) => p[v] > .12 ? Math.round(Math.min(1, p[v] / chargeTime(p, b)) * 8) / 8 : 0, q = part('charge', 'attack'), sq = part('sCharge', 'spec');
     const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic'), broken = p.shieldBreak > 0, def = kitOf(p).def;
     const move = p.aw ? abilityFor(p, hand === 'attack' && p.charge > .12 ? 'charged' : 'normal') : kitOf(p)[hand === 'attack' && p.charge > .12 ? 'charged' : 'normal'];
+    const rank = powerOf(p), show = G.runes ? 1 : 0;
     const spent = p.aw && magic === kitOf(p).ult && p.aw.used;
     return {
-      main: { sig: p.weapons[0] + (p.aw ? 'A' : ''), text: move.n, q: hand === 'attack' ? q : 0, icon: wicon(pal, p.weapons[0]) },
+      main: { sig: p.weapons[0] + (p.aw ? 'A' : ''), text: move.n, q: hand === 'attack' ? q : 0, pw: rank * show, icon: show && hand === 'attack' ? armed(pal, p.weapons[0], rank) : wicon(pal, p.weapons[0]) },
       special: { sig: (p.aw ? 'A' : 'N') + p.cls, text: spent ? 'ULTIMATE USED' : magic.n, q: sq, level: Math.round(p.mana / CFG.mana * 20) / 20, dim: spent || !!(magic.mp && p.mana < magic.mp), icon: (g, r) => magicIcon(g, magic, r, pal) },
       defend: { sig: def.n, text: broken ? 'BROKEN' : def.n, level: broken ? 0 : Math.round(p.shieldE / p.shieldMax * 20) / 20, dim: broken, icon: (g, r) => def.t === 'evade' ? sprite(g, Spr.get('boots', pal), ...r) : art(g, GUARD, ...r, pal) },
-      alt: { sig: other || 'none', text: other ? WEAPONS[other].name + ' ' + p.uses : 'EMPTY', q: hand === 'alt' ? q : 0, icon: other ? wicon(pal, other) : null, w: other },
+      alt: { sig: other || 'none', text: other ? WEAPONS[other].name + ' ' + p.uses : 'EMPTY', q: hand === 'alt' ? q : 0, pw: hand === 'alt' ? 1 + rank * show : 0, icon: other ? (show && hand === 'alt' ? armed(pal, other, rank) : wicon(pal, other)) : null, w: other },
       use: { text: near ? 'OPEN' : door ? 'SEAL' : 'USE', dim: !near && !door, icon: (g, r) => sprite(g, door ? Spr.get('sealmark', pal) : Spr.get('chest', pal, { s: 0 }), ...r) }
     };
   }

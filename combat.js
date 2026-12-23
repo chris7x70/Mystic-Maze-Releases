@@ -9,7 +9,47 @@ let atkSerial = 0;
 
 // ---------- which ability a button means right now ----------
 function equipOf(p) { return p.wi > 0 && p.weapons[p.wi] ? EQUIP[p.weapons[p.wi]] : null; }
+// ---------- what Power Runes make of an attack ----------
+// Pure: takes an attack from the registry (or a found weapon's charged one) and a rank, returns its own copy with the damage against
+// monsters (dm) and rivals (dr), the most it may do (cap), its reach and the class upgrades. Nothing in the registry is ever changed.
+const empowered = new Map();
+function empower(ab, rank) {
+  let row = empowered.get(ab); if (!row) empowered.set(ab, row = []); if (row[rank]) return row[rank];
+  const W = CFG.power, o = row[rank] = Object.assign({}, ab, { rank }), awake = AWAKE_OF[ab.slot], half = awake ? .5 : 1, cap = o.cap = W.cap[ab.slot] || W.cap.normal;
+  const grow = pct => Math.floor((ab.d * (100 + pct * half * rank) + 50) / 100);   // once, half a point rounds up
+  o.dm = grow(W.mon); o.dr = grow(W.pvp);
+  const swing = g => g === 'melee' || g === 'cleave', shot = g => g === 'proj' || g === 'beam', round = g => g === 'burst' || g === 'mines' || g === 'chain' || g === 'field';
+  if (swing(ab.g)) o.r += (rank >= 2 ? 1 : 0) + (rank >= 5 && ab.cat === 'charged' && !FAST_BLADE[ab.id] ? 1 : 0);
+  else if (shot(ab.g)) o.r += W.shot[rank];
+  else if (ab.g === 'throw') o.r += (rank >= 2 ? 1 : 0) + (rank >= 5 ? 1 : 0);
+  else if (ab.g === 'dash' && rank >= 2) o.tip = 1;          // the blade reaches farther, the warrior does not move farther
+  else if (round(ab.g) && rank >= 4) o.arms = 1;
+  if (ab.g === 'proj') o.fat = W.fat[rank];
+  if (awake) {   // awakening never makes an attack weaker than it was a moment before
+    const k = KITS[ab.kit], same = empower(k[awake], rank); o.dm = Math.max(o.dm, same.dm); o.dr = Math.max(o.dr, same.dr);
+    if (awake === 'normal') {
+      const c = empower(k.charged, rank); o.dm = Math.max(o.dm, c.dm); o.dr = Math.max(o.dr, c.dr);
+      if (swing(o.g) && swing(c.g) || shot(o.g) && shot(c.g) || o.g === 'throw' && c.g === 'throw') o.r = Math.max(o.r, c.r);
+      if (o.g === 'dash' && c.g === 'dash') { o.tip = Math.max(o.tip || 0, c.tip || 0); if (c.tipM) o.tipM = c.tipM; }
+    }
+  } else if (ab.kit !== undefined) for (const [at, slots, add] of POWER_UP[ab.kit]) if (rank >= at && slots.includes(ab.slot)) for (const k in add) {
+    if (k === 'pierce') o.pierce = (o.pierce || 1) + 1; else if (k === 'arms' && o.arms) o.corners = 1; else o[k] = add[k];   // already has its four tips: fill in beside them
+  }
+  o.dm = Math.min(cap[0], o.dm); o.dr = Math.min(cap[1], o.dr);
+  return o;
+}
+// the rules from before the runes
+function legacyAttack(p, ab, slot) {
+  const o = Object.assign({}, ab.slot === 'equip' && slot === 'charged' ? chargedEquip(ab) : ab), blow = o.cat === 'normal' || o.cat === 'charged';
+  if (p.power && blow) o.d += p.power * 2;
+  if (p.rangeB && (o.g === 'proj' && blow)) o.r += p.rangeB; else if (p.rangeB && o.g === 'melee' && o.r > 1) o.r++;
+  return o;
+}
 function abilityFor(p, slot) {
+  if (!G.runes) return plainAbility(p, slot);
+  const e = !p.aw && slot === 'charged' && equipOf(p); return empower(e ? e.big : plainAbility(p, slot), powerOf(p));
+}
+function plainAbility(p, slot) {
   const k = kitOf(p);
   if (p.aw) return k[{ normal: 'aNormal', charged: 'aCharged', magic: 'aMagic', cmagic: 'ult' }[slot]];
   const e = equipOf(p);
@@ -44,25 +84,39 @@ function strikeTile(x, y, ab, own) { // architecture: crates/barrels break from 
 
 // ---------- one activation hits each target at most once ----------
 function newAtk(p, ab) {
-  let d = ab.d;
-  if (p.power && (ab.cat === 'normal' || ab.cat === 'charged')) d += p.power * 2;
-  return { n: ++atkSerial, own: p, ab, d: Math.min(capFor(ab.slot), d), hit: new Set(), healed: 0 };
+  const d = Math.min(capFor(ab.slot), ab.d);
+  return { n: ++atkSerial, own: p, ab, d, dm: ab.dm === undefined ? d : ab.dm, dr: ab.dr === undefined ? d : ab.dr, mul: p.dmgMul || 1, dir: aimOf(p), hit: new Set(), healed: 0 };
 }
+const damageTo = (atk, e) => e.isPlayer || e.minion ? atk.dr : atk.dm;
+// what follows from a hit is part of the same attack: it spares everyone hit already and never sets off anything itself
+const PLAIN = { arc: 0, ric: 0, chips: 0, thorns: 0, blade: 0, echo: 0, chain: 0, rad: 0, arms: 0, fwd: 0, side: 0, kb: 0, kbM: 0, aside: 0, st: null, drain: 0, big: 0, home: 0 };
+const childAtk = (atk, part, more) => Object.assign({}, atk, { ab: Object.assign({}, atk.ab, PLAIN, more), dm: Math.max(1, Math.floor(atk.dm * part + .5)), dr: Math.max(1, Math.floor(atk.dr * part + .5)) });
+const ordinary = e => !e.isPlayer && !e.minion && !e.boss && !e.guardian && !e.portal && !(e.sz >= 2);
+// the nearest monster this attack has not touched yet, in plain sight of a spot
+function nextMonster(atk, from, reach) {
+  let best = null, bd = reach * TS; for (const o of G.enemies) { const d = Math.hypot(o.x - from.x, o.y - from.y); if (o !== from && o.hp > 0 && !atk.hit.has(o) && d < bd && sightClear(tx(from), ty(from), tx(o), ty(o))) { bd = d; best = o; } }
+  return best;
+}
+// a skeleton's shield takes one blow as heavy as an ordinary monster's (12) and breaks
+function hitMinion(m, d) { if (m.guard > 0) { d = Math.max(0, d - m.guard); m.guard = 0; G.fx.push({ k: 'spark', x: m.x, y: m.y, t: .15 }); sfx('block'); } m.hp -= d; m.flash = .15; }
 function strike(atk, e, sx, sy, amount) {
   const own = atk.own, ab = atk.ab;
   if (e === own || atk.hit.has(e)) return false;
   atk.hit.add(e);
-  const d = amount === undefined ? atk.d : amount;
-  if (e.minion) { e.hp -= d; e.flash = .15; G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
+  const d = amount === undefined ? damageTo(atk, e) : amount;
+  if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
   const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {};
-  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, { hp: true, cat: ab.cat, ab });
+  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: atk.mul, cap: atk.left === undefined ? ab.cap[e.isPlayer ? 1 : 0] : atk.left } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
   G.lastHit = { dmg: d, id: ab.id, t: G.time };
   if ((typeof DISP === 'undefined' || DISP.dnum !== 0) && d >= 1) G.fx.push({ k: 'text', x: e.x + (Math.random() - .5) * 8, y: e.y - 16, str: String(Math.round(d)), col: 2, t: .7 });   // damage numbers
   const dead = e.isPlayer ? (wasAlive && !e.alive) : G.enemies.indexOf(e) < 0;
-  if (!dead) { applyStatus(e, st); if (ab.kb) knockback(e, sx, sy, ab.kb); }
+  if (!dead) { applyStatus(e, st); const kb = (ab.kb || 0) + (ab.kbM && ordinary(e) ? ab.kbM : 0); if (kb) knockback(e, sx, sy, kb); if (ab.aside && ordinary(e)) knockAside(atk, e); }
   else if (ab.drain && atk.healed < ab.drain && own.alive) { const h = Math.min(ab.drain - atk.healed, 10); atk.healed += h; own.hp = Math.min(own.maxhp, own.hp + h); floatText(own.x, own.y - 14, '+' + h, 2); }
   if (e.isPlayer && e.alive && (ab.cat === 'charged' || ab.cat === 'magic' && ab.ch)) dislodgeStone(e, own);
+  if (ab.blade && e.dir >= 0 && e.dir < 4 && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) < 0) { // struck from behind: a spectral blade flies on to one more monster
+    const o = nextMonster(atk, e, 4); if (o) { G.fx.push({ k: 'arc', x0: e.x, y0: e.y, x1: o.x, y1: o.y, t: .15 }, { k: 'slash', x: o.x - DX[atk.dir] * 12, y: o.y - DY[atk.dir] * 12, d: atk.dir, t: .2, dur: .2, w: 'dagger', flip: 1, pw: 0, len: 1, cls: -1 }); strike(childAtk(atk, .5), o, e.x, e.y); }
+  }
   return true;
 }
 function applyStatus(e, st) {
@@ -84,6 +138,10 @@ function applyStatus(e, st) {
     if (st.root) e.root = Math.max(e.root || 0, st.root);
     if ((st.chill || st.curse) && !e.b.slowImm) e.chill = Math.max(e.chill || 0, st.chill || st.curse);
   }
+}
+function knockAside(atk, e) {   // out of the way of the shot, to whichever side is open
+  const lx = -DY[atk.dir], ly = DX[atk.dir], x = Math.floor(e.x / TS), y = Math.floor(e.y / TS), hx = Math.sign(lx), hy = hx ? 0 : Math.sign(ly), s = !solidT(x + hx, y + hy) ? 1 : !solidT(x - hx, y - hy) ? -1 : 0;
+  if (s) knockback(e, e.x - hx * s * 8, e.y - hy * s * 8, 1);
 }
 function knockback(e, sx, sy, tiles) {
   const dx = e.x - sx, dy = e.y - sy, hx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0, hy = hx ? 0 : Math.sign(dy);
@@ -121,6 +179,30 @@ function frontTiles(p, len, wide, d0) {
   if (wide) for (const s of [-1, 1]) { const sx = x + lx * s, sy = y + ly * s; if (!solidT(sx, sy)) out.push([sx, sy]); }
   return { tiles: out, wall };
 }
+// the tiles beyond a swing of this length: what a swing one tile longer would add
+function beyondTiles(p, len, wide) { const seen = new Set(frontTiles(p, len, wide).tiles.map(([x, y]) => idx(x, y))); return frontTiles(p, len + 1, wide).tiles.filter(([x, y]) => !seen.has(idx(x, y))); }
+// the two tiles just outside the far edge of a wide swing; a wall beside the blade stops them
+function shoulderTiles(p, len) {
+  const d = aimOf(p), x = tx(p), y = ty(p), ax = DX[d], ay = DY[d], T0 = [x + ax * len, y + ay * len];
+  if (!frontTiles(p, len, true).tiles.some(([a, b]) => a === T0[0] && b === T0[1])) return [];
+  const pairs = d >= 4 ? [[[T0[0], T0[1] - ay], [T0[0], T0[1] - 2 * ay]], [[T0[0] - ax, T0[1]], [T0[0] - 2 * ax, T0[1]]]] : [1, -1].map(s => [[T0[0] - ay * s, T0[1] + ax * s], [T0[0] - 2 * ay * s, T0[1] + 2 * ax * s]]);
+  return pairs.filter(([a, b]) => !solidT(a[0], a[1]) && !solidT(b[0], b[1])).map(q => q[1]);
+}
+// the tiles to the left and right of where a warrior stands
+function flankTiles(p) { const d = aimOf(p), x = tx(p), y = ty(p), out = []; for (const s of [1, -1]) { const lx = -DY[d] * s, ly = DX[d] * s; if (!solidT(x + lx, y + ly) && !(lx && ly && solidT(x + lx, y) && solidT(x, y + ly))) out.push([x + lx, y + ly]); } return out; }
+// a round blast with the tips its rank or class adds: all four ways, onwards or to both sides
+function blastTiles(ab, x, y, rad, dir, walls) {
+  const out = areaTiles(x, y, rad, walls), ways = [];
+  if (ab.arms) for (let d = 0; d < 4; d++) ways.push([DX[d], DY[d]]);
+  if (ab.fwd) ways.push([DX[dir], DY[dir]]); if (ab.side) ways.push([-DY[dir], DX[dir]], [DY[dir], -DX[dir]]);
+  const add = (a, b) => { if (!out.some(q => q[0] === a && q[1] === b)) out.push([a, b]); };
+  for (const [dx, dy] of ways) {
+    let i = 1, stop = null; for (; i <= rad + 1; i++) { const a = x + dx * i, b = y + dy * i; if (solidT(a, b)) { stop = [a, b]; break; } if (dx && dy && solidT(a - dx, b) && solidT(a, b - dy)) break; }
+    if (i > rad + 1) add(x + dx * (rad + 1), y + dy * (rad + 1)); else if (i === rad + 1 && stop && walls) walls.push(stop);
+    if (ab.corners && i > rad) { const a = x + dx * rad - dy, b = y + dy * rad + dx; if (!solidT(a, b)) add(a, b); }
+  }
+  return out;
+}
 function areaTiles(cx, cy, rad, walls) { // Manhattan radius, never through solid architecture
   const out = [];
   for (let j = -rad; j <= rad; j++) for (let i = -rad; i <= rad; i++) {
@@ -131,8 +213,8 @@ function areaTiles(cx, cy, rad, walls) { // Manhattan radius, never through soli
   }
   return out;
 }
-function hitArea(atk, tiles, sx, sy) {
-  for (const e of hostiles(atk.own)) if (tiles.some(([x, y]) => overTile(e, x, y))) strike(atk, e, sx, sy);
+function hitArea(atk, tiles, sx, sy, monsters) {
+  for (const e of monsters ? G.enemies.slice() : hostiles(atk.own)) if (tiles.some(([x, y]) => overTile(e, x, y))) strike(atk, e, sx, sy);
 }
 function lineTiles(x, y, d, len) {
   const tiles = []; let wall = null;
@@ -154,31 +236,34 @@ function laneStarts(p, ab, d) { // parallel lanes: only lanes that are not walle
 function shootAbility(p, atk, ab, d, lx, ly) {
   const spd = ab.spd * TS * DSP[d];
   G.projs.push({ x: lx * TS + 8 + DX[d] * 6 * DSP[d], y: ly * TS + 8 + DY[d] * 6 * DSP[d], vx: DX[d] * spd, vy: DY[d] * spd, a: atk, own: p, team: 'p', kind: ab.kind,
-    rng: (ab.r + (p.rangeB && (ab.cat === 'normal' || ab.cat === 'charged') ? p.rangeB : 0)) * TS, pierce: ab.pierce || 1, big: ab.big, home: ab.home, sx: p.x, sy: p.y });
+    rng: ab.r * TS, pw: ab.rank || 0, fat: ab.fat || 0, cls: ab.kit === undefined ? -1 : ab.kit, pierce: ab.pierce || 1, big: ab.big, home: ab.home, sx: p.x, sy: p.y });
 }
-function explodeAt(atk, x, y, rad) {
-  const walls = [], tiles = areaTiles(x, y, rad, walls);
+function explodeAt(atk, x, y, rad, dir) {
+  const walls = [], tiles = blastTiles(atk.ab, x, y, rad, dir === undefined ? atk.dir : dir, walls);
   for (const [a, b] of tiles) G.fx.push({ k: 'boom', x: a * TS + 8, y: b * TS + 8, t: .3 });
   for (const [a, b] of walls) strikeTile(a, b, atk.ab, atk.own);
   hitArea(atk, tiles, x * TS + 8, y * TS + 8); sfx('boom'); G.shake = Math.max(G.shake, .12);
 }
-function addField(p, ab, tiles, total, dur, st) {
+function addField(p, ab, tiles, total, dur, st, atk) {   // with atk: a field of its own, as strong as its caster was. Without: what a fire leaves behind, the same at every rank
   const interval = .5, ticks = Math.max(1, Math.round(dur / interval));
-  G.fields.push({ own: p, ab: Object.assign({}, ab, { st, kb: 0 }), tiles, t: dur, next: ab.g === 'field' ? .35 : .5, interval, per: Math.max(1, Math.ceil(total / ticks)), budget: total, done: new Map(), fire: !!ab.fire });
+  G.fields.push({ own: p, ab: Object.assign({}, ab, { st, kb: 0 }), tiles, t: dur, next: ab.g === 'field' ? .35 : .5, interval, ticks, dm: atk ? atk.dm : total, dr: atk ? atk.dr : total, mul: atk && ab.cap ? atk.mul : 0, out: new Map(), done: new Map(), fire: !!ab.fire });
 }
 const COMP = {
   melee(p, ab, atk) {
-    const r = ab.r + (ab.r > 1 && p.rangeB ? 1 : 0), f = frontTiles(p, r, false);
+    const r = ab.r, f = frontTiles(p, r, false);
     for (const [x, y] of f.wall) strikeTile(x, y, ab, p);
     for (const [x, y] of f.tiles) strikeTile(x, y, ab, p);
+    if (ab.rock) for (const [x, y] of f.tiles.slice(1)) for (const s of [1, -1]) strikeTile(x - DY[aimOf(p)] * s, y + DX[aimOf(p)] * s, ab, p);
     hitArea(atk, f.tiles, p.x, p.y);
-    swingFx(p, p.weapons[p.wi], p.atkDur); if (r > 1) G.fx.push({ k: 'zone', tiles: f.tiles.slice(1), t: .12 }); lunge(p, 2); sfx('swing');
+    swingFx(p, p.weapons[p.wi], p.atkDur, r); if (r > 1) G.fx.push({ k: 'zone', tiles: f.tiles.slice(1), t: .12 }); lunge(p, 2); sfx('swing');
   },
   cleave(p, ab, atk) {
     const f = frontTiles(p, ab.r, true);
+    if (ab.layer) { const d = aimOf(p); for (const [x, y] of f.wall) if (BREAKABLE(tileAt(x, y)) && BREAKABLE(tileAt(x + DX[d], y + DY[d]))) strikeTile(x + DX[d], y + DY[d], ab, p); }
     for (const [x, y] of f.wall) strikeTile(x, y, ab, p);
-    hitArea(atk, f.tiles, p.x, p.y);
-    swingFx(p, p.weapons[p.wi], p.atkDur); G.fx.push({ k: 'zone', tiles: f.tiles.slice(1), t: .15 }); lunge(p, 1); sfx('swing');
+    const past = ab.front ? beyondTiles(p, ab.r, true) : ab.dark ? beyondTiles(p, ab.r, false).slice(-1) : null; if (ab.shoulder) f.tiles.push(...shoulderTiles(p, ab.r));
+    hitArea(atk, f.tiles, p.x, p.y); if (past && past.length) { hitArea(atk, past, p.x, p.y, true); G.fx.push({ k: 'zone', tiles: past, t: .3 }); }
+    swingFx(p, p.weapons[p.wi], p.atkDur, ab.r, 1); G.fx.push({ k: 'zone', tiles: f.tiles.slice(1), t: .15 }); lunge(p, 1); sfx('swing');
   },
   proj(p, ab, atk) {
     const fire = () => { if (!p.alive) return; for (const d of dirsOf(p, ab)) for (const [x, y] of laneStarts(p, ab, d)) shootAbility(p, atk, ab, d, x, y); sfx(ab.kind === 'arrow' || ab.kind === 'bolt' ? 'arrow' : ab.kind === 'ice' ? 'ice' : ab.kind === 'cannon' ? 'cannon' : ab.fire ? 'fireball' : 'shoot'); };
@@ -198,7 +283,7 @@ const COMP = {
     sfx(ab.fire ? 'fireball' : 'lightning'); G.shake = Math.max(G.shake, .1);
   },
   burst(p, ab, atk) {
-    const walls = [], tiles = areaTiles(tx(p), ty(p), ab.r, walls);
+    const walls = [], tiles = blastTiles(ab, tx(p), ty(p), ab.r, atk.dir, walls);
     for (const [x, y] of walls) strikeTile(x, y, ab, p);
     hitArea(atk, tiles, p.x, p.y);
     G.fx.push({ k: 'zone', tiles, t: .25 }, { k: 'ring', x: p.x, y: p.y, t: .35 }); sfx(ab.st && ab.st.freeze ? 'ice' : 'boom'); G.shake = Math.max(G.shake, .12);
@@ -208,14 +293,14 @@ const COMP = {
     const L = lineTiles(tx(p), ty(p), aimOf(p), ab.r), end = L.tiles.length ? L.tiles[L.tiles.length - 1] : [tx(p), ty(p)];
     let spot = end; for (const [x, y] of L.tiles) if (hostiles(p).some(e => overTile(e, x, y))) { spot = [x, y]; break; }
     G.fx.push({ k: 'lob', x0: p.x, y0: p.y, x1: spot[0] * TS + 8, y1: spot[1] * TS + 8, t: .3, dur: .3 }); sfx('swing');
-    G.warns.push({ tiles: areaTiles(spot[0], spot[1], ab.rad), t: .3 });
+    G.warns.push({ tiles: blastTiles(ab, spot[0], spot[1], ab.rad, atk.dir), t: .3 });
     G.acts.push({ t: .3, fn: () => { if (L.wall && spot === end) strikeTile(L.wall[0], L.wall[1], ab, p); explodeAt(atk, spot[0], spot[1], ab.rad); } });
   },
   field(p, ab, atk) {
     let x = tx(p), y = ty(p);
     if (ab.place) { const L = lineTiles(x, y, aimOf(p), ab.place); let pick = L.tiles.find(([a, b]) => hostiles(p).some(e => overTile(e, a, b))) || L.tiles[L.tiles.length - 1]; if (pick) { x = pick[0]; y = pick[1]; } }
-    const tiles = areaTiles(x, y, ab.rad);
-    G.warns.push({ tiles, t: .35 }); addField(p, ab, tiles, atk.d, ab.dur, ab.st);
+    const tiles = blastTiles(ab, x, y, ab.rad, atk.dir);
+    G.warns.push({ tiles, t: .35 }); addField(p, ab, tiles, atk.d, ab.dur, ab.st, atk);
     sfx(ab.st && ab.st.root ? 'poison' : ab.st && ab.st.chill ? 'ice' : 'zap');
   },
   dash(p, ab, atk) {
@@ -228,7 +313,9 @@ const COMP = {
       for (const e of hostiles(p)) if (Math.abs(e.x - p.x) < 8 + hwOf(e) && Math.abs(e.y - p.y) < 8 + hwOf(e)) strike(atk, e, p.x - fx * 8, p.y - fy * 8);
       if (moved % 16 === 0) G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .25 });
     }
-    hitArea(atk, frontTiles(p, 1, false).tiles, p.x - fx * 8, p.y - fy * 8);
+    const land = frontTiles(p, 1 + (ab.tip || 0), false).tiles, more = ab.flank ? flankTiles(p) : []; hitArea(atk, land.concat(more), p.x - fx * 8, p.y - fy * 8);
+    if (ab.tipM) { const far = frontTiles(p, 1 + ab.tipM, false).tiles; hitArea(atk, far, p.x - fx * 8, p.y - fy * 8, true); more.push(...far.slice(2)); } else if (ab.tip) more.push(...land.slice(2));
+    if (more.length) G.fx.push({ k: 'zone', tiles: more, t: .15 }); if (ab.rank) swingFx(p, p.weapons[p.wi], p.atkDur, 1 + Math.max(ab.tip || 0, ab.tipM || 0));
     p.safeX = tx(p) * TS + 8; p.safeY = ty(p) * TS + 8;
   },
   mines(p, ab, atk) {
@@ -238,7 +325,7 @@ const COMP = {
     for (const [a, b] of L.tiles.concat([[x + DY[d], y + DX[d]], [x - DY[d], y - DX[d]], [x, y]])) { if (spots.length >= ab.count) break; if (free(a, b)) spots.push([a, b]); }
     for (const [a, b] of spots) {
       const mine = G.mines.filter(m => m.own === p); if (mine.length >= ab.max) G.mines.splice(G.mines.indexOf(mine[0]), 1);
-      G.mines.push({ tx: a, ty: b, own: p, ab, arm: .75, life: 8 });
+      G.mines.push({ tx: a, ty: b, own: p, ab, a: Object.assign({}, atk, { hit: new Set() }), arm: .75, life: 8 });
     }
     sfx('menu');
   },
@@ -246,14 +333,14 @@ const COMP = {
     const L = lineTiles(tx(p), ty(p), aimOf(p), ab.r), sites = [];
     for (let i = 1; i < L.tiles.length && sites.length < ab.count; i += 2) sites.push(L.tiles[i]);
     if (!sites.length) sites.push(L.tiles[0] || [tx(p), ty(p)]);
-    sites.forEach(([x, y], i) => { const t = .45 + i * .2; G.warns.push({ tiles: areaTiles(x, y, ab.rad), t }); G.acts.push({ t, fn: () => explodeAt(atk, x, y, ab.rad) }); });
+    sites.forEach(([x, y], i) => { const t = .45 + i * .2; G.warns.push({ tiles: blastTiles(ab, x, y, ab.rad, atk.dir), t }); G.acts.push({ t, fn: () => explodeAt(atk, x, y, ab.rad) }); });
   },
-  summon(p, ab) {
+  summon(p, ab, atk) {
     const spots = areaTiles(tx(p), ty(p), 2).filter(([a, b]) => tileAt(a, b) !== T.PIT && (a !== tx(p) || b !== ty(p)));
     for (let i = 0; i < ab.count; i++) {
       const mine = G.minions.filter(m => m.own === p); if (mine.length >= ab.max) G.minions.splice(G.minions.indexOf(mine[0]), 1);
       const s = spots.length ? spots[(i * 3) % spots.length] : [tx(p), ty(p)], x = s[0] * TS + 8, y = s[1] * TS + 8;
-      G.minions.push({ minion: true, own: p, x, y, ttx: s[0], tty: s[1], hp: 20, dmg: ab.d, life: ab.life, cd: .5, think: 0, flash: 0, hw: 5, path: null });
+      G.minions.push({ minion: true, own: p, x, y, ttx: s[0], tty: s[1], hp: 20, dmg: ab.d, dm: atk.dm, dr: atk.dr, mul: atk.mul, cap: ab.cap, pw: ab.rank || 0, guard: ab.guard ? 12 : 0, life: ab.life, cd: .5, think: 0, flash: 0, hw: 5, path: null });
       G.fx.push({ k: 'dust', x, y, t: .4 });
     }
     sfx('summon');
@@ -263,17 +350,14 @@ const COMP = {
 // ---------- execute one ability: resources are spent only here ----------
 function useAbility(p, slot) {
   if (p.cd > 0 || p.frozen > 0 || !p.alive) return undefined;   // busy: keep it buffered
-  const ab = abilityFor(p, slot === 'charged' && !p.aw && equipOf(p) ? 'normal' : slot), eq = !p.aw && equipOf(p) && ab.slot === 'equip';
+  const ab = abilityFor(p, slot), eq = !p.aw && equipOf(p) && ab.slot === 'equip';
   if (ab.mp && p.mana < ab.mp) return reject(p, 'NEED ' + ab.mp + ' MANA');
   if (ab.cat === 'ult') {
     if (!p.aw) return false;
     if (p.aw.used) return reject(p, 'ULTIMATE USED');
     p.aw.used = true;   // once per transformation; it never shortens the timer
   }
-  let use = ab;
-  if (eq) {
-    if (slot === 'charged') use = Object.assign({}, ab, { d: Math.min(CFG.directCap, Math.round(ab.d * 1.5)), cd: ab.cd * 1.3, r: ab.r + 1, cat: 'charged', ch: 1 });
-  }
+  const use = G.runes ? ab : legacyAttack(p, ab, slot);
   p.mana -= use.mp || 0;
   p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1);
   p.atkDur = Math.min(.26, Math.max(.14, use.cd * .5)); p.atkT = p.atkDur; p.atkW = p.weapons[p.wi]; p.flip ^= 1; p.stats.attacks++;
@@ -440,9 +524,10 @@ function updateCombat(dt) {
       f.next += f.interval;
       for (const e of hostiles(f.own)) {
         if (!f.tiles.some(([x, y]) => overTile(e, x, y))) continue;
-        const had = f.done.get(e) || 0, amt = Math.min(f.per, f.budget - had); if (amt <= 0) continue;
-        const tick = { n: ++atkSerial, own: f.own, ab: f.ab, d: amt, hit: new Set(), healed: 0 };
-        if (strike(tick, e, e.x, e.y)) f.done.set(e, had + amt);
+        const all = e.isPlayer || e.minion ? f.dr : f.dm, had = f.done.get(e) || 0, amt = Math.min(Math.max(1, Math.ceil(all / f.ticks)), all - had); if (amt <= 0) continue;
+        const tick = { n: ++atkSerial, own: f.own, ab: f.ab, d: amt, dm: amt, dr: amt, mul: f.mul, dir: 0, hit: new Set(), healed: 0 };
+        if (f.mul) { const cap = f.ab.cap[e.isPlayer ? 1 : 0], out = f.out.get(e) || 0; tick.left = cap - out; if (tick.left <= 0) continue; if (strike(tick, e, e.x, e.y)) { f.done.set(e, had + amt); f.out.set(e, out + Math.min(tick.left, Math.round(amt * f.mul))); } }   // the limit is for the whole field, not for each tick
+        else if (strike(tick, e, e.x, e.y)) f.done.set(e, had + amt);
       }
     }
     for (const [x, y] of f.tiles) if (f.fire && tileAt(x, y) === T.BARREL) breakTile(x, y, f.own);
@@ -451,7 +536,7 @@ function updateCombat(dt) {
   for (let i = G.mines.length - 1; i >= 0; i--) {
     const m = G.mines[i]; m.life -= dt; if (m.arm > 0) { m.arm -= dt; continue; }
     const trig = hostiles(m.own).some(e => Math.abs(Math.floor(e.x / TS) - m.tx) + Math.abs(Math.floor(e.y / TS) - m.ty) <= 1);
-    if (trig) { G.mines.splice(i, 1); explodeAt(newAtk(m.own, m.ab), m.tx, m.ty, Math.max(1, m.ab.r)); }
+    if (trig) { G.mines.splice(i, 1); explodeAt(m.a, m.tx, m.ty, Math.max(1, m.ab.r)); }
     else if (m.life <= 0) G.mines.splice(i, 1);
   }
   for (let i = G.minions.length - 1; i >= 0; i--) if (!updateMinion(G.minions[i], dt)) { const m = G.minions[i]; G.fx.push({ k: 'dust', x: m.x, y: m.y, t: .3 }); G.minions.splice(i, 1); }
@@ -464,7 +549,7 @@ function updateMinion(m, dt) {
   if (dist > step) { m.x += dx / dist * step; m.y += dy / dist * step; }
   else { m.x = cx; m.y = cy; }
   if (m.cd <= 0) for (const e of hostiles(m.own)) if (Math.abs(e.x - m.x) < 12 + hwOf(e) && Math.abs(e.y - m.y) < 12 + hwOf(e)) {
-    if (e.minion) e.hp -= m.dmg; else hurt(e, m.dmg, m.x, m.y, m.own, 'melee', 0, { hp: true, cat: 'normal' });
+    if (e.minion) hitMinion(e, m.dr); else hurt(e, e.isPlayer ? m.dr : m.dm, m.x, m.y, m.own, 'melee', 0, m.cap ? { hp: true, cat: 'normal', mul: m.mul, cap: m.cap[e.isPlayer ? 1 : 0] } : { hp: true, cat: 'normal' });
     m.cd = 1.2; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .12 }); break;
   }
   if (dist <= step && m.think <= 0) {
@@ -477,24 +562,44 @@ function updateMinion(m, dt) {
   }
   return true;
 }
+const dirOfShot = q => { const a = Math.abs(q.vx), b = Math.abs(q.vy); return Math.min(a, b) > Math.max(a, b) * .5 ? [4, 5, 6, 7].find(d => DX[d] * q.vx > 0 && DY[d] * q.vy > 0) : a > b ? (q.vx > 0 ? 1 : 3) : (q.vy > 0 ? 2 : 0); };
+function spark2(q, atk, x, y, vx, vy, rng) { G.projs.push({ x, y, vx, vy, a: atk, own: q.own, team: 'p', kind: atk.ab.kind, rng, pw: Math.min(2, q.pw || 0), fat: 0, cls: q.cls, pierce: 1, mon: 1, sx: x, sy: y }); }
+// what a class adds when its shot finds a victim
+function onShotHit(q, atk, e) {
+  const ab = atk.ab;
+  if (ab.arc) { const o = nextMonster(atk, e, 4); if (o) { G.fx.push({ k: 'arc', x0: e.x, y0: e.y, x1: o.x, y1: o.y, t: .2 }); strike(childAtk(atk, .35), o, e.x, e.y); } }
+  if (ab.ric) { const o = nextMonster(atk, e, 5); if (o) { const v = Math.hypot(q.vx, q.vy), h = Math.hypot(o.x - e.x, o.y - e.y) || 1; spark2(q, childAtk(atk, .35), e.x, e.y, (o.x - e.x) / h * v, (o.y - e.y) / h * v, 6 * TS); G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .15 }); } }
+  if (ab.chips || ab.thorns) {
+    const d = dirOfShot(q), c = childAtk(atk, .35);
+    for (const s of [1, -1]) { const lx = -DY[d] * s, ly = DX[d] * s;
+      if (ab.chips) spark2(q, c, e.x, e.y, lx * 12 * TS * DSP[d], ly * 12 * TS * DSP[d], 2 * TS);
+      else { const a = tx(e) + lx, b = ty(e) + ly; if (!solidT(a, b) && sightClear(tx(e), ty(e), a, b)) { hitArea(c, [[a, b]], e.x, e.y, true); G.fx.push({ k: 'zone', tiles: [[a, b]], t: .25 }); } } }
+  }
+}
 // swept projectile step (called from updateProjs): never tunnels through thin targets
 function stepAbilityProj(q, dt) {
   const n = Math.max(1, Math.ceil((Math.abs(q.vx) + Math.abs(q.vy)) * dt / 4)), atk = q.a, ab = atk.ab;
   for (let i = 0; i < n; i++) {
     const sx = q.vx * dt / n, sy = q.vy * dt / n; q.x += sx; q.y += sy; q.rng -= Math.abs(sx) + Math.abs(sy);
     const x = Math.floor(q.x / TS), y = Math.floor(q.y / TS);
-    if (solidT(x, y)) { strikeTile(x, y, ab, q.own); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad); return false; }
-    for (const e of hostiles(q.own)) {
-      if (atk.hit.has(e) || Math.abs(e.x - q.x) >= hwOf(e) + 3 || Math.abs(e.y - q.y) >= hwOf(e) + 3) continue;
+    if (solidT(x, y)) { strikeTile(x, y, ab, q.own); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
+    for (const e of q.mon ? G.enemies.slice() : hostiles(q.own)) {
+      const near = Math.max(Math.abs(e.x - q.x), Math.abs(e.y - q.y)) - hwOf(e) - 3; if (atk.hit.has(e) || near >= (q.fat || 0)) continue;
+      if (near >= 0 && !sightClear(x, y, Math.floor(e.x / TS), Math.floor(e.y / TS))) continue;   // the wide edge of a shot does not reach around a wall
       if (e.isPlayer && !q.reflected && e.blocking && e.parryW > 0 && kitOf(e).def.t === 'mirror' && isFront(e, q.x, q.y)) { // Mirror Ward: one reflection only
-        q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = e; q.a = Object.assign({}, atk, { own: e, hit: new Set() }); e.parryW = 0; sfx('perfect_block'); floatText(e.x, e.y - 14, 'REFLECT!', 2); return true;
+        q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = e; q.a = Object.assign({}, atk, { own: e, hit: new Set(), ab: ab.rank ? Object.assign({}, ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0 }) : ab }); q.a.dir = (atk.dir + 2) % 4 + (atk.dir & 4);   // as strong as it was fired, never more
+         e.parryW = 0; sfx('perfect_block'); floatText(e.x, e.y - 14, 'REFLECT!', 2); return true;
       }
-      if (ab.rad) { explodeAt(atk, Math.floor(e.x / TS), Math.floor(e.y / TS), ab.rad); return false; }
-      strike(atk, e, q.x - q.vx * .1, q.y - q.vy * .1);
-      if (ab.chain) { let c = ab.chain; for (const o of hostiles(q.own)) if (c > 0 && !atk.hit.has(o) && Math.hypot(o.x - e.x, o.y - e.y) < 3 * TS && sightClear(tx(e), ty(e), tx(o), ty(o))) { strike(atk, o, e.x, e.y, Math.ceil(atk.d * .6)); G.fx.push({ k: 'arc', x0: e.x, y0: e.y, x1: o.x, y1: o.y, t: .15 }); c--; } }
+      if (ab.rad) { explodeAt(atk, Math.floor(e.x / TS), Math.floor(e.y / TS), ab.rad, dirOfShot(q)); return false; }
+      const hit = strike(atk, e, q.x - q.vx * .1, q.y - q.vy * .1); if (hit && !q.sprung && (ab.arc || ab.ric || ab.chips || ab.thorns)) { q.sprung = 1; onShotHit(q, atk, e); }
+      if (ab.chain) { let c = ab.chain; for (const o of hostiles(q.own)) if (c > 0 && !atk.hit.has(o) && Math.hypot(o.x - e.x, o.y - e.y) < 3 * TS && sightClear(tx(e), ty(e), tx(o), ty(o))) { strike(atk, o, e.x, e.y, Math.ceil(damageTo(atk, o) * .6)); G.fx.push({ k: 'arc', x0: e.x, y0: e.y, x1: o.x, y1: o.y, t: .15 }); c--; } }
       if (--q.pierce <= 0) return false;
     }
-    if (q.rng <= 0) { if (ab.rad) explodeAt(atk, x, y, ab.rad); return false; }
+    if (q.rng <= 0) {
+      if (ab.rad) explodeAt(atk, x, y, ab.rad, dirOfShot(q));
+      if (ab.echo) { const L = lineTiles(x, y, dirOfShot(q), 2).tiles; if (L.length) { hitArea(childAtk(atk, .5), L, q.x, q.y, true); G.fx.push({ k: 'zone', tiles: L, t: .3 }); } }   // a second front, one tile beyond where the first could still touch
+      return false;
+    }
   }
   return true;
 }
@@ -504,9 +609,9 @@ function reachOf(ab) { // {line: tiles straight ahead, around: tiles in any dire
   switch (ab.g) {
     case 'melee': return { line: ab.r, around: 0 };
     case 'cleave': return { line: ab.r, around: 1 };
-    case 'burst': return { line: 0, around: ab.r };
-    case 'field': return ab.place ? { line: ab.place, around: 0 } : { line: 0, around: ab.rad };
-    case 'dash': return { line: ab.r, around: 0 };
+    case 'burst': return { line: ab.arms ? ab.r + 1 : 0, around: ab.r };
+    case 'field': return ab.place ? { line: ab.place, around: 0 } : { line: ab.arms ? ab.rad + 1 : 0, around: ab.rad };
+    case 'dash': return { line: ab.r + (ab.tip || 0), around: 0 };
     case 'mines': return { line: 2, around: 2 };
     case 'summon': return { line: 0, around: 8 };
     case 'chain': return { line: 8, around: 0 };

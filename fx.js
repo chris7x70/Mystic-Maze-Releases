@@ -111,7 +111,7 @@ const FX = (() => {
       else if (f.k === 'dust') burst(f.x, f.y, 4, { v0: 6, v1: 20, l0: .3, l1: .6, c: 1, drag: 2 });
       else if (f.k === 'spark') burst(f.x, f.y, 4, { v0: 20, v1: 70, l0: .1, l1: .25, c: 2 });
       else if (f.k === 'ring') ring(f.x, f.y, 10, 55, { c: 2, l: .4, drag: 1.5 });
-      else if (f.k === 'slash') { const d = f.d; burst(f.x + DX[d] * 15, f.y + DY[d] * 15, f.w === 'hammer' || f.w === 'axe' || f.w === 'pick' ? 7 : 3, { v0: 15, v1: 50, l0: .1, l1: .3, c: 2, g: f.w === 'hammer' ? 40 : 0 }); }
+      else if (f.k === 'slash') { const d = f.d; if (f.pw >= 2) burst(f.x + DX[d] * 16 * (f.len || 1), f.y + DY[d] * 16 * (f.len || 1), Math.min(4, f.pw), { v0: 10, v1: 35, l0: .1, l1: .25, c: 2 }); burst(f.x + DX[d] * 15, f.y + DY[d] * 15, f.w === 'hammer' || f.w === 'axe' || f.w === 'pick' ? 7 : 3, { v0: 15, v1: 50, l0: .1, l1: .3, c: 2, g: f.w === 'hammer' ? 40 : 0 }); }
       else if (f.k === 'bolt') { for (const [tx_, ty_] of f.tiles) if (rnd() < .6 * st.P * 2) emit(tx_ * TS + 8, ty_ * TS + 8, rr(-20, 20), rr(-20, 20), rr(.15, .35), { c: 2 }); }
       else if (f.k === 'flame') { for (const [a, b] of f.tiles) if (rnd() < .5 * st.P * 2) emit(a * TS + 8, b * TS + 10, rr(-4, 4), rr(-18, -8), rr(.4, .8), { c: rnd() < .5 ? 2 : 1 }); }
       else if (f.k === 'arc') burst((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 3, { v0: 15, v1: 40, l0: .1, l1: .25, c: 2 });

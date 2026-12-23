@@ -3,12 +3,12 @@
 // Devices never stream video. A tiny relay (PC: launcher/lan-relay.js, Android: LanServer.java) passes text between them.
 const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player' };
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net3' + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net4' + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
 // ---------- state <-> text ----------
-const SKIP = { cl: 1, b: 1, a: 1, ab: 1, path: 1, aiPath: 1, aiGoal: 1, plan: 1, done: 1, hit: 1, fn: 1, net: 1, trail: 1, home: 0, px: 1, py: 1, nx: 1, ny: 1 };
+const SKIP = { cl: 1, b: 1, a: 1, ab: 1, path: 1, out: 1, aiPath: 1, aiGoal: 1, plan: 1, done: 1, hit: 1, fn: 1, net: 1, trail: 1, home: 0, px: 1, py: 1, nx: 1, ny: 1 };
 function lanPack() {
   for (const list of [G.enemies, G.projs, G.minions]) for (const e of list) if (!e.uid) e.uid = ++LAN.uid;
   const tiles = []; for (let i = 0; i < G.t.length; i++) if (G.t[i] !== LAN.base[i]) tiles.push(i, G.t[i]);
@@ -135,7 +135,7 @@ function lanSendLobby() {
 }
 function lanSendStart(to) {
   const p = LAN.peers.get(to);
-  lanTo(to, { t: 'start', seed: G.seed, world: G.worldIdx, mode: G.mode, pcolors: G.pcolors, you: p.slot, tv: lanTvHere(), players: G.players.map(q => ({ cls: q.cls, cos: q.cos })) });
+  lanTo(to, { t: 'start', seed: G.seed, world: G.worldIdx, mode: G.mode, runes: G.runes, pcolors: G.pcolors, you: p.slot, tv: lanTvHere(), players: G.players.map(q => ({ cls: q.cls, cos: q.cos })) });
 }
 function lanStartMatch() {
   if (LAN.slots.some(s => s.kind === 'human' && !s.ready)) { LAN.msg = 'WAITING FOR EVERYONE TO BE READY'; sfx('hurt'); return; }
@@ -192,7 +192,7 @@ function lanConnect() {
       if (!m.playing && (U.screen === 'results' || U.screen === 'game' || U.screen === 'versus' || U.screen === 'pause')) { LAN.G = null; U.screen = 'arclobby'; }
     } else if (m.t === 'start') {
       LAN.status = ''; LAN.tvHere = m.tv; Spr.cache.clear();
-      newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: m.mode, seed: m.seed, pcolors: m.pcolors });
+      newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: m.mode, seed: m.seed, pcolors: m.pcolors, runes: m.runes });
       G.players = m.players.map((q, i) => makePlayer(i, q.cls, q.cos, false));
       G.enemies.length = 0; G.items.length = 0; G.me = Math.max(0, m.you); G.tv = LAN.kind === 'tv'; initLayer(); LAN.G = G; startVersus(); C.sent = '';
     } else if (m.t === 's' && LAN.G === G) {
@@ -429,7 +429,7 @@ function drawBoard() {
   [...G.players].sort((a, b) => b.score - a.score).forEach((p, i) => {
     const y = 130 + i * 104; rectF(PCOL[p.id], 44, y, 30, 30); T2(String(p.id + 1), 52, y + 6, 0, 3, pal);
     T2((i + 1) + '. ' + CLASSES[p.cls].name, 90, y, 2, 3, pal); T2(String(p.score), 724, y, 2, 4, pal, 'r');
-    T2('KILLS ' + p.stats.kills + '   FALLS ' + p.stats.deaths + '   CHESTS ' + p.stats.chests + '   STONES ' + p.stones + '/' + CFG.stones.need, 90, y + 36, 1, 2, pal);
+    T2('KILLS ' + p.stats.kills + '   FALLS ' + p.stats.deaths + '   CHESTS ' + p.stats.chests + '   STONES ' + p.stones + '/' + CFG.stones.need + (G.runes ? '   POWER ' + powerOf(p) : ''), 90, y + 36, 1, 2, pal);
     T2(p.out ? 'OUT' : p.escaped ? 'ESCAPED' : !p.alive ? 'RESPAWNING' : p.aw ? 'AWAKENED ' + Math.ceil(p.aw.t) + 'S' : 'HEALTH ' + Math.max(0, Math.round(p.hp / p.maxhp * 100)) + '%', 90, y + 62, p.aw ? 2 : 1, 2, pal);
   });
 }

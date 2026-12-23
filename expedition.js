@@ -65,7 +65,7 @@ const Expedition = {
     G.players = [];
     party.forEach((cls, i) => {
       const b = Fellow.bonus(p, cls), q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
-      q.team = 0; q.maxhp = Fellow.maxhp(p, cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.aiSkill = .95;
+      q.team = 0; q.maxhp = Fellow.maxhp(p, cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.aiSkill = .95; if (G.runes && R.power) q.power = Math.min(CFG.power.carry, R.power[i] || 0);   // a little of the last stage's power comes along
       q.x = q.safeX = (STARTS[0].x + (i === 2 ? 0 : i)) * TS + 8; q.y = q.safeY = (STARTS[0].y + (i === 2 ? 1 : 0)) * TS + 8;
       G.players.push(q);
     });
@@ -163,7 +163,7 @@ const Expedition = {
     Fellow.party(p).forEach((cls, i) => {
       const m = Fellow.entry(p, cls), up = Experience.add(m, xp); if (up.length) rep.levels.push(CLASSES[cls].name + ' ' + m.level);
       m.kills += G.killed; m.gold += gold; if (win) { m.stages++; if (S.type === 'boss') m.bosses++; }
-      R.hp[i] = party[i].alive ? Math.min(1, party[i].hp / party[i].maxhp + .35) : .4;
+      R.hp[i] = party[i].alive ? Math.min(1, party[i].hp / party[i].maxhp + .35) : .4; (R.power || (R.power = []))[i] = win && party[i].alive ? Math.min(CFG.power.carry, powerOf(party[i])) : 0;
       const g = GOALS[cls]; if (!m.goal && m[g[2]] >= g[3]) { m.goal = 1; F.inv.push('L' + cls); F.total.legend++; rep.goals.push(g[4]); }
     });
     const hm = Fellow.entry(p, p.cls); p.level = hm.level; p.xp = hm.xp; p.sp = hm.sp; p.stats.kills += G.killed; p.stats.matches++;
@@ -249,7 +249,7 @@ function allyThink(p) {
     if (kind !== 'fight' && kind !== 'chest') {
       let bestV = 0;
       for (const it of G.items) {
-        const t = it.type; const v = t === 'heart' ? (p.hp < p.maxhp * .7 ? 3 : 0) : (t === 'gold' || t === 'gem') ? 1 : (t === 'power' || t === 'range' || t === 'boots' || t === 'shieldrune' || t === 'divine') ? 1.5 : 0;
+        const t = it.type; const v = t === 'heart' ? (p.hp < p.maxhp * .7 ? 3 : 0) : (t === 'gold' || t === 'gem') ? 1 : (t === 'power' || t === 'range') && G.runes ? (wantsRune(p, it) ? 2.5 : 0) : (t === 'power' || t === 'range' || t === 'boots' || t === 'shieldrune' || t === 'divine') ? 1.5 : 0;
         if (!v) continue; const gx = Math.floor(it.x / TS), gy = Math.floor(it.y / TS), d = B.dist[idx(gx, gy)], lim = t === 'heart' ? 9 : order === 'HOLD' ? 0 : 5;
         if (d >= 0 && d < lim && Math.abs(gx - lx) + Math.abs(gy - ly) < 9 && v / (d + 2) > bestV) { bestV = v / (d + 2); goal = [gx, gy]; kind = 'item'; }
       }

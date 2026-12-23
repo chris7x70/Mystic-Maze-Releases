@@ -60,12 +60,15 @@ function setTile(x, y, v) { G.t[idx(x, y)] = v; if (G.redrawTile) G.redrawTile(x
 function announce(text, t) { G.banner = { text, t: t || 3 }; sfx('alarm'); }
 function floatText(x, y, str, col) { G.fx.push({ k: 'text', x, y, str, col: col === undefined ? 2 : col, t: .9 }); }
 function spawnItem(type, x, y, extra) { const it = Object.assign({ type, x, y, bob: Math.random() * 6 }, extra || {}); G.items.push(it); return it; }
-function tileItem(type, tx_, ty_, jitter) { return spawnItem(type, tx_ * TS + 8 + (jitter ? (mrand.next() - .5) * 6 : 0), ty_ * TS + 8 + (jitter ? (mrand.next() - .5) * 6 : 0)); }
+const canRefill = () => G.players.some(p => { const e = p.alive && p.weapons[1] && EQUIP[p.weapons[1]]; return e && e.ammo && p.uses < e.uses * 2; });
+// runes lying about: in the whole arena, or near this spot in an adventure
+const looseRunes = (x, y) => G.items.filter(i => i.type === 'power' && (!G.adv || Math.abs(i.x / TS - x) + Math.abs(i.y / TS - y) < 24)).length;
+function tileItem(type, tx_, ty_, jitter) { if (type === 'power' && G.runes && looseRunes(tx_, ty_) >= CFG.power.loose) type = 'crystal'; return spawnItem(type, tx_ * TS + 8 + (jitter ? (mrand.next() - .5) * 6 : 0), ty_ * TS + 8 + (jitter ? (mrand.next() - .5) * 6 : 0)); }
 const WPICKS = ['sword', 'axe', 'bow', 'crossbow', 'lightning', 'fire', 'ice', 'orb', 'dagger'];
 function lootDrop(x, y, big) {
   const r = mrand.next(), tx_ = Math.floor(x / TS), ty_ = Math.floor(y / TS);
   if (big) { tileItem(mrand.pick(['gem', 'heart', 'arrows', 'crystal', 'boots', 'power', 'haste', 'frenzy', 'magnet']), tx_, ty_); return; }
-  if (r < .45) tileItem('gold', tx_, ty_); else if (r < .6) tileItem('arrows', tx_, ty_); else if (r < .72) tileItem('heart', tx_, ty_); else if (r < .82) tileItem('crystal', tx_, ty_); else if (r < .9) tileItem('gem', tx_, ty_);
+  if (r < .45) tileItem('gold', tx_, ty_); else if (r < .6) tileItem(G.runes && r < .55 ? 'power' : 'arrows', tx_, ty_); else if (r < .72) tileItem('heart', tx_, ty_); else if (r < .82) tileItem('crystal', tx_, ty_); else if (r < .9) tileItem('gem', tx_, ty_);
 }
 function breakTile(x, y, own) {
   const t = tileAt(x, y);
@@ -100,7 +103,7 @@ const LEGACY_HP = [0, 20, 30, 50, 70];   // old 1..4 damage units (monsters, tra
 const allied = (a, b) => !!(G && (G.coop || G.friendly) && a && b && a.isPlayer && b.isPlayer && a !== b && a.team === b.team);
 function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
   if (allied(owner, t)) return false;
-  if (t.minion) { t.hp -= opt && opt.hp ? dmg : dmg * 12; return true; }
+  if (t.minion) { hitMinion(t, opt && opt.hp ? dmg : dmg * 12); return true; }
   if (t.isPlayer) {
     if (!t.alive || t.escaped) return false;
     if (t.aw) { if (kind === 'void' && !owner) rescue(t); return false; }   // awakened: nothing can harm or interrupt
@@ -109,15 +112,16 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     const env = !owner && (kind === 'fire' || kind === 'spike' || kind === 'blast');
     if (t.sh > 0 || t.dodge > 0 || (env ? t.envCd > 0 : t.inv > 0)) return false;
     let d = opt && opt.hp ? dmg : LEGACY_HP[Math.min(4, Math.max(1, Math.round(dmg)))];
+    if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
-    if (owner && owner.dmgMul) d = Math.round(d * owner.dmgMul);
+    if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul);
     if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr)));
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
     if (t.hp <= 0) killPlayer(t, owner, kind);
     return true;
   }
-  return hurtMonster(t, opt && opt.hp ? dmg : dmg * 12, sx, sy, owner, kind, freeze);
+  return hurtMonster(t, opt && opt.hp ? dmg : dmg * 12, sx, sy, owner, kind, freeze, opt);
 }
 function addScore(p, n, label) { if (!p || !p.isPlayer) return; p.score += n; if (label) floatText(p.x, p.y - 14, '+' + n, 2); }
 function killPlayer(p, owner, kind) {
@@ -126,8 +130,35 @@ function killPlayer(p, owner, kind) {
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (p.key) { spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
   if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
+  if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
   if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else p.respawnT = 4;
+}
+// falling costs the larger half of your power; from rank 2 on, one rune lies where you fell for anyone to take
+function losePower(p) {
+  const r = powerOf(p); p.power = r >> 1; if (r < 2 || looseRunes(tx(p), ty(p)) >= CFG.power.loose) return;
+  const safe = (x, y) => !solidT(x, y) && tileAt(x, y) !== T.PIT && !G.W.traps.some(t => t.x === x && t.y === y) && !(G.haz[idx(x, y)] >= 1);
+  let spot = null; for (const [x, y] of [[tx(p), ty(p)], [Math.floor(p.safeX / TS), Math.floor(p.safeY / TS)]]) if (!spot) { if (safe(x, y)) spot = [x, y]; else if (!solidT(x, y)) { const R = bfs(x, y, (a, b) => !solidT(a, b), 8); let bd = 99; for (let b = Math.max(1, y - 8); b < Math.min(MH - 1, y + 9); b++) for (let a = Math.max(1, x - 8); a < Math.min(MW - 1, x + 9); a++) { const d = R.dist[idx(a, b)]; if (d >= 0 && d < bd && safe(a, b)) { bd = d; spot = [a, b]; } } } }
+  if (!spot) return; tileItem('power', spot[0], spot[1]).lockT = .4; floatText(p.x, p.y - 22, 'POWER RUNE DROPPED', 2);
+}
+// arrows nobody wants turn into runes; every 20 seconds the maze grows back towards four runes within reach
+function updateRunes(dt) {
+  const W = CFG.power;
+  for (const it of G.items) if (it.type === 'arrows') { it.age = (it.age || 0) + dt; if (it.age >= W.arrowT && looseRunes(it.x / TS, it.y / TS) < W.loose) { it.type = 'power'; G.fx.push({ k: 'ring', x: it.x, y: it.y, t: .35 }); } }
+  if (G.lab || G.bossFight || G.frenzy) return;
+  G.runeT = (G.runeT === undefined ? W.checkT : G.runeT) - dt; if (G.runeT > 0) return; G.runeT = W.checkT;
+  const here = G.players.filter(p => p.alive && !p.escaped && !p.out); if (!here.some(p => powerOf(p) < W.max)) return;
+  const reach = here.filter(p => !G.adv || p.team === 0).map(p => bfs(tx(p), ty(p), (x, y) => !solidT(x, y) && tileAt(x, y) !== T.PIT, G.adv ? 22 : 200).dist), can = (x, y) => reach.some(d => d[idx(x, y)] >= 0);
+  const have = G.items.filter(i => i.type === 'power' && can(Math.floor(i.x / TS), Math.floor(i.y / TS))).length; let n = Math.min(W.wave, W.want - have, W.loose - looseRunes(tx(here[0]), ty(here[0]))); if (n <= 0) return;
+  const taken = new Set(G.items.map(i => idx(Math.floor(i.x / TS), Math.floor(i.y / TS))));
+  const pool = dropPool(false).filter(([x, y]) => can(x, y) && !taken.has(idx(x, y)) && !(G.haz[idx(x, y)] > 0) && G.players.every(p => !p.alive || Math.abs(tx(p) - x) + Math.abs(ty(p) - y) > 5) && !G.W.spawners.some(s => Math.abs(s.x - x) + Math.abs(s.y - y) < 3) && !G.fields.some(f => f.tiles.some(t => t[0] === x && t[1] === y)));
+  for (; n > 0 && pool.length; n--) { const [x, y] = pool.splice(mrand.int(0, pool.length - 1), 1)[0]; tileItem('power', x, y); G.fx.push({ k: 'ring', x: x * TS + 8, y: y * TS + 8, t: .35 }); }
+}
+function takeRune(p) {
+  const r = powerOf(p); if (r >= CFG.power.max) return false;   // walk on: it stays for whoever needs it
+  p.power = r + 1; p.powT = .8; const top = p.power >= CFG.power.max, up = powerUpAt(p, p.power); sfx(top ? 'rune_max' : 'rune' + p.power); G.stats.runes = (G.stats.runes || 0) + 1;
+  floatText(p.x, p.y - 14, top ? 'MAX POWER!' : CFG.power.names[p.power], 2); if (up && !p.aw && (!p.ai || G.stage)) floatText(p.x, p.y - 24, up[3], 2);
+  G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); if (!p.ai) Input.rumble(80 + p.power * 40, .3 + p.power * .1, .5); return true;
 }
 function respawn(p) {
   const s = STARTS[p.id]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
@@ -150,7 +181,7 @@ function assistFace(p, reach) {
   if (fwd > 0 && lat <= 9) return;
   p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
 }
-function swingFx(p, wid, t) { G.fx.push({ k: 'slash', x: p.x, y: p.y, d: aimOf(p), t, dur: t, w: wid, flip: p.flip }); }
+function swingFx(p, wid, t, len, wide) { G.fx.push({ k: 'slash', x: p.x, y: p.y, d: aimOf(p), t, dur: t, w: wid, flip: p.flip, pw: powerOf(p), len: len || 1, wide, cls: p.wi > 0 && !p.aw ? -1 : p.cls }); }
 function lunge(p, n) { const d = aimOf(p); moveEnt(p, DX[d] * DSP[d] * n, DY[d] * DSP[d] * n, 5); }
 function cycleWeapon(p, d) { if (p.weapons.length > 1) { p.wi = (p.wi + d + p.weapons.length) % p.weapons.length; sfx('menu'); if (!p.ai) floatText(p.x, p.y - 14, WEAPONS[p.weapons[p.wi]].name, 2); } }
 
@@ -167,6 +198,7 @@ function collect(p, it) {
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'crystal') { if (p.mana >= 100) return false; p.mana = Math.min(100, p.mana + 50); sfx('pick'); floatText(p.x, p.y - 14, '+MANA', 2); return true; }
+  if (G.runes && (t === 'power' || t === 'range')) return it.lockT > 0 ? false : takeRune(p);   // 'range' only lies in dungeons drawn before the two were joined
   if (t === 'power') { if (p.power >= 2) { addScore(p, 30); return true; } p.power++; sfx('pick'); floatText(p.x, p.y - 14, 'POWER UP', 2); return true; }
   if (t === 'range') { if (p.rangeB >= 2) { addScore(p, 30); return true; } p.rangeB++; sfx('pick'); floatText(p.x, p.y - 14, 'RANGE UP', 2); return true; }
   if (t === 'shieldrune') { p.sh = 8; sfx('pick'); floatText(p.x, p.y - 14, 'PROTECTED', 2); return true; }
@@ -183,11 +215,11 @@ function openChest(p, c) {
   c.state = 2; addScore(p, 250, true); p.stats.chests++; sfx('chest'); G.haul += 4;
   const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
   const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
-  if (c.kind === 'royal') { put('w:' + mrand.pick(['lightning', 'orb', 'crossbow', 'fire']), 1); put('power'); put('range'); put('gem', 2); put('heart'); }
+  if (c.kind === 'royal') { put('w:' + mrand.pick(['lightning', 'orb', 'crossbow', 'fire']), 1); put('power'); put(G.runes ? 'crystal' : 'range'); put('gem', 2); put('heart'); }
   else if (c.kind === 'secret') { put('gem', 3); put('w:' + mrand.pick(WPICKS)); put('gold', 2); }
   else {
     const r = mrand.next();
-    if (r < .3) put('gold', 4); else if (r < .5) put('w:' + mrand.pick(WPICKS)); else if (r < .65) put('gem', 2); else if (r < .8) { put('heart'); put('arrows'); put('crystal'); } else if (r < .92) put(mrand.pick(['power', 'range', 'boots', 'shieldrune', 'haste', 'frenzy', 'magnet'])); else put('hourglass');
+    if (r < .3) put('gold', 4); else if (r < .5) put('w:' + mrand.pick(WPICKS)); else if (r < .65) put('gem', 2); else if (r < .8) { put('heart'); put(G.runes && !canRefill() ? 'power' : 'arrows'); put('crystal'); } else if (r < .92) put(mrand.pick(['power', G.runes ? 'power' : 'range', 'boots', 'shieldrune', 'haste', 'frenzy', 'magnet'])); else put('hourglass');
   }
 }
 
@@ -236,7 +268,7 @@ const MAGNETIC = { gold: 1, gem: 1, heart: 1, arrows: 1, crystal: 1 };
 function updatePlayer(p, dt) {
   if (!p.alive) { if (!p.out && p.respawnT > 0) { p.respawnT -= dt; if (p.respawnT <= 0) respawn(p); } return; }
   if (p.escaped) return;
-  p.inv = Math.max(0, p.inv - dt); p.cd = Math.max(0, p.cd - dt); p.atkT = Math.max(0, p.atkT - dt); p.flash = Math.max(0, p.flash - dt);
+  p.inv = Math.max(0, p.inv - dt); p.cd = Math.max(0, p.cd - dt); p.atkT = Math.max(0, p.atkT - dt); p.flash = Math.max(0, p.flash - dt); if (p.powT > 0) p.powT = Math.max(0, p.powT - dt); if (p.rangeB && G.runes) migratePower(p);
   p.frenzy = Math.max(0, p.frenzy - dt); p.magnet = Math.max(0, p.magnet - dt); p.atkBuf = Math.max(0, p.atkBuf - dt); if (p.cl.slowDecay && p.slow > 0) p.slow = Math.max(0, p.slow - dt * p.cl.slowDecay);
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
   p.mana = Math.min(100, p.mana + p.regen * dt);
@@ -445,11 +477,11 @@ function dropPool(near) {
 function dropContent(kind) {
   const pick = a => mrand.pick(a);
   switch (kind) {
-    case 'supply': return [pick(['arrows', 'heart', 'crystal']), pick(['arrows', 'heart', 'crystal'])];
+    case 'supply': return [pick(['arrows', 'heart', 'crystal']), pick(['arrows', 'heart', 'crystal'])].map(t => t === 'arrows' && G.runes && !canRefill() ? 'power' : t);
     case 'weapon': return ['w:' + pick(WPICKS)];
     case 'treasure': { const r = ['gold', 'gold', 'gem', 'gem']; if (mrand.chance(.2)) r.push('relic'); return r; }
     case 'armor': return ['shieldrune', 'shieldrune'];
-    case 'legendary': return ['w:' + pick(['lightning', 'orb', 'crossbow']), 'power', 'range'];
+    case 'legendary': return ['w:' + pick(['lightning', 'orb', 'crossbow']), 'power', G.runes ? 'crystal' : 'range'];
     case 'stone': return ['stone'];
     case 'key': return ['key:gold'];
     case 'mystic': return ['key:mystic'];
@@ -520,6 +552,8 @@ function aiPass(p) {
     return true;
   };
 }
+// companions leave a rune to a weaker friend who is close to it
+const wantsRune = (p, it) => powerOf(p) < CFG.power.max && !(G.coop && G.players.some(q => q !== p && q.team === p.team && q.alive && !q.escaped && powerOf(q) < powerOf(p) && Math.abs(q.x - it.x) + Math.abs(q.y - it.y) < 10 * TS));
 function hasWeapon(p, id) { return p.weapons.indexOf(id); }
 function canBreakStone(p) { const a = abilityFor(p, 'charged'); return (a.brk || 1) * (a.sd || 1) >= 2; }
 // run from awakened rivals: pick ground I reach before they do, far from them and out of their line
@@ -556,7 +590,7 @@ function aiThink(p) {
     const gx = Math.floor(it.x / TS), gy = Math.floor(it.y / TS); let v = 0; const t = it.type;
     if (t === 'gold') v = 12; else if (t === 'gem') v = 40; else if (t === 'relic') v = 90; else if (t === 'heart') v = p.hp < p.maxhp ? 30 + (p.maxhp - p.hp) * 15 : 0;
     else if (t === 'stone') v = (p.aw || p.stones >= 3 || (it.from === p && it.lockT > 0)) ? 0 : 120 + p.stones * 90; else if (t === 'arrows') v = p.weapons[1] && EQUIP[p.weapons[1]].ammo ? 20 : 0; else if (t === 'crystal') v = p.mana < 50 ? 25 : 4;
-    else if (t === 'boots') v = 22; else if (t === 'power' || t === 'range') v = 22; else if (t === 'shieldrune') v = 15; else if (t === 'divine') v = 45; else if (t === 'hourglass') v = 8; else if (t === 'haste' || t === 'frenzy' || t === 'magnet') v = 20;
+    else if (t === 'boots') v = 22; else if (t === 'power' || t === 'range') v = !G.runes ? 22 : wantsRune(p, it) ? 70 : 0; else if (t === 'shieldrune') v = 15; else if (t === 'divine') v = 45; else if (t === 'hourglass') v = 8; else if (t === 'haste' || t === 'frenzy' || t === 'magnet') v = 20;
     else if (t === 'key') v = it.k === 'mystic' ? (G.mode === 'key' ? 200 : 60) : 80; else if (t === 'cursed') v = 6;
     else if (t.startsWith('w:')) v = hasWeapon(p, t.slice(2)) >= 0 ? 6 : 38;
     if (v) consider(gx, gy, v, 'item');
@@ -650,10 +684,12 @@ function newGame(o) {
   const seed = o.seed >>> 0 || ((Math.random() * 4294967295) >>> 0);
   if (o.adv) setDims(ADV.w, ADV.h); else setDims(AW, AH);
   const W = o.adv ? AdvGen.build(o.adv) : genWorld(seed);
+  const runes = o.runes === undefined ? RULESET.power : !!o.runes;
   if (!o.adv) shapeWorld(W, o.stage ? OBJ[o.stage.type].family : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
+  if (runes && !o.adv) placeRunes(W, (o.mode || 'rush') === 'survival' || !!(o.stage && OBJ[o.stage.type].family === 'survival'), seed);
   const world = WORLDS[o.world || 0];
   G = {
-    seed, W, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: (o.lab || o.quest) ? 'rush' : o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
+    seed, W, runes, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: (o.lab || o.quest) ? 'rush' : o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
     banner: null, exitOpen: false, over: false, winner: null, df: [null, null, null, null], dfT: 0, haz: new Uint8Array(MW * MH), frenzy: false, burn: 0, burnT: 0, extraDropT: 30, popT: 3,
     shake: 0, pcolors: o.pcolors !== false, paused: false, endT: 0, auto: !!o.auto, lab: !!o.lab,
     minions: [], fields: [], mines: [], acts: [], warns: [], stoneT: CFG.stones.dropMin, stats: { stones: 0, stolen: 0, awakenings: 0, ults: 0 }
@@ -697,7 +733,7 @@ function updateGame(dt) {
   if (!G.adv) updateDirector(dt); updateTraps(dt); updateSpawners(dt);
   for (const p of G.players) updatePlayer(p, dt);
   for (const e of G.enemies.slice()) if (!G.adv || Adventure.awake(e)) updateEnemy(e, dt);
-  updateCombat(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
+  updateCombat(dt); if (G.runes) updateRunes(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }
   // end conditions
   if (G.adv) return Adventure.tick(dt);
