@@ -129,6 +129,10 @@ function spawnGuardian() {
   const e = spawnEnemy(id, q[0], q[1], elite); if (e) { e.guardian = true; e.aware = true; e.st = 'move'; G.budget += TIERTHREAT[e.tier]; announce('A GUARDIAN HAS ENTERED: ' + (elite ? 'ELITE ' : '') + B.name + '!', 3.5); }
 }
 
+// ---------- voices ----------
+const VOICE = { bat: 'mon_bat', skeleton: 'mon_skeleton', wolf: 'mon_wolf', yeti: 'mon_wolf', minotaur: 'mon_wolf', troll: 'mon_wolf', dragon: 'mon_dragon', ghost: 'mon_ghost', reaper: 'mon_ghost', vampire: 'mon_ghost', blob: 'mon_blob' };
+const voiceOf = e => VOICE[e.id] || 'mon_default';
+
 // ---------- damage and death ----------
 function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
   const B = e.b;
@@ -152,7 +156,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze) {
   if (stunT) e.stun = Math.max(e.stun, stunT);
   if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }
   G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); if (dmg >= 24 || e.hp <= dmg) { G.stop = e.hp <= dmg ? .06 : .035; }
-  e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx('hit');
+  e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx(kind === 'heavy' ? 'hammer' : kind === 'melee' && owner && owner.isPlayer ? 'sword_hit' : 'hit');
   if (freeze && !B.freezeImm && !B.slowImm) e.frz = Math.max(e.frz, freeze);
   if (B.fleeHurt && !e.fled && e.hp <= e.maxhp / 2 && e.hp > 0) { e.fled = 1; e.fleeT = 3; }
   if (e.hp <= 0) killEnemy(e, owner);
@@ -234,9 +238,9 @@ function resolveAttack(e) {
   const B = e.b, k = B.at, at = ATKT[k]; e.tele = null; e.cdA = 1.2 + Math.random() * .8;
   if (k === 'proj') { G.projs.push({ x: e.x, y: e.y, vx: DX[e.dir] * 105, vy: DY[e.dir] * 105, dmg: e.dmg, own: null, team: 'e', kind: B.pk === 'bolt' ? 'bolt' : B.pk === 'water' ? 'ice' : 'ball', rng: 9 * TS, brk: 0 }); sfx('shoot'); e.st = 'recover'; e.stT = at.r; return; }
   if (k === 'lunge') { e.st = 'dash'; e.dashSteps = 2; e.dashSpd = e.spd * 2.6; e.dashHit = false; e.after = at.r; e.ttx = e.ttx; return; }
-  if (k === 'charge') { e.st = 'dash'; e.dashSteps = 14; e.dashSpd = 96; e.dashHit = false; e.after = at.r; e.charge = true; sfx('gate'); return; }
+  if (k === 'charge') { e.st = 'dash'; e.dashSteps = 14; e.dashSpd = 96; e.dashHit = false; e.after = at.r; e.charge = true; sfx('rush'); return; }
   if (k === 'breath') { const tiles = areaFor(e, 'breath', e.dir); G.fx.push({ k: 'flame', tiles, t: .6 }); sfx('fire'); hitTiles(e, tiles, e.dmg); for (const [a, b] of tiles) if (tileAt(a, b) === T.CRATE) breakTile(a, b, null); e.st = 'recover'; e.stT = at.r; return; }
-  if (k === 'slam') { G.shake = .25; sfx('boom'); }
+  if (k === 'slam') { G.shake = .25; sfx('slam'); }
   hitTiles(e, e.tele || areaFor(e, k, e.dir), e.dmg); sfx('swing');
   G.fx.push({ k: 'spark', x: e.x + DX[e.dir] * 12, y: e.y + DY[e.dir] * 12, t: .15 });
   e.st = 'recover'; e.stT = at.r;
@@ -261,7 +265,7 @@ function updateEnemy(e, dt) {
   if (e.st === 'warn') { e.stT -= dt; if (e.stT <= 0) { if (e.boss) bossRelease(e); else resolveAttack(e); } return; }
   if (e.st === 'recover') { e.stT -= dt; if (e.stT <= 0) e.st = 'move'; return; }
   if (e.pauseT > 0) { e.pauseT -= dt; return; }
-  if (e.st === 'dormant') { const tg = targetInfo(e); if (tg && tg.dist <= B.det) { e.st = 'move'; e.aware = true; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .2 }); sfx('warn'); } return; }
+  if (e.st === 'dormant') { const tg = targetInfo(e); if (tg && tg.dist <= B.det) { e.st = 'move'; e.aware = true; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .2 }); sfx(voiceOf(e)); } return; }
   const dashing = e.st === 'dash';
   const cx = e.ttx * TS + 8, cy = e.tty * TS + 8, dx = cx - e.x, dy = cy - e.y, dist = Math.hypot(dx, dy), sp = (e.root > 0 ? 0 : (dashing ? e.dashSpd : e.spd * (e.fleeT > 0 ? 1.6 : 1) * (G.frenzy ? 1.1 : 1)) * (e.chill > 0 ? .75 : 1)), step = sp * dt;
   if (dist > step) { e.x += dx / dist * step; e.y += dy / dist * step; if (!dashing) e.dir = dirOf(dx, dy); if (dashing && !e.dashHit) for (const p of G.players) if (p.alive && !p.escaped && Math.abs(p.x - e.x) < e.hw + 4 && Math.abs(p.y - e.y) < e.hw + 4) { if (hurt(p, e.dmg, e.x, e.y, null, 'melee')) { e.dashHit = true; if (B.poisonHit) p.poison = 3; } } }
@@ -293,7 +297,7 @@ function fleeAwakened(e) {
 function chooseStep(e) {
   if (fleeAwakened(e)) return;
   const B = e.b, x = e.ttx, y = e.tty, tg = targetInfo(e);
-  if (tg) { const lim = e.aware ? (B.lose || B.det * 1.8) : B.det; if (tg.dist <= lim && B.det > 0) e.aware = true; else if (e.aware && tg.dist > (B.lose || B.det * 2.2)) e.aware = false; } else e.aware = false;
+  if (tg) { const lim = e.aware ? (B.lose || B.det * 1.8) : B.det; if (tg.dist <= lim && B.det > 0) { if (!e.aware && !(e.voT > G.time)) { e.voT = G.time + 8; sfx(voiceOf(e)); } e.aware = true; } else if (e.aware && tg.dist > (B.lose || B.det * 2.2)) e.aware = false; } else e.aware = false;
   if (e.guardian && tg) e.aware = true;
   if (e.aware && tg && tryStartAttack(e, tg)) return;
   const opts = []; for (let d = 0; d < 4; d++) if (monsterCanEnter(e, x + DX[d], y + DY[d])) opts.push(d);

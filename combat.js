@@ -181,7 +181,7 @@ const COMP = {
     swingFx(p, p.weapons[p.wi], p.atkDur); G.fx.push({ k: 'zone', tiles: f.tiles.slice(1), t: .15 }); lunge(p, 1); sfx('swing');
   },
   proj(p, ab, atk) {
-    const fire = () => { if (!p.alive) return; for (const d of dirsOf(p, ab)) for (const [x, y] of laneStarts(p, ab, d)) shootAbility(p, atk, ab, d, x, y); sfx(ab.kind === 'arrow' || ab.kind === 'bolt' ? 'arrow' : ab.kind === 'ice' ? 'ice' : ab.kind === 'cannon' ? 'boom' : ab.fire ? 'fireball' : 'shoot'); };
+    const fire = () => { if (!p.alive) return; for (const d of dirsOf(p, ab)) for (const [x, y] of laneStarts(p, ab, d)) shootAbility(p, atk, ab, d, x, y); sfx(ab.kind === 'arrow' || ab.kind === 'bolt' ? 'arrow' : ab.kind === 'ice' ? 'ice' : ab.kind === 'cannon' ? 'cannon' : ab.fire ? 'fireball' : 'shoot'); };
     fire(); // later volleys share the activation, so one target is never hit twice for one button press
     for (let w = 1; w < (ab.waves || 1); w++) G.acts.push({ t: w * .22, fn: fire });
   },
@@ -256,7 +256,7 @@ const COMP = {
       G.minions.push({ minion: true, own: p, x, y, ttx: s[0], tty: s[1], hp: 20, dmg: ab.d, life: ab.life, cd: .5, think: 0, flash: 0, hw: 5, path: null });
       G.fx.push({ k: 'dust', x, y, t: .4 });
     }
-    sfx('unlock');
+    sfx('summon');
   }
 };
 

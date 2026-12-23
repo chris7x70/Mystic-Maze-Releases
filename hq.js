@@ -199,7 +199,7 @@ HQD.armory = {
 // MERCHANT: shelves change after every expedition
 HQD.merchant = {
   scene: 'merchant', title: 'MERCHANT',
-  act(H, p, c, g) { if (g) sfx(Fellow.buy(p, g.id) ? 'gold' : 'denied'); },
+  act(H, p, c, g) { if (g) sfx(Fellow.buy(p, g.id) ? 'buy' : 'denied'); },
   up(H, p, F, n, lr, A) { const st = Fellow.stock(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], st = Fellow.stock(p); leftWarrior(s, p, H, c);
@@ -240,7 +240,7 @@ HQD.vault = {
   scene: 'vault', title: 'VAULT',
   up(H, p, F, n, lr, A) { shopNav(H, 'vault', F.inv.length, n, lr); const i = Math.min(H.c.vault || 0, F.inv.length - 1); if (H.sell >= 0 && (n || lr)) H.sell = -1; if (A && F.inv.length) HQD.vault.equip(H, p, F, i); if (Input.pressed('interact') && F.inv.length) HQD.vault.sell(H, p, F, i); },
   equip(H, p, F, i) { const c = partyOf(p)[H.who], g = gearById(F.inv[i]); if (g && (g.only === undefined || g.only === c)) { Fellow.equip(p, c, i); H.sell = -1; sfx('equip'); } else sfx('denied'); },
-  sell(H, p, F, i) { if (H.sell === i) { Fellow.sell(p, i); H.sell = -1; sfx('gold'); } else { H.sell = i; sfx('menu'); } },
+  sell(H, p, F, i) { if (H.sell === i) { Fellow.sell(p, i); H.sell = -1; sfx('buy'); } else { H.sell = i; sfx('menu'); } },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], inv = F.inv; leftWarrior(s, p, H, c);
     const cur = listPanel(s, H, 'vault', inv.map((id, i) => ({ g: gearById(id), i })), (it, x, y, w, h, sel) => lrow(s, x, y, w, h, sel, it.g.name + ' ' + ROMAN[it.g.tier], it.g.slot.toUpperCase() + '  ' + fxText(it.g.fx).split(',')[0], it.g.tier >= 5 ? 'RELIC' : ''), 'THE VAULT IS EMPTY. LOOT FROM EXPEDITIONS IS BROUGHT HOME HERE.', () => HQD.vault.equip(H, p, F, H.c.vault || 0));

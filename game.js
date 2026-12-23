@@ -70,7 +70,7 @@ function lootDrop(x, y, big) {
 function breakTile(x, y, own) {
   const t = tileAt(x, y);
   if (t === T.CRATE || t === T.BARREL || t === T.CRACK) {
-    setTile(x, y, T.FLOOR); sfx(t === T.CRACK ? 'boom' : 'hit');
+    setTile(x, y, T.FLOOR); sfx(t === T.CRACK ? 'wall_break' : 'crate');
     G.fx.push({ k: 'dust', x: x * TS + 8, y: y * TS + 8, t: .35 });
     if (t === T.BARREL) { blast(x, y, 1, 2, own, true); }
     else if (t === T.CRATE) { if (canStone() && mrand.chance(CFG.stones.crate)) placeStone(x * TS + 8, y * TS + 8); else if (mrand.chance(.38)) lootDrop(x * TS + 8, y * TS + 8); }
@@ -157,7 +157,7 @@ function cycleWeapon(p, d) { if (p.weapons.length > 1) { p.wi = (p.wi + d + p.we
 function collect(p, it) {
   const t = it.type;
   if (t === 'gold') { addScore(p, 10, true); p.stats.gold++; G.haul += 1; sfx('gold'); return true; }
-  if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; G.haul += 3; sfx('gold'); return true; }
+  if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; G.haul += 3; sfx('gem'); return true; }
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
   if (t === 'artifact') { if (p.relic) return false; p.relic = 1; sfx('unlock'); floatText(p.x, p.y - 14, 'RELIC! TO THE SHRINE', 2); return true; }
@@ -170,7 +170,7 @@ function collect(p, it) {
   if (t === 'shieldrune') { p.sh = 8; sfx('pick'); floatText(p.x, p.y - 14, 'PROTECTED', 2); return true; }
   if (t === 'divine') { p.sh = 10; p.haste = 10; sfx('chest'); floatText(p.x, p.y - 14, 'DIVINE BLESSING', 2); return true; }
   if (t === 'hourglass') { if (G.mode === 'last') { addScore(p, 20); return true; } G.bonusTime += 20; sfx('pick'); floatText(p.x, p.y - 14, '+20 SEC', 2); return true; }
-  if (t === 'key') { if (p.key) return false; p.key = it.k; sfx('unlock'); floatText(p.x, p.y - 14, (it.k === 'mystic' ? 'MYSTIC KEY' : 'GOLDEN KEY'), 2); return true; }
+  if (t === 'key') { if (p.key) return false; p.key = it.k; sfx('key'); floatText(p.x, p.y - 14, (it.k === 'mystic' ? 'MYSTIC KEY' : 'GOLDEN KEY'), 2); return true; }
   if (t === 'cursed') { sfx('warn'); announce('IT WAS CURSED!', 2); for (let i = 0; i < 3; i++) spawnEnemy(mrand.pick(worldPop().p), tx(p) + mrand.int(-1, 1), ty(p) + mrand.int(-1, 1), false); p.slow = 4; return true; }
   if (t.startsWith('w:')) { const w = t.slice(2); sfx('pick'); giveEquip(p, w); floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true; }
   return false;
@@ -300,8 +300,8 @@ function updatePlayer(p, dt) {
   if (t === T.PIT) { hurt(p, 4, p.x, p.y, null, 'void'); return; }
   else if (!G.haz[idx(px, py)]) { p.safeX = px * TS + 8; p.safeY = py * TS + 8; }
   if (t === T.EXIT && G.exitOpen && Math.abs(p.x - (px * TS + 8)) < 6 && Math.abs(p.y - (py * TS + 8)) < 6) tryEscape(p);
-  if (p.key === 'gold' || true) { const ax = px + DX[p.dir], ay = py + DY[p.dir]; if (p.key === 'gold' && tileAt(ax, ay) === T.DOOR && (ctl.mx || ctl.my)) { setTile(ax, ay, T.FLOOR); p.key = null; sfx('unlock'); announce('THE VAULT IS OPEN!', 2.5); G.fx.push({ k: 'dust', x: ax * TS + 8, y: ay * TS + 8, t: .4 }); } }
-  for (const s of G.W.secrets) if (!s.found && s.x === px && s.y === py) { s.found = true; addScore(p, 500, true); p.stats.secrets++; announce('SECRET CHAMBER FOUND!', 2); }
+  if (p.key === 'gold' || true) { const ax = px + DX[p.dir], ay = py + DY[p.dir]; if (p.key === 'gold' && tileAt(ax, ay) === T.DOOR && (ctl.mx || ctl.my)) { setTile(ax, ay, T.FLOOR); p.key = null; sfx('door'); announce('THE VAULT IS OPEN!', 2.5); G.fx.push({ k: 'dust', x: ax * TS + 8, y: ay * TS + 8, t: .4 }); } }
+  for (const s of G.W.secrets) if (!s.found && s.x === px && s.y === py) { s.found = true; addScore(p, 500, true); p.stats.secrets++; announce('SECRET CHAMBER FOUND!', 2); sfx('secret'); }
   if (p.magnet > 0) for (const it of G.items) { if (!MAGNETIC[it.type]) continue; const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy); if (d < 72 && d > 1) { it.x += dx / d * 150 * dt; it.y += dy / d * 150 * dt; } }
   for (let i = G.items.length - 1; i >= 0; i--) { const it = G.items[i]; if (Math.abs(it.x - p.x) < 9 && Math.abs(it.y - p.y) < 9 && collect(p, it)) G.items.splice(i, 1); }
 }
@@ -332,7 +332,7 @@ function updateSpawners(dt) {
     if (s.sealed) continue;
     s.t -= dt;
     if (s.t > 0) continue;
-    if (s.state === 'dormant') { if (!canSpawnMore()) { s.t = 3; continue; } s.state = 'warning'; s.t = 1.5; sfx('warn'); }
+    if (s.state === 'dormant') { if (!canSpawnMore()) { s.t = 3; continue; } s.state = 'warning'; s.t = 1.5; sfx('monster_spawn'); }
     else if (s.state === 'warning') { s.state = 'spawning'; s.t = .6; }
     else if (s.state === 'spawning') { spawnFromSpawner(s); s.state = 'cooldown'; s.t = G.frenzy ? 6 : 10 + Math.random() * 6; }
     else { s.state = 'dormant'; s.t = G.frenzy ? 3 + Math.random() * 5 : 8 + Math.random() * 14; }
@@ -359,7 +359,7 @@ function updateTraps(dt) {
     if (tr.type === 'fall') {
       if (tr.s === undefined) tr.s = 'solid';
       if (tr.s === 'solid') { for (const p of G.players) if (p.alive && !p.escaped && tx(p) === tr.x && ty(p) === tr.y) { tr.s = 'cracking'; tr.t = .9; sfx('spike'); } for (const e of G.enemies) if (e.sz >= 2 && tx(e) === tr.x && ty(e) === tr.y) { tr.s = 'cracking'; tr.t = .9; } }
-      else if (tr.s === 'cracking') { tr.t -= dt; if (tr.t <= 0) { tr.s = 'gone'; tr.t = 9; setTile(tr.x, tr.y, T.PIT); sfx('boom'); G.fx.push({ k: 'dust', x: tr.x * TS + 8, y: tr.y * TS + 8, t: .4 }); } }
+      else if (tr.s === 'cracking') { tr.t -= dt; if (tr.t <= 0) { tr.s = 'gone'; tr.t = 9; setTile(tr.x, tr.y, T.PIT); sfx('collapse'); G.fx.push({ k: 'dust', x: tr.x * TS + 8, y: tr.y * TS + 8, t: .4 }); } }
       else if (tr.s === 'gone') { tr.t -= dt; if (tr.t <= 0) { tr.s = 'solid'; setTile(tr.x, tr.y, T.FLOOR); } }
       continue;
     }
@@ -455,7 +455,7 @@ function dropContent(kind) {
 function addDrop(kind, near, warn) {
   const pool = dropPool(near); if (!pool.length) return;
   const [x, y] = mrand.pick(pool);
-  G.drops.push({ tx: x, ty: y, t: warn || 3, ph: 0, kind, content: kind === 'royal' ? null : dropContent(kind) }); sfx('warn');
+  G.drops.push({ tx: x, ty: y, t: warn || 3, ph: 0, kind, content: kind === 'royal' ? null : dropContent(kind) }); sfx('drop_warn');
 }
 function updateDrops(dt) {
   for (let i = G.drops.length - 1; i >= 0; i--) {
@@ -464,7 +464,7 @@ function updateDrops(dt) {
     else if (d.ph === 1 && d.t <= 0) {
       if (d.kind === 'royal') G.W.chests.push({ x: d.tx, y: d.ty, state: 0, kind: 'royal' });
       else for (const c of d.content) { if (c.startsWith('key:')) tileItem('key', d.tx, d.ty).k = c.slice(4); else tileItem(c, d.tx, d.ty, d.content.length > 1); }
-      G.fx.push({ k: 'boom', x: d.tx * TS + 8, y: d.ty * TS + 8, t: .3 }); G.drops.splice(i, 1);
+      G.fx.push({ k: 'boom', x: d.tx * TS + 8, y: d.ty * TS + 8, t: .3 }); G.drops.splice(i, 1); sfx('drop_land');
     }
   }
 }
@@ -680,6 +680,7 @@ function updateGame(dt) {
   if (G.stop > 0) { G.stop -= dt; return; }
   G.time += dt;
   const left = G.dur + G.bonusTime - G.time;
+  if (left > 0 && left <= 10 && Math.ceil(left) !== Math.ceil(left + dt)) sfx('timer');      // the last ten seconds tick
   G.dfT -= dt; if (G.dfT <= 0) { G.dfT = .25; computeFields(); }
   if (G.banner) { G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
   G.shake = Math.max(0, G.shake - dt);

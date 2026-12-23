@@ -136,12 +136,12 @@ function outfitPage(c) {
 function merchantPage() {
   const p = hero();
   const pick = Fellow.stock(p)[U.camp ? U.camp.cur : 0];
-  return { side: itemSide(pick, pick && (p.fw.bank >= pick.price ? 'PRICE ' + pick.price : 'YOU NEED ' + (pick.price - p.fw.bank) + ' MORE GOLD')), title: 'MERCHANT', info: ['YOUR GOLD: ' + p.fw.bank, 'THE SHELVES CHANGE AFTER EVERY EXPEDITION'], rows: Fellow.stock(p).map(g => [g.name + ' ' + ROMAN[g.tier] + '  -  ' + g.price + ' GOLD', g.slot.toUpperCase() + ': ' + fxText(g.fx), () => { sfx(Fellow.buy(p, g.id) ? 'gold' : 'denied'); }]).concat([backRow()]) };
+  return { side: itemSide(pick, pick && (p.fw.bank >= pick.price ? 'PRICE ' + pick.price : 'YOU NEED ' + (pick.price - p.fw.bank) + ' MORE GOLD')), title: 'MERCHANT', info: ['YOUR GOLD: ' + p.fw.bank, 'THE SHELVES CHANGE AFTER EVERY EXPEDITION'], rows: Fellow.stock(p).map(g => [g.name + ' ' + ROMAN[g.tier] + '  -  ' + g.price + ' GOLD', g.slot.toUpperCase() + ': ' + fxText(g.fx), () => { sfx(Fellow.buy(p, g.id) ? 'buy' : 'denied'); }]).concat([backRow()]) };
 }
 function vaultPage() {
   const p = hero(), F = p.fw;
   const held = gearById(F.inv[U.camp ? U.camp.cur : 0]);
-  return { side: itemSide(held, held && 'SELLS FOR ' + Math.floor((held.price || 1000) / 3)), title: 'TREASURE VAULT', info: ['YOUR GOLD: ' + F.bank, F.inv.length ? 'PRESS A TWICE TO SELL AN ITEM' : 'THE VAULT IS EMPTY'], rows: F.inv.map((id, i) => { const g = gearById(id), armed = U.sell === i; return [(armed ? 'SELL FOR ' + Math.floor((g.price || 1000) / 3) + '? ' : '') + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { if (armed) { Fellow.sell(p, i); U.sell = -1; sfx('gold'); } else { U.sell = i; sfx('menu'); } }]; }).concat([backRow()]) };
+  return { side: itemSide(held, held && 'SELLS FOR ' + Math.floor((held.price || 1000) / 3)), title: 'TREASURE VAULT', info: ['YOUR GOLD: ' + F.bank, F.inv.length ? 'PRESS A TWICE TO SELL AN ITEM' : 'THE VAULT IS EMPTY'], rows: F.inv.map((id, i) => { const g = gearById(id), armed = U.sell === i; return [(armed ? 'SELL FOR ' + Math.floor((g.price || 1000) / 3) + '? ' : '') + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { if (armed) { Fellow.sell(p, i); U.sell = -1; sfx('buy'); } else { U.sell = i; sfx('menu'); } }]; }).concat([backRow()]) };
 }
 function trainPage() {
   const p = hero();

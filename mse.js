@@ -78,7 +78,7 @@ const MSE = (() => {
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 9500 : 13500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixAir.gain.setTargetAtTime(sup ? 4.5 : 0, t, .05); mixPk.gain.setTargetAtTime(sup ? 0 : soft ? -3.5 : 0, t, .05); revHP.frequency.setTargetAtTime(sup ? 190 : 380, t, .05); if (sup) SSE.load(); sfxLP.frequency.setTargetAtTime(soft ? 9000 : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .5 : .32) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? (dc ? .8 : .68) : soft ? .8 : 1, t, .05); }
+  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 9500 : 13500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixAir.gain.setTargetAtTime(sup ? 4.5 : 0, t, .05); mixPk.gain.setTargetAtTime(sup ? 0 : soft ? -3.5 : 0, t, .05); revHP.frequency.setTargetAtTime(sup ? 190 : 380, t, .05); if (sup) SSE.load(); if (soft && typeof GSX !== 'undefined') { GSX.load(); GSX.warm(ac); } sfxLP.frequency.setTargetAtTime(soft ? (typeof GSX !== 'undefined' ? 15000 : 9000) : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .5 : .32) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? (dc ? .8 : .68) : soft ? .8 : 1, t, .05); }
   function applyVol() { if (!ac) return; applyMix(); const t = ac.currentTime; master.gain.setTargetAtTime(S.master, t, .02); musicBus.gain.setTargetAtTime(S.music, t, .02); sfxBus.gain.setTargetAtTime(S.sfx, t, .02); ambBus.gain.setTargetAtTime(S.amb, t, .02); }
   const waves = {};
   function pulseWave(duty) { // band-limited pulse via Fourier series
@@ -359,6 +359,15 @@ const MSE = (() => {
     mon_blob: { p: 1, ch: 'A', cd: .3, ops: [Q([mf('C4'), mf('E4'), mf('D4'), mf('G4')], .05, 'p50', .3)] },
     mon_default: { p: 1, ch: 'A', cd: .2, ops: [T('p25', 200, 120, .12, .35)] }
   };
+  // finer-grained effects: recorded versions in the Soft and Super mixes, the older shared chip effect in Classic
+  const LIKE = { crate: 'hit', cannon: 'boom', slam: 'boom', rush: 'gate', buy: 'gold', summon: 'unlock' };
+  for (const k in LIKE) FX[k] = Object.assign({}, FX[LIKE[k]]);
+  // Keep and title screens
+  FX.page = { p: 1, ch: 'B', cd: .05, ops: [N(.09, .25, 'highpass', 2000), T('tri', 330, 495, .09, .45)] };
+  FX.equip = { p: 2, ch: 'B', cd: .05, ops: [N(.05, .35, 'highpass', 3000), T('p50', 1500, 1500, .04, .3, .03), T('tri', 2000, 2000, .09, .35, .07)] };
+  FX.train = { p: 3, ch: 'B', cd: .1, ops: [Q([392, 523, 659], .07, 'tri', .6)] };
+  FX.denied = { p: 2, ch: 'B', cd: .1, ops: [T('p50', 160, 150, .09, .4), T('p50', 130, 120, .12, .4, .1)] };
+  FX.stir = { p: 3, ch: 'B', cd: .3, ops: [N(.5, .2, 'lowpass', 900), Q([98, 147, 196, 294], .24, 'tri', .5)] };
   const ALIAS = { swing_dagger: 'swing' };
   const live = []; const lastPlay = {}; const MAXV = { A: 3, B: 3 };
   function playOp(o, t, dest, ev) {
@@ -373,12 +382,14 @@ const MSE = (() => {
     // voice limit per group: drop if full and nothing of lower priority to steal
     for (let i = live.length - 1; i >= 0; i--) if (live[i].end < now) live.splice(i, 1);
     const grp = live.filter(v => v.ch === def.ch);
-    if (grp.length >= MAXV[def.ch]) { let low = grp.reduce((a, b) => (b.p < a.p ? b : a)); if (low.p > def.p) return; if (low.p === def.p && grp.length >= MAXV[def.ch] + 1) return; try { low.bus.disconnect(); } catch (e) { } live.splice(live.indexOf(low), 1); }
+    const max = S.mix === 'classic' ? MAXV[def.ch] : 6; if (grp.length >= max) { let low = grp.reduce((a, b) => (b.p < a.p ? b : a)); if (low.p > def.p) return; if (low.p === def.p && grp.length >= max + 1) return; try { low.bus.disconnect(); } catch (e) { } live.splice(live.indexOf(low), 1); }
     lastPlay[name] = now;
     const bus = ac.createGain(); bus.gain.value = 1; bus.connect(def.amb ? ambBus : sfxBus);
     let end = now; const key = ALIAS[name] || name;
-    if (S.mix === 'super' && typeof SSE !== 'undefined' && SSE.fxHas(key)) end = Math.max(end, SSE.fx(ac, bus, key, now)); else for (const o of def.ops) end = Math.max(end, playOp(o, now, bus));
-    live.push({ ch: def.ch, p: def.p, end, bus }); setTimeout(() => { try { bus.disconnect(); } catch (e) { } }, (end - now + .2) * 1000);
+    let full = 0; if (S.mix !== 'classic' && typeof GSX !== 'undefined') { GSX.load(); full = GSX.play(ac, bus, key, now); }
+    if (full) end = Math.min(full, now + .5);                        // a long tail does not keep a seat from the next sound
+    else if ((S.mix === 'super' || S.mix === 'soft' && key === 'fire') && typeof SSE !== 'undefined' && SSE.fxHas(key)) end = Math.max(end, SSE.fx(ac, bus, key, now)); else for (const o of def.ops) end = Math.max(end, playOp(o, now, bus));
+    live.push({ ch: def.ch, p: def.p, end, bus }); setTimeout(() => { try { bus.disconnect(); } catch (e) { } }, (Math.max(end, full) - now + .2) * 1000);
     if (S.chip === 'strict' && def.p >= 2) { const u = end + .02; P.muteUntil.pulse2 = u; P.muteUntil.noise = u; }
     if (S.mix === 'classic') { if (def.p >= 4 && musicBus) { musicBus.gain.cancelScheduledValues(now); musicBus.gain.setTargetAtTime(S.music * .55, now, .01); musicBus.gain.setTargetAtTime(S.music, now + .35, .15); } }
     else if (def.p >= 2 && duck && !def.amb) {      // soft mix: every real effect makes a little room, big ones more

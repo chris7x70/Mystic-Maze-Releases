@@ -1,0 +1,2 @@
+Sound effects (sfx.js): Epic Stock Media, "Mobile Game 3", licensed through Splice for use in this game.
+They are not public domain: please do not extract or reuse them.

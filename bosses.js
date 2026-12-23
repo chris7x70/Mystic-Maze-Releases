@@ -86,14 +86,14 @@ function bossRelease(e) {
   switch (mv.k) {
     case 'shot': shoot(P.dir); sfx('shoot'); return;
     case 'fan': for (const t of [0, 1, 3]) shoot((P.dir + t) % 4, mv.slow); sfx('shoot'); return;
-    case 'charge': e.st = 'dash'; e.dashSteps = 14; e.dashSpd = 100; e.dashHit = false; e.after = 1; e.charge = true; sfx('gate'); return;
+    case 'charge': e.st = 'dash'; e.dashSteps = 14; e.dashSpd = 100; e.dashHit = false; e.after = 1; e.charge = true; sfx('rush'); return;
     case 'summon': for (let i = 0; i < mv.n; i++) { const spot = bossBlock(e.ttx, e.tty, 2); if (spot.length) { const [a, b] = spot[Math.floor(Math.random() * spot.length)]; const m = spawnEnemy(mv.id, a, b, false); if (m) { m.summoned = true; m.aware = true; m.st = 'move'; } } } return;
     case 'decoy': for (let i = 0; i < mv.n; i++) { const spot = bossBlock(e.ttx, e.tty, 3); if (spot.length) { const [a, b] = spot[Math.floor(Math.random() * spot.length)]; const m = spawnEnemy(e.id, a, b, false); if (m) { m.boss = e.boss; m.decoy = true; m.summoned = true; m.hp = m.maxhp = 24; m.cdB = 99; m.aware = true; m.st = 'move'; } } } return;
     case 'shield': e.shield = mv.t; sfx('block'); return;
     case 'leap': { const [a, b] = P.spot; G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 }); e.ttx = a; e.tty = b; e.x = e.px = a * TS + 8; e.y = e.py = b * TS + 8; break; }
     case 'pull': { const p = P.target; if (p.alive && !p.aw && P.tiles.some(([a, b]) => a === tx(p) && b === ty(p))) { const n = [e.ttx + DX[P.dir] * 2, e.tty + DY[P.dir] * 2]; if (!solidT(n[0], n[1])) { p.x = p.px = n[0] * TS + 8; p.y = p.py = n[1] * TS + 8; } } break; }
   }
-  bossHit(e, mv, P.tiles); sfx(mv.fire ? 'fire' : mv.k === 'slam' || mv.k === 'lob' ? 'boom' : 'swing'); G.shake = Math.max(G.shake, .2);
+  bossHit(e, mv, P.tiles); sfx(mv.fire ? 'fire' : mv.k === 'slam' ? 'slam' : mv.k === 'lob' ? 'boom' : 'swing'); G.shake = Math.max(G.shake, .2);
   if (mv.fire) for (const [a, b] of P.tiles.slice(0, 10)) G.fires.push({ tx: a, ty: b, t: .8, delay: .25, own: e });
   G.fx.push({ k: 'flame', tiles: P.tiles, t: .35 });
 }
