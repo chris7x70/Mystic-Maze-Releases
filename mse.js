@@ -7,7 +7,7 @@
 // ============================================================================
 const MSE = (() => {
   const SETKEY = 'mm_audio';
-  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true, mood: 'caffeinated', mix: 'soft' }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
+  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true, mood: 'caffeinated', mix: 'soft', fxset: 'a' }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   const save = () => { try { localStorage.setItem(SETKEY, JSON.stringify(S)); } catch (e) { } };
 
   // ---------- notes ----------
@@ -78,7 +78,7 @@ const MSE = (() => {
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 9500 : 13500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixAir.gain.setTargetAtTime(sup ? 4.5 : 0, t, .05); mixPk.gain.setTargetAtTime(sup ? 0 : soft ? -3.5 : 0, t, .05); revHP.frequency.setTargetAtTime(sup ? 190 : 380, t, .05); if (sup) SSE.load(); if (soft && typeof GSX !== 'undefined') { GSX.load(); GSX.warm(ac); } sfxLP.frequency.setTargetAtTime(soft ? (typeof GSX !== 'undefined' ? 15000 : 9000) : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .5 : .32) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? (dc ? .8 : .68) : soft ? .8 : 1, t, .05); }
+  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 9500 : 13500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixAir.gain.setTargetAtTime(sup ? 4.5 : 0, t, .05); mixPk.gain.setTargetAtTime(sup ? 0 : soft ? -3.5 : 0, t, .05); revHP.frequency.setTargetAtTime(sup ? 190 : 380, t, .05); if (sup) SSE.load(); if (soft && typeof GSX !== 'undefined') GSX.warm(ac); sfxLP.frequency.setTargetAtTime(soft ? (typeof GSX !== 'undefined' ? 15000 : 9000) : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .5 : .32) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? (dc ? .8 : .68) : soft ? .8 : 1, t, .05); }
   function applyVol() { if (!ac) return; applyMix(); const t = ac.currentTime; master.gain.setTargetAtTime(S.master, t, .02); musicBus.gain.setTargetAtTime(S.music, t, .02); sfxBus.gain.setTargetAtTime(S.sfx, t, .02); ambBus.gain.setTargetAtTime(S.amb, t, .02); }
   const waves = {};
   function pulseWave(duty) { // band-limited pulse via Fourier series
@@ -386,7 +386,7 @@ const MSE = (() => {
     lastPlay[name] = now;
     const bus = ac.createGain(); bus.gain.value = 1; bus.connect(def.amb ? ambBus : sfxBus);
     let end = now; const key = ALIAS[name] || name;
-    let full = 0; if (S.mix !== 'classic' && typeof GSX !== 'undefined') { GSX.load(); full = GSX.play(ac, bus, key, now); }
+    let full = 0; if (S.mix !== 'classic' && typeof GSX !== 'undefined') full = GSX.play(ac, bus, key, now);
     if (full) end = Math.min(full, now + .5);                        // a long tail does not keep a seat from the next sound
     else if ((S.mix === 'super' || S.mix === 'soft' && key === 'fire') && typeof SSE !== 'undefined' && SSE.fxHas(key)) end = Math.max(end, SSE.fx(ac, bus, key, now)); else for (const o of def.ops) end = Math.max(end, playOp(o, now, bus));
     live.push({ ch: def.ch, p: def.p, end, bus }); setTimeout(() => { try { bus.disconnect(); } catch (e) { } }, (Math.max(end, full) - now + .2) * 1000);
@@ -402,7 +402,7 @@ const MSE = (() => {
   const api = {
     S, save, applyVol, ctx, validate, register, play, setState, setWorld, stop, start, songs: SONGS, state: () => D.state, current: () => P.id, FX, INST, DRUM,
     setSets(s) { SETS = s; }, sets: () => SETS, bar: () => P.bar, midiOf, compiled,
-    set(k, v) { S[k] = v; save(); applyVol(); if (k === 'mood') remix(); },
+    set(k, v, cb) { S[k] = v; save(); applyVol(); if (k === 'mood') remix(); if (typeof GSX !== 'undefined' && S.mix !== 'classic' && (k === 'mix' || k === 'fxset')) GSX.use(S.fxset, cb); },
     onEnd: null, reset() { ac = null; P.song = null; P.id = null; P.pending = null; }, ahead(T) { let n = 0; while (P.song && P.nextT < T && n++ < 20000) scheduleStep(); }, prep,
     spectrum() { if (!ana) return null; const d = new Uint8Array(ana.frequencyBinCount); ana.getByteFrequencyData(d); return d; }
   };

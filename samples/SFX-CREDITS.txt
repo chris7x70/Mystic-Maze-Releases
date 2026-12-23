@@ -1,2 +1,2 @@
-Sound effects (sfx.js): Epic Stock Media, "Mobile Game 3", licensed through Splice for use in this game.
+Sound effects (sfx-a.js to sfx-d.js): Epic Stock Media, "Mobile Game 3" and "Tower Defense Game", licensed through Splice for use in this game.
 They are not public domain: please do not extract or reuse them.

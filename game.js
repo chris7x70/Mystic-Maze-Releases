@@ -297,10 +297,11 @@ function updatePlayer(p, dt) {
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { openChest(p, p.opening.c); p.opening = null; } }
   // tile interactions
   const px = tx(p), py = ty(p), t = tileAt(px, py);
-  if (t === T.PIT) { hurt(p, 4, p.x, p.y, null, 'void'); return; }
+  if (t === T.PIT) { sfx('pit'); hurt(p, 4, p.x, p.y, null, 'void'); return; }
   else if (!G.haz[idx(px, py)]) { p.safeX = px * TS + 8; p.safeY = py * TS + 8; }
   if (t === T.EXIT && G.exitOpen && Math.abs(p.x - (px * TS + 8)) < 6 && Math.abs(p.y - (py * TS + 8)) < 6) tryEscape(p);
   if (p.key === 'gold' || true) { const ax = px + DX[p.dir], ay = py + DY[p.dir]; if (p.key === 'gold' && tileAt(ax, ay) === T.DOOR && (ctl.mx || ctl.my)) { setTile(ax, ay, T.FLOOR); p.key = null; sfx('door'); announce('THE VAULT IS OPEN!', 2.5); G.fx.push({ k: 'dust', x: ax * TS + 8, y: ay * TS + 8, t: .4 }); } }
+  if (!p.ai && p.key !== 'gold' && (ctl.mx || ctl.my) && !(p.lockT > G.time) && tileAt(px + DX[p.dir], py + DY[p.dir]) === T.DOOR) { p.lockT = G.time + 1.5; sfx('locked'); }      // rattling the vault door without its key
   for (const s of G.W.secrets) if (!s.found && s.x === px && s.y === py) { s.found = true; addScore(p, 500, true); p.stats.secrets++; announce('SECRET CHAMBER FOUND!', 2); sfx('secret'); }
   if (p.magnet > 0) for (const it of G.items) { if (!MAGNETIC[it.type]) continue; const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy); if (d < 72 && d > 1) { it.x += dx / d * 150 * dt; it.y += dy / d * 150 * dt; } }
   for (let i = G.items.length - 1; i >= 0; i--) { const it = G.items[i]; if (Math.abs(it.x - p.x) < 9 && Math.abs(it.y - p.y) < 9 && collect(p, it)) G.items.splice(i, 1); }
