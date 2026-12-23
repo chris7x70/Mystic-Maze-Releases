@@ -73,7 +73,7 @@ function awakenHUD(p, x, pal) {
     const e = set.explore, song = MSE.songs[typeof e === 'string' ? e : e && e.id];
     const root = song && song.key ? PITCH[String(song.key).split(' ')[0].toUpperCase()] : undefined;
     let tr = root === undefined ? 0 : root - 2 + ((e && e.tr) || 0); tr = ((tr % 12) + 17) % 12 - 5;
-    set.awaken = { id: /^d(default|w\d+)$/.test(name) ? 'awakening_dc' : 'awakening', tr };
+    set.awaken = { id: /^d(default|w\d+)$/.test(name) ? 'awakening_dc' : /^a(default|w\d+)$/.test(name) ? 'awakening_adv' : 'awakening', tr };
   }
 }
 

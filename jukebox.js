@@ -2,7 +2,7 @@
 // JUKEBOX - every track of the soundtrack, playable like a little radio (Settings > Audio > Jukebox)
 // ============================================================================
 const JB = (() => {
-  const st = { list: null, cur: 0, top: 0, play: -1, dc: false, shuffle: false, auto: true, t0: 0 };
+  const st = { list: null, cur: 0, top: 0, play: -1, mood: '', shuffle: false, auto: true, t0: 0 };
   const TAG = { explore: 'EXPLORE', combat: 'COMBAT', showdown: 'SHOWDOWN', intro: 'INTRO', menu: 'MENU', select: 'SELECT', results: 'RESULTS', hall: 'HALL', collection: 'COLLECTION', escape: 'ESCAPE', suddendeath: 'SUDDEN DEATH', victory: 'VICTORY', defeat: 'DEFEAT', awaken: 'AWAKENING' };
   const ORDER = ['explore', 'combat', 'showdown', 'intro'], SHARED = ['menu_theme', 'select_theme', 'results_theme', 'hall_of_legends', 'collection_theme', 'escape_theme', 'sudden_death', 'awakening', 'victory_fanfare', 'defeat_theme'];
   function build() {
@@ -12,12 +12,14 @@ const JB = (() => {
     for (const id of SHARED) if (MSE.songs[id]) list.push({ id, world: 'THE KINGDOM', st: MSE.songs[id].state });
     return list;
   }
-  const title = e => { const id = e.id + (st.dc && MSE.songs[e.id + '_dc'] ? '_dc' : ''); const s = MSE.songs[id]; return (s && s.title || e.id).replace(/ \(Decaf\)$/, ''); };
-  function open() { if (!st.list) st.list = build(); U.screen = 'jukebox'; sfx('ok'); const c = MSE.current(); if (st.play < 0 && c) { MSE.stop(); } st.play = -1; MSE.onEnd = () => next(1); }
+  const MOODS = ['', '_adv', '_dc'], MNAME = { '': 'CAFFEINATED', _adv: 'ADVENTURE', _dc: 'DECAF' };
+  const idOf = e => e.id + (MSE.songs[e.id + st.mood] ? st.mood : '');
+  const title = e => { const id = idOf(e); const s = MSE.songs[id]; return (s && s.title || e.id).replace(/ \(Decaf\)$/, ''); };
+  function open() { if (!st.list) st.list = build(); st.mood = { decaf: '_dc', adventure: '_adv' }[MSE.S.mood] || ''; U.screen = 'jukebox'; sfx('ok'); const c = MSE.current(); if (st.play < 0 && c) { MSE.stop(); } st.play = -1; MSE.onEnd = () => next(1); }
   function close() { MSE.onEnd = null; MSE.setWorld('default'); MSE.stop(); st.play = -1; U.screen = 'settings'; sfx('menu'); }
   function play(i) {
     const e = st.list[i]; if (!e) return; st.cur = i; st.play = i; MSE.ctx(); MSE.setWorld('default'); MSE.stop();
-    const id = e.id + (st.dc && MSE.songs[e.id + '_dc'] ? '_dc' : ''); MSE.start(id); st.t0 = performance.now() / 1000; MSE.onEnd = () => next(1);
+    const id = idOf(e); MSE.start(id); st.t0 = performance.now() / 1000; MSE.onEnd = () => next(1);
   }
   function next(d) { if (!st.list) return; let i = st.play >= 0 ? st.play : st.cur; if (st.shuffle && d > 0) { let j; do { j = Math.floor(Math.random() * st.list.length); } while (j === i && st.list.length > 1); i = j; } else i = (i + d + st.list.length) % st.list.length; play(i); }
   function stop() { MSE.stop(); st.play = -1; sfx('menu'); }
@@ -32,7 +34,7 @@ const JB = (() => {
     if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select')) close();
     if (st.play >= 0 && st.auto && MSE.current() && performance.now() / 1000 - st.t0 > length(MSE.current())) next(1);
   }
-  function toggleMood() { st.dc = !st.dc; sfx('ok'); if (st.play >= 0) play(st.play); }
+  function toggleMood() { st.mood = MOODS[(MOODS.indexOf(st.mood) + 1) % 3]; sfx('ok'); if (st.play >= 0) play(st.play); }
   function draw() {
     const s = scene(U.world), A = MSE.S; banner('JUKEBOX', 8, s);
     panel(20, 58, 420, 392, s); panel(448, 58, 300, 392, s);
@@ -52,8 +54,8 @@ const JB = (() => {
     T2(playing ? 'NOW PLAYING' : 'SELECTED', 598, 72, s.dim, 2, s.pal, 'c');
     const t = title(e).toUpperCase(); let k = 3; while (k > 1 && textW(t, k) > 270) k--; T2(t, 598, 100, s.gold, k, s.pal, 'c');
     T2(e.world.toUpperCase(), 598, 138, s.l, 2, s.pal, 'c');
-    const sg = MSE.songs[e.id + (st.dc && MSE.songs[e.id + '_dc'] ? '_dc' : '')];
-    T2((TAG[e.st] || e.st.toUpperCase()) + (st.dc ? '  DECAF' : ''), 598, 160, s.dim, 2, s.pal, 'c');
+    const sg = MSE.songs[idOf(e)];
+    const mt = (TAG[e.st] || e.st.toUpperCase()) + (st.mood ? '  ' + MNAME[st.mood] : ''); T2(mt, 598, 160, s.dim, textW(mt, 2) > 280 ? 1 : 2, s.pal, 'c');
     if (sg) T2(String(sg.key || '').toUpperCase().replace(/ \(3\/4\)/, '') + '   ' + sg.bpm + ' BPM', 598, 182, s.dim, 2, s.pal, 'c');
     // spectrum
     const sp = playing ? MSE.spectrum() : null, bx = 466, bw = 10, bh = 150, by = 214;
@@ -67,7 +69,7 @@ const JB = (() => {
     if (playing) { const el = Math.floor(performance.now() / 1000 - st.t0), m = Math.floor(el / 60); T2(m + ':' + String(el % 60).padStart(2, '0') + '   BAR ' + (MSE.bar() + 1), 598, 392, s.dim, 2, s.pal, 'c'); } else T2('PRESS A TO PLAY', 598, 392, s.dim, 2, s.pal, 'c');
     T2('SOUND: ' + (A.mix === 'classic' ? 'CLASSIC CHIP' : A.mix === 'super' ? 'SUPER' : 'SOFT MIX'), 598, 416, s.dim, 1, s.pal, 'c');
     // transport
-    const bt = [['PREV', () => next(-1), 0], [playing ? 'STOP' : 'PLAY', () => { if (playing) stop(); else play(st.cur); }, 0], ['NEXT', () => next(1), 0], ['SHUFFLE ' + (st.shuffle ? 'ON' : 'OFF'), () => { st.shuffle = !st.shuffle; sfx('menu'); }, st.shuffle], ['AUTO ' + (st.auto ? 'ON' : 'OFF'), () => { st.auto = !st.auto; sfx('menu'); }, st.auto], [st.dc ? 'DECAF' : 'CAFFEINATED', toggleMood, st.dc], ['SOUND', () => { MSE.set('mix', ({ classic: 'soft', soft: 'super', super: 'classic' })[A.mix] || 'soft'); sfx('ok'); }, 0]];
+    const bt = [['PREV', () => next(-1), 0], [playing ? 'STOP' : 'PLAY', () => { if (playing) stop(); else play(st.cur); }, 0], ['NEXT', () => next(1), 0], ['SHUFFLE ' + (st.shuffle ? 'ON' : 'OFF'), () => { st.shuffle = !st.shuffle; sfx('menu'); }, st.shuffle], ['AUTO ' + (st.auto ? 'ON' : 'OFF'), () => { st.auto = !st.auto; sfx('menu'); }, st.auto], [MNAME[st.mood], toggleMood, st.mood], ['SOUND', () => { MSE.set('mix', ({ classic: 'soft', soft: 'super', super: 'classic' })[A.mix] || 'soft'); sfx('ok'); }, 0]];
     const w = 100, gap = 5; bt.forEach(([lab, fn, on], i) => { const x = 20 + i * (w + gap); button(x, 458, w, 38, s, !!on, lab, '', 2); hit(x, 458, w, 38, fn); });
     hints('UP/DOWN BROWSE  A PLAY  L/R SKIP  X MOOD  Y SHUFFLE  B BACK', s, 506);
   }

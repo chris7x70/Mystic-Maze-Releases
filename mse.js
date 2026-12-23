@@ -78,7 +78,7 @@ const MSE = (() => {
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 9500 : 13500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixAir.gain.setTargetAtTime(sup ? 4.5 : 0, t, .05); mixPk.gain.setTargetAtTime(sup ? 0 : soft ? -3.5 : 0, t, .05); revHP.frequency.setTargetAtTime(sup ? 190 : 380, t, .05); if (sup) SSE.load(); if (soft && typeof GSX !== 'undefined') GSX.warm(ac); sfxLP.frequency.setTargetAtTime(soft ? (typeof GSX !== 'undefined' ? 15000 : 9000) : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .5 : .32) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? (dc ? .8 : .68) : soft ? .8 : 1, t, .05); }
+  function applyMix() { const t = ac.currentTime, soft = S.mix !== 'classic', sup = S.mix === 'super' && typeof SSE !== 'undefined', dc = S.mood === 'decaf', adv = S.mood === 'adventure'; mixLP.frequency.setTargetAtTime(sup ? (dc ? 9500 : 13500) : soft ? (dc ? 4600 : 5800) : 22000, t, .05); mixAir.gain.setTargetAtTime(sup ? 4.5 : 0, t, .05); mixPk.gain.setTargetAtTime(sup ? 0 : soft ? -3.5 : 0, t, .05); revHP.frequency.setTargetAtTime(sup ? (dc ? 190 : 300) : 380, t, .05); if (sup) SSE.load(); if (soft && typeof GSX !== 'undefined') GSX.warm(ac); sfxLP.frequency.setTargetAtTime(soft ? (typeof GSX !== 'undefined' ? 15000 : 9000) : 22000, t, .05); revSend.gain.setTargetAtTime(sup ? (dc ? .5 : adv ? .17 : .2) : soft ? (dc ? .55 : .36) : 0, t, .05); revRet.gain.setTargetAtTime(soft ? 1 : 0, t, .05); musicIn.gain.setTargetAtTime(sup ? (dc ? .8 : .68) : soft ? .8 : 1, t, .05); }
   function applyVol() { if (!ac) return; applyMix(); const t = ac.currentTime; master.gain.setTargetAtTime(S.master, t, .02); musicBus.gain.setTargetAtTime(S.music, t, .02); sfxBus.gain.setTargetAtTime(S.sfx, t, .02); ambBus.gain.setTargetAtTime(S.amb, t, .02); }
   const waves = {};
   function pulseWave(duty) { // band-limited pulse via Fourier series
@@ -183,7 +183,7 @@ const MSE = (() => {
       if (isX) { xch[k] = { inst: null, sse: c.instrument, sup: supBars(c.super, bars), g: c.superGain || 1, drums: false, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: midiOf(nt), op: op || {} }))) }; continue; }
       ch[k] = { inst, sup: supBars(c.super, bars), g: c.superGain || 1, drums, vol: c.volume == null ? 1 : c.volume, bars: c.order.map(pn => (song.patterns[k][pn] || []).map(([st, nt, du, op]) => ({ st, du, n: drums ? nt : midiOf(nt), op: op || {} }))) };
     }
-    return { id: song.id, bpm: song.bpm, L, bars, spb, loopStart: song.loopStartBar || 0, loopEnd: song.loopEndBar == null ? bars : song.loopEndBar, loop: song.loop !== false, sync: song.sync || '', ch, xch, title: song.title || song.id, state: song.state || '' };
+    return { id: song.id, bpm: song.bpm, L, bars, spb, loopStart: song.loopStartBar || 0, loopEnd: song.loopEndBar == null ? bars : song.loopEndBar, loop: song.loop !== false, sync: song.sync || '', ch, xch, title: song.title || song.id, state: song.state || '', resume: !!song.resume };
   }
   function register(song) { const e = validate(song); if (e.length) { console.warn('[MSE] song "' + (song && song.id) + '" rejected:\n' + e.join('\n')); return e; } SONGS[song.id] = song; compiled[song.id] = compile(song); return []; }
 
@@ -192,9 +192,11 @@ const MSE = (() => {
   const P = { song: null, bar: 0, step: 0, nextT: 0, timer: null, pending: null, voices: {}, id: null, stopT: 0, muteUntil: { pulse2: 0, noise: 0 } };
   function prep(s) {       // Super engine: echo time from the tempo, instruments decoded ahead of the first note
     if (!ac || S.mix !== 'super' || typeof SSE === 'undefined') return;
-    SSE.tempo(s.bpm); prepNames(s);
+    SSE.tempo(s.bpm); if (/_dc(@|$)/.test(s.id)) SSE.space(1); else if (/_adv(@|$)/.test(s.id)) SSE.space(.35, .26, 1); else SSE.space(.4, .24);      // Decaf keeps its long tails; faster music gets a dry room so notes do not run into each other
+    prepNames(s);
   }
   const prepNames = s => { const n = new Set(); for (const g of [s.ch, s.xch || {}]) for (const k in g) if (!g[k].drums) for (const x of g[k].sup || [{ n: g[k].sse || INAME.get(g[k].inst) }]) n.add(x.n); SSE.warm(ac, n, s.ch.noise && s.ch.noise.sup ? s.ch.noise.sup[0].n : 'battle'); };
+  const MEM = {};
   const stepDur = s => 60 / s.bpm / s.spb;
   function start(id, opt = {}) {
     const s = compiled[id]; if (!s || !ctx()) return false;
@@ -223,8 +225,9 @@ const MSE = (() => {
     const s = P.song;
     if (P.pending) { // quantized switch: next song starts exactly on this bar line
       const n = P.pending; P.pending = null; const ns = compiled[n.id];
-      let bar = n.bar != null ? n.bar : 0;
+      let bar = n.bar != null ? n.bar : 0; if (s.resume) MEM[s.id] = P.bar;
       if (n.sync !== false && ns.sync && ns.sync === s.sync) { const nl = ns.loopEnd - ns.loopStart; bar = ns.loopStart + (((P.bar - s.loopStart) % nl) + nl) % nl; } // same position in the loop
+      else if (ns.resume && MEM[ns.id]) bar = Math.round(MEM[ns.id] / 8) * 8 % ns.loopEnd;      // after a fight the walking tune goes on from the phrase it had reached
       else if (n.skipIntro && bar < ns.loopStart) bar = ns.loopStart;
       prep(ns); P.song = ns; P.id = n.id; P.bar = bar; return;
     }
@@ -252,9 +255,10 @@ const MSE = (() => {
     v.xch = {}; for (const k in (b.xch || {})) { const c = b.xch[k]; v.xch[k] = Object.assign({}, c, { bars: e.tr ? c.bars.map(bar => bar.map(ev => Object.assign({}, ev, { n: ev.n + e.tr }))) : c.bars }); }
     compiled[key] = v; return key;
   }
-  // each mood has its own arrangement of every song: Decaf sets are stored as "d" + the set name
+  // each mood has its own music: Decaf sets are stored as "d" + the set name, Adventure sets as "a" + the set name
+  const MOOD = { decaf: 'd', adventure: 'a' };
   function songFor(state) {
-    const dc = S.mood === 'decaf', set = (dc && SETS['d' + D.set]) || SETS[D.set] || SETS.default || {}, base = (dc && SETS.ddefault) || SETS.default || {};
+    const m = MOOD[S.mood], set = (m && SETS[m + D.set]) || SETS[D.set] || SETS.default || {}, base = (m && SETS[m + 'default']) || SETS.default || {};
     const e = set[state] || base[state]; return e ? variant(e) : null;
   }
   // changing mood: the new arrangement of the same song takes over at the next bar line
@@ -278,7 +282,7 @@ const MSE = (() => {
     if (!P.song) start(id, { skipIntro: state === 'combat' || state === 'boss' || state === 'showdown' });
     else P.pending = { id, skipIntro: state === 'combat' || state === 'boss' || state === 'showdown' };       // next bar line
   }
-  function setWorld(set) { D.set = SETS[set] ? set : 'default'; }
+  function setWorld(set) { const s = SETS[set] ? set : 'default'; if (s !== D.set) for (const k in MEM) delete MEM[k]; D.set = s; }
   function stop() { P.song = null; P.id = null; P.pending = null; D.state = 'off'; }
 
   // ---------- sound effects ----------

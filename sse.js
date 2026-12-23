@@ -120,7 +120,7 @@ const SSE = (() => {
     recorder: ['recorder', { a: .02, r: .14, p: -.15, e: .35 }], bass_recorder: ['recorder_bass', { a: .03, r: .18, p: .15, e: .3 }], ocarina: ['ocarina', { a: .02, r: .16, p: -.1, e: .4 }], ocarina_high: ['ocarina_small', { a: .02, r: .15, p: -.2, e: .4 }], pan_flute: ['pan_flute', { a: .01, r: .2, p: -.2, e: .4 }], shakuhachi: ['shakuhachi', { a: .01, r: .25, p: -.1, e: .4 }], tin_whistle: ['whistle', { a: .01, r: .14, p: -.2, e: .35, g: .75 }], tenor_sax: ['sax', { a: .02, r: .15, p: .15, e: .28 }], harmonica: ['harmonica', { a: .02, r: .14, p: .2, e: .3 }], crumhorn: ['crumhorn', { a: .01, r: .1, p: .1, e: .2, c: 5000 }], bagpipe: ['bagpipe', { a: .01, r: .1, p: 0, e: .2, c: 6000 }], accordion: ['accordion', { a: .02, r: .12, p: .2, e: .2, c: 7000 }],
     wind_choir: [[L_('bassoon', { hi: 58 }), L_('clarinet', { lo: 52, hi: 76, p: .2 }), L_('oboe', { lo: 66, g: .5, p: .1 }), L_('flute', { lo: 64, p: -.2 })], { a: .04, r: .22, e: .3 }], flute_and_oboe: [[L_('flute', { p: -.15 }), L_('oboe', { g: .5, p: .15 })], { a: .03, r: .18, e: .33 }], flute_and_strings: [[L_('flute', { g: .85 }), L_('violins', { g: .4, p: -.3 }), L_('violas', { g: .3, o: -12, p: .15 })], { a: .04, r: .25, e: .3 }], oboe_and_clarinet: [[L_('oboe', { g: .8 }), L_('clarinet', { g: .5, o: -12, p: .2 })], { a: .03, r: .18, e: .3 }],
     // brass
-    brass_orchestra: [BRS, { a: .02, r: .18, e: .18 }], brass_staccato: [BST, { a: .003, r: .16, ring: 1, e: .15 }], french_horn: ['horn', { a: .03, r: .22, p: -.3, e: .3 }], horn_section: [[L_('horn', { d: -6, p: -.2 }), L_('horn', { d: 7, p: .1, t: .012 })], { a: .035, r: .25, p: -.2, e: .3 }], muted_horn: ['horn_mute', { a: .03, r: .2, p: -.3, e: .3 }], horn_staccato: ['horn_stac', { a: .003, r: .15, ring: 1, p: -.3, e: .2 }], trumpet: ['trumpet', { a: .012, r: .13, p: .15, e: .25 }], trumpet_solo: ['trumpet_vib', { a: .015, r: .16, p: .08, e: .32 }], trumpet_section: [[L_('trumpet', { d: -5, p: -.12 }), L_('trumpet_vib', { d: 6, p: .15, t: .01 }), L_('trombone', { o: -12, g: .45, p: .25 })], { a: .015, r: .15, p: .1, e: .2 }], trumpet_muted: ['trumpet_mute', { a: .01, r: .12, p: .15, e: .3, g: .8 }], trumpet_straight: ['trumpet_straight', { a: .01, r: .12, p: .15, e: .25, g: .8 }], trumpet_staccato: ['trumpet_stac', { a: .002, r: .12, ring: 1, p: .15, e: .2 }], trombone: ['trombone', { a: .02, r: .15, p: .3, e: .2 }], trombone_staccato: ['trombone_stac', { a: .003, r: .14, ring: 1, p: .3, e: .15 }], tuba: ['tuba', { a: .02, r: .12, p: .2, e: .08 }], tuba_staccato: ['tuba_stac', { a: .003, r: .12, ring: 1, p: .2, e: .08 }], low_brass: [[L_('trombone', { p: .2 }), L_('tuba', { o: -12, g: .7, lo: 40 }), L_('horn', { g: .5, p: -.25 })], { a: .02, r: .18, e: .18 }], brass_and_strings: [[L_('trumpet', { g: .8, p: .1 }), L_('horn', { g: .5, o: -12, p: -.25 }), L_('violins', { g: .5, p: -.3 })], { a: .02, r: .2, e: .22 }],
+    brass_orchestra: [BRS, { a: .02, r: .18, e: .18 }], brass_staccato: [BST, { a: .003, r: .16, ring: 1, e: .15 }], french_horn: ['horn', { a: .03, r: .22, p: -.3, e: .3 }], horn_section: [[L_('horn', { d: -6, p: -.2 }), L_('horn', { d: 7, p: .1, t: .012 })], { a: .035, r: .25, p: -.2, e: .3 }], heroic_horns: [[L_('horn', { hi: 65, p: -.12 }), L_('trombone', { lo: 50, hi: 69, g: .55, p: .12 }), L_('trumpet', { lo: 60, g: .85 })], { a: .03, r: .2, p: -.1, e: .25, c: 5000 }], muted_horn: ['horn_mute', { a: .03, r: .2, p: -.3, e: .3 }], horn_staccato: ['horn_stac', { a: .003, r: .15, ring: 1, p: -.3, e: .2 }], trumpet: ['trumpet', { a: .012, r: .13, p: .15, e: .25 }], trumpet_solo: ['trumpet_vib', { a: .015, r: .16, p: .08, e: .32 }], trumpet_section: [[L_('trumpet', { d: -5, p: -.12 }), L_('trumpet_vib', { d: 6, p: .15, t: .01 }), L_('trombone', { o: -12, g: .45, p: .25 })], { a: .015, r: .15, p: .1, e: .2 }], trumpet_muted: ['trumpet_mute', { a: .01, r: .12, p: .15, e: .3, g: .8 }], trumpet_straight: ['trumpet_straight', { a: .01, r: .12, p: .15, e: .25, g: .8 }], trumpet_staccato: ['trumpet_stac', { a: .002, r: .12, ring: 1, p: .15, e: .2 }], trombone: ['trombone', { a: .02, r: .15, p: .3, e: .2 }], trombone_staccato: ['trombone_stac', { a: .003, r: .14, ring: 1, p: .3, e: .15 }], tuba: ['tuba', { a: .02, r: .12, p: .2, e: .08 }], tuba_staccato: ['tuba_stac', { a: .003, r: .12, ring: 1, p: .2, e: .08 }], low_brass: [[L_('trombone', { p: .2 }), L_('tuba', { o: -12, g: .7, lo: 40 }), L_('horn', { g: .5, p: -.25 })], { a: .02, r: .18, e: .18 }], brass_and_strings: [[L_('trumpet', { g: .8, p: .1 }), L_('horn', { g: .5, o: -12, p: -.25 }), L_('violins', { g: .5, p: -.3 })], { a: .02, r: .2, e: .22 }],
     // keys
     upright_piano: ['piano', { a: .002, r: .22, p: -.1, e: .15 }], grand_piano: ['piano_grand', { a: .002, r: .28, p: -.1, e: .15 }], church_organ: ['church_organ', { a: .02, r: .3, e: .15, c: 8000 }], pipe_organ: ['pipe_organ', { a: .03, r: .35, e: .15 }], organ_full: [[L_('church_organ', { p: -.2 }), L_('pipe_organ', { o: -12, g: .7, p: .2 })], { a: .02, r: .35, e: .15 }], harpsichord: ['harpsichord', { a: .001, r: .16, p: -.2, e: .2 }], harpsichord_bright: ['harpsichord_bright', { a: .001, r: .16, p: .2, e: .2 }], electric_piano: ['fm_piano', { a: .002, r: .3, p: .15, e: .25 }], clavinet: ['clavi', { a: .001, r: .1, p: .2, e: .12 }], piano_and_strings: [[L_('piano_grand'), L_('violas', { g: .3, p: .2 })], { a: .004, r: .4, e: .2 }],
     // plucked
@@ -173,13 +173,16 @@ const SSE = (() => {
   function echo(ac, dest) {
     if (buses.ac !== ac) bus(ac, dest, 'x1'); if (buses.echo) return buses.echo;
     const inp = ac.createGain(), dl = ac.createDelay(1), dr = ac.createDelay(1), lp = ac.createBiquadFilter(), hp = ac.createBiquadFilter(), fb = ac.createGain(), pl = ac.createStereoPanner(), pr = ac.createStereoPanner(), out = ac.createGain();
-    lp.type = 'lowpass'; lp.frequency.value = 3600; hp.type = 'highpass'; hp.frequency.value = 260; fb.gain.value = .36; pl.pan.value = -.65; pr.pan.value = .65; out.gain.value = .8; dl.delayTime.value = dr.delayTime.value = echoT;
+    lp.type = 'lowpass'; lp.frequency.value = 3600; hp.type = 'highpass'; hp.frequency.value = 260; fb.gain.value = .36 * Math.min(1, room * 1.2); pl.pan.value = -.65; pr.pan.value = .65; out.gain.value = .8 * room; dl.delayTime.value = dr.delayTime.value = echoT;
     inp.connect(hp); hp.connect(lp); lp.connect(dl); dl.connect(dr); dr.connect(fb); fb.connect(lp); dl.connect(pl); dr.connect(pr); pl.connect(out); pr.connect(out); out.connect(dest);
-    buses.dl = dl; buses.dr = dr; return buses.echo = inp;
+    buses.dl = dl; buses.dr = dr; buses.out = out; buses.fb = fb; return buses.echo = inp;
   }
   function tempo(bpm) {                                             // echo time = the note value (16th, 8th, triplet 8th) closest to 190 ms
     const q = 60 / bpm, c = [q / 4, q / 3, q / 2]; echoT = c.reduce((a, b) => Math.abs(b - .19) < Math.abs(a - .19) ? b : a); if (buses.dl) for (const d of [buses.dl, buses.dr]) d.delayTime.setTargetAtTime(echoT, buses.ac.currentTime, .05);
   }
+  // how much room there is around the notes: k scales the echo, cap (s) is the longest a released note may ring on
+  let room = 1, cap = 9, wide = 0; const SIDE = { pulse2: -.4, aux: .4, x2: .3 };      // wide: plucked part to the left, second melody and stabs to the right of the lead
+  function space(k, c, w) { room = k; cap = c || 9; wide = w || 0; if (buses.out) { const t = buses.ac.currentTime; buses.out.gain.setTargetAtTime(.8 * k, t, .05); buses.fb.gain.setTargetAtTime(.36 * Math.min(1, k * 1.2), t, .05); } }
   // Shared seats: every note goes straight to one of a few fixed (place, brightness, echo) outputs, so a note costs only a source and a gain per layer (tablets!)
   function seat(ac, dest, pan, bright, ec) {
     if (buses.ac !== ac) bus(ac, dest, 'x1');
@@ -190,7 +193,7 @@ const SSE = (() => {
     return buses[k] = inp;
   }
   function play(ac, dest, ch, t, dur, P, midi, vol, op) {          // one note of a recorded instrument
-    const fx = ch === 'fx', hold = t + dur, a = Math.min(P.a || .004, dur * .6), r = P.r || .15, end = hold + r * (P.ring ? 2 : 1.7) + .02, base = vol * (P.g || 1) * (fx ? 1.7 : LEV[ch] || .2);
+    const fx = ch === 'fx', hold = t + dur, a = Math.min(P.a || .004, dur * .6), r = fx ? P.r || .15 : Math.min(cap, P.r || .15), end = hold + r * (P.ring ? 2 : 1.7) + .02, base = vol * (P.g || 1) * (fx ? 1.7 : LEV[ch] || .2);
     const bright = Math.min(P.c || 12000, 3200 + 11000 * Math.min(1, vol * 1.1)); let n = 0;      // quieter notes are darker, as on the real instruments
     for (const l of P.L) {
       if (l.lo != null && midi < l.lo || l.hi != null && midi > l.hi) continue; const m = midi + (l.o || 0), z = zone(l.s, m); if (!z) continue;
@@ -199,7 +202,7 @@ const SSE = (() => {
       s.buffer = b; if (z.l >= 0) { s.loop = true; s.loopStart = z.l * 2 / R; s.loopEnd = z.n * 2 / R; }
       if (op && op.slide) { s.playbackRate.setValueAtTime(rate, t + dur * .25); s.playbackRate.exponentialRampToValueAtTime(rate * Math.pow(2, ((op.slideMidi == null ? midi : op.slideMidi) - midi) / 12), hold); } s.playbackRate.value = rate;
       if (a > .003) { g.gain.setValueAtTime(.0001, T); g.gain.linearRampToValueAtTime(pk, T + a); } else g.gain.setValueAtTime(pk, T); g.gain.setValueAtTime(pk, hold); g.gain.setTargetAtTime(0, hold, P.ring ? r * .5 : r * .38);
-      s.connect(g); g.connect(fx ? dest : seat(ac, dest, (P.p || 0) + (l.p || 0), bright, P.e || 0));
+      s.connect(g); g.connect(fx ? dest : seat(ac, dest, (P.p || 0) + (l.p || 0) + (wide ? (SIDE[ch] || 0) * wide : 0), bright, P.e || 0));
       s.start(T); s.stop(end); s.onended = () => { try { g.disconnect(); } catch (e) { } }; n++;
     }
     return n > 0;
@@ -396,6 +399,6 @@ const SSE = (() => {
     return end;
   }
 
-  return { bank, load, ready, warm, tempo, patches: () => Object.keys(PATCH), PATCH, KITS, ALIAS, Z, LEV, note, drum, fx, fxHas: n => !!FXS[n], orchestrate, has: n => !!V[n] || !!patchOf(n), voices: () => Object.keys(PATCH), V };
+  return { bank, load, ready, warm, tempo, space, patches: () => Object.keys(PATCH), PATCH, KITS, ALIAS, Z, LEV, note, drum, fx, fxHas: n => !!FXS[n], orchestrate, has: n => !!V[n] || !!patchOf(n), voices: () => Object.keys(PATCH), V };
 })();
 if (typeof MSE !== 'undefined' && MSE.S && MSE.S.mix === 'super') SSE.load();
