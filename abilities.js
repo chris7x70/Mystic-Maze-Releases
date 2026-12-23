@@ -262,6 +262,7 @@ CFG.power = {
   names: ['BASE', 'EMPOWERED', 'ENHANCED', 'SUPERIOR', 'EXALTED', 'MAX POWER'],
   cap: { normal: [60, 52], aNormal: [60, 52], aCharged: [85, 75], aMagic: [75, 65], ult: [100, 90] },   // the most one attack may do to one target: monster, rival
   carry: 2, loose: 10,                     // ranks a survivor keeps between quest stages; most runes lying about
+  home: [4, 8],                            // a warrior who returns with rank 0 or 1 finds a rune this many steps away
   arrowT: 15, checkT: 20, want: 4, wave: 2 // arrows left lying become runes; how often, up to how many and how many at once runes are added
 };
 // two upgrades per warrior: [rank, attacks, what is added, words for the player]. Only for the warrior's own weapon, never while awakened

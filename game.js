@@ -154,6 +154,17 @@ function updateRunes(dt) {
   const pool = dropPool(false).filter(([x, y]) => can(x, y) && !taken.has(idx(x, y)) && !(G.haz[idx(x, y)] > 0) && G.players.every(p => !p.alive || Math.abs(tx(p) - x) + Math.abs(ty(p) - y) > 5) && !G.W.spawners.some(s => Math.abs(s.x - x) + Math.abs(s.y - y) < 3) && !G.fields.some(f => f.tiles.some(t => t[0] === x && t[1] === y)));
   for (; n > 0 && pool.length; n--) { const [x, y] = pool.splice(mrand.int(0, pool.length - 1), 1)[0]; tileItem('power', x, y); G.fx.push({ k: 'ring', x: x * TS + 8, y: y * TS + 8, t: .35 }); }
 }
+// back from a fall with little power: a rune waits a few steps away, unless one already does. It is taken from the next wave, so dying never adds runes to the maze
+function homeRune(p) {
+  if (!G.runes || G.adv || G.lab || G.bossFight || G.frenzy || powerOf(p) > 1 || looseRunes(tx(p), ty(p)) >= CFG.power.loose) return;
+  const [lo, hi] = CFG.power.home, D = bfs(tx(p), ty(p), (x, y) => !solidT(x, y) && tileAt(x, y) !== T.PIT, 14).dist, at = i => D[idx(Math.floor(i.x / TS), Math.floor(i.y / TS))];
+  if (G.items.some(i => i.type === 'power' && at(i) >= 0 && at(i) <= hi)) return;
+  const busy = new Set(G.items.map(i => idx(Math.floor(i.x / TS), Math.floor(i.y / TS))).concat(G.W.traps.map(t => idx(t.x, t.y)), G.W.chests.map(c => idx(c.x, c.y)))), spots = [];
+  for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) { const i = idx(x, y); if (D[i] >= 2 && G.t[i] === T.FLOOR && !busy.has(i) && !(G.haz[i] > 0) && !G.fields.some(f => f.tiles.some(t => t[0] === x && t[1] === y)) && G.players.every(q => q === p || !q.alive || Math.abs(tx(q) - x) + Math.abs(ty(q) - y) > 4)) spots.push([x, y, D[i]]); }
+  const good = spots.filter(s => s[2] >= lo && s[2] <= hi), L = good.length ? good : spots; if (!L.length) return;
+  const [x, y] = mrand.pick(L); tileItem('power', x, y); G.fx.push({ k: 'ring', x: x * TS + 8, y: y * TS + 8, t: .35 });
+  G.runeT = Math.min(CFG.power.checkT * 2, (G.runeT === undefined ? CFG.power.checkT : G.runeT) + CFG.power.checkT / CFG.power.wave);
+}
 function takeRune(p) {
   const r = powerOf(p); if (r >= CFG.power.max) return false;   // walk on: it stays for whoever needs it
   p.power = r + 1; p.powT = .8; const top = p.power >= CFG.power.max, up = powerUpAt(p, p.power); sfx(top ? 'rune_max' : 'rune' + p.power); G.stats.runes = (G.stats.runes || 0) + 1;
@@ -168,6 +179,7 @@ function respawn(p) {
     if (near) { p.x = near.x; p.y = near.y; G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); }
   }
   const c = CLASSES[p.cls]; p.weapons = c.start.slice(); p.wi = 0; p.mana = 60; p.uses = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.armor = 0; p.bark = 0; p.stoneCd = 0; p.key = null; p.shieldE = p.shieldMax; p.safeX = p.x; p.safeY = p.y;
+  homeRune(p);
 }
 
 // ---------- weapons ----------
