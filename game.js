@@ -115,10 +115,10 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
     if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul);
-    if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) d = Legends.taken(t, d);
+    if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
-    if (t.hp <= 0) killPlayer(t, owner, kind);
+    if (t.hp <= 0) killPlayer(t, owner, kind); if (t.tl && t.alive) Legends.struck(t, d, env, owner, sx, sy);
     return true;
   }
   return hurtMonster(t, opt && opt.hp ? dmg : dmg * 12, sx, sy, owner, kind, freeze, opt);
@@ -202,6 +202,7 @@ function cycleWeapon(p, d) { if (p.weapons.length > 1) { p.wi = (p.wi + d + p.we
 function collect(p, it) {
   const t = it.type;
   if (t === 'quest') return Adventure.pickup(p, it);
+  if (p.tl && (t === 'gold' || t === 'gem')) Legends.treasure(p);
   if (t === 'gold') { addScore(p, 10, true); p.stats.gold++; G.haul += 1; sfx('gold'); return true; }
   if (t === 'gem') { addScore(p, 50, true); p.stats.gems++; G.haul += 3; sfx('gem'); return true; }
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
@@ -224,6 +225,7 @@ function collect(p, it) {
 }
 function PNAME(p) { return 'P' + (p.id + 1); }
 function openChest(p, c) {
+  if (p.tl && !(G.adv && c.state)) Legends.opened(p, c);
   if (G.adv) return Adventure.openChest(p, c);
   c.state = 2; addScore(p, 250, true); p.stats.chests++; sfx('chest'); G.haul += 4;
   const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
@@ -330,7 +332,7 @@ function updatePlayer(p, dt) {
     mx = Math.sign(mx); my = Math.sign(my);
     if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
     if (!p.blocking && !p.aimLock) p.dir = nd;
-    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
+    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (G.legend ? Legends.stride(p) : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
     const ox = p.x, oy = p.y;
     moveEnt(p, mx * sp * dt, my * sp * dt, 5);
     // lane assist: in a corridor, ease onto the lane centre so you never snag on a wall edge

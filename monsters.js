@@ -167,7 +167,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
 function killEnemy(e, owner) {
   const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1);
   if (G.quest && owner && owner.isPlayer && owner.id === 0) QuestSession.onKill(e);
-  if (G.rules && G.rules.kill) G.rules.kill(e, owner);
+  if (G.rules && G.rules.kill) G.rules.kill(e, owner); if (G.legend && owner && owner.tl) Legends.felled(owner, e);
   if (owner && owner.isPlayer) { addScore(owner, e.pts, true); owner.stats.kills++; if (owner.cl.soul) owner.mana = Math.min(100, owner.mana + owner.cl.soul); }
   G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 }); if (G.runes) freeSpirit(e, owner);
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
@@ -200,7 +200,7 @@ function monsterCanEnter(e, x, y) {
 function targetInfo(e) {
   let best = null; const x = e.ttx, y = e.tty;
   for (let i = 0; i < 4; i++) {
-    const p = G.players[i]; if (!p || !p.alive || p.escaped || unseen(p)) continue; const df = G.df[i]; let d = df ? df.dist[idx(x, y)] : -1;
+    const p = G.players[i]; if (!p || !p.alive || p.escaped || unseen(p) || p.hideT > 0) continue; const df = G.df[i]; let d = df ? df.dist[idx(x, y)] : -1;
     const man = Math.abs(tx(p) - x) + Math.abs(ty(p) - y);
     if (d < 0) { if (e.phasing || e.b.phase) d = man; else d = e.guardian ? 999 + man : 999; }   // a Guardian still goes for whoever is closest
     if (!best || d < best.dist) best = { i, p, dist: d, man };

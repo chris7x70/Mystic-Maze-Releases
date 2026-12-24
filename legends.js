@@ -46,7 +46,15 @@ const TREES = {
     ] }
   ]
 };
-const LASTING = { dr: 1, hp: 1, regen: 1 };   // simply added to what the warrior is; everything else acts at its own moment
+const LASTING = { dr: 1, hp: 1, regen: 1, guard: 1, speed: 1, aw: 1, life: 1, chest: 1, uses: 1 };   // simply added to what the warrior is; everything else acts at its own moment
+const NOSKILL = [], SHAPED = new WeakMap(), RING8 = [0, 4, 1, 5, 2, 6, 3, 7];
+// the moments a conditional skill waits for: p the warrior, e the foe
+const WHEN = {
+  avenge: p => Legends.party().some(q => q !== p && !q.alive && !q.escaped && q.id < 3), far: (p, e) => Math.hypot(e.x - p.x, e.y - p.y) >= 4 * TS - 4, near: (p, e) => Math.hypot(e.x - p.x, e.y - p.y) <= 2 * TS + 8,
+  big: (p, e) => !!(e.boss || e.guardian || e.sz >= 2), held: (p, e) => e.stun > 0 || e.frz > 0 || e.root > 0 || e.chill > 0, back: (p, e) => e.dir >= 0 && e.dir < 4 && DX[e.dir] * (p.x - e.x) + DY[e.dir] * (p.y - e.y) < 0,
+  pack: p => Legends.near(p, 4).length > 0 || G.minions.some(m => m.own === p && Math.hypot(m.x - p.x, m.y - p.y) <= 4 * TS), mana: p => p.mana >= 60, rich: p => p.richT > 0, hurt: p => p.hp < p.maxhp * .5, crowd: p => Legends.foes(p, 3).length >= 3
+};
+const SAFER = { crowd: p => Legends.foes(p, 3).length >= 3, charging: p => p.charge > .12 || p.sCharge > .12, pet: p => G.minions.some(m => m.own === p && m.look === 'wolf' && Math.hypot(m.x - p.x, m.y - p.y) <= 4 * TS), alone: p => !Legends.near(p, 4).length };
 
 const Legends = {
   has: cls => !!TREES[cls],
@@ -76,7 +84,7 @@ const Legends = {
     if (Object.keys(want).length !== Object.keys(ok).length || Object.keys(ok).some(k => ok[k] !== want[k])) m.tree = ok; return m;
   },
   // what the skills are worth: { effect: strength } of everything learned
-  worth(m, cls) { const out = {}; if (!Legends.has(cls) || !m.tree) return out; Legends.clean(m, cls); for (const B of TREES[cls]) for (const s of B.skills) { const r = m.tree[s.id]; if (r) { out[s.fx] = s.v[r - 1]; if (s.fx === 'kb') out.kbStun = r >= 3; } } return out; },
+  worth(m, cls) { const out = {}; if (!Legends.has(cls) || !m.tree) return out; Legends.clean(m, cls); for (const B of TREES[cls]) for (const s of B.skills) { const r = m.tree[s.id]; if (!r) continue; if (s.fx) out[s.fx] = s.v[r - 1]; else { const K = out.K || (out.K = {}); (K[s.k] || (K[s.k] = [])).push({ id: s.id, on: s.on, v: s.v[r - 1] }); } if (s.fx === 'kb') out.kbStun = r >= 3; } return out; },
   bonus(m, cls, out) { const w = Legends.worth(m, cls); for (const k in LASTING) if (w[k]) out[k] += w[k]; return out; },
 
   // ---------- in the maze ----------
@@ -90,25 +98,102 @@ const Legends = {
   glow(q) { G.fx.push({ k: 'el', x: q.x, y: q.y, c: 5, r: 3, t: .35, d: .35 }); },
 
   // --- attacking ---
-  shape(p, ab) { // a copy of the attack with a longer reach and a harder push
-    const w = p.tl, blow = ab.cat === 'normal' || ab.cat === 'charged'; if (!blow || ab.g !== 'melee' || ab.slot === 'equip') return ab; const o = Object.assign({}, ab), big = ab.cat === 'charged';
-    if (w.reach && (big || w.reach >= 2)) o.r += 1; if (w.kb && big) { o.kb = (o.kb || 0) + w.kb; if (w.kbStun) o.st = Object.assign({}, o.st, { stun: .5 }); } return o;
+  // which button an attack belongs to, and whether a skill speaks of it
+  slotOf: ab => ab.slot === 'equip' ? ab.cat : AWAKE_OF[ab.slot] || ab.slot,
+  fits(on, ab) { if (ab.cat === 'ult') return false; const s = Legends.slotOf(ab), blow = s === 'normal' || s === 'charged'; return on === s || on === 'all' || on === 'blow' && blow || on === 'spell' && !blow; },
+  K: (p, k) => p.tl && p.tl.K && p.tl.K[k] || NOSKILL,
+  shape(p, ab) { // a copy of the attack as this warrior has learned to use it. Made once for each set of skills
+    let own = SHAPED.get(p.tl); if (!own) SHAPED.set(p.tl, own = new Map()); let o = own.get(ab); if (!o) own.set(ab, o = Legends.reshape(p, ab)); return o;
+  },
+  reshape(p, ab) {
+    if (ab.slot === 'equip' || ab.cat === 'ult') return ab; const w = p.tl, o = Object.assign({}, ab), big = ab.cat === 'charged', K = k => Legends.K(p, k);
+    if ((big || ab.cat === 'normal') && ab.g === 'melee') { if (w.reach && (big || w.reach >= 2)) o.r += 1; if (w.kb && big) { o.kb = (o.kb || 0) + w.kb; if (w.kbStun) o.st = Object.assign({}, o.st, { stun: .5 }); } }
+    for (const q of K('mod')) for (const [on, add] of q.v) if (Legends.fits(on, ab)) for (const k in add) { if (k === 'st') o.st = Object.assign({}, o.st, add.st); else if (k === 'pierce') o.pierce = (o.pierce || 1) + add.pierce; else if (k === 'home') o.home = add.home; else o[k] = (o[k] || 0) + add[k]; }
+    for (const q of K('cd')) if (Legends.fits(q.on, ab)) o.cd *= 1 - q.v;
+    for (const q of K('cheap')) if (o.mp && Legends.fits(q.on, ab)) o.mp = Math.round(o.mp * (1 - q.v));
+    for (const q of K('draw')) if (o.ch && Legends.slotOf(ab) === (q.on === 'attack' ? 'charged' : 'cmagic')) o.ch *= 1 - q.v;
+    return o;
   },
   // how much harder this blow lands on this foe
   power(p, atk, e) {
-    if (e.isPlayer || e.minion || atk.U) return 1; const w = p.tl, c = atk.ab.cat; let k = 1;
+    if (e.isPlayer || e.minion || atk.U) return 1; const w = p.tl || NOSKILL, c = atk.ab.cat; let k = 1;
     if (w.melee && (c === 'normal' || c === 'charged')) k += w.melee; if (w.undead && UNDEAD[e.id]) k += w.undead; if (w.low && e.hp < e.maxhp * .35) k += w.low;
+    for (const q of Legends.K(p, 'dmg')) if (Legends.fits(q.on, atk.ab) && (!q.v.when || WHEN[q.v.when](p, e))) k += q.v.v;
+    if (p.comboN > 0) for (const q of Legends.K(p, 'combo')) if (Legends.fits(q.on, atk.ab)) k += q.v * Math.min(5, p.comboN);
+    if (p.ripT > 0 || p.ripN === atk.n) for (const q of Legends.K(p, 'riposte')) if (Legends.fits(q.on, atk.ab)) { k += q.v; p.ripT = 0; p.ripN = atk.n; }
+    if (!atk.ab.skill) for (const q of Legends.K(p, 'crit')) if (Math.random() < q.v) { k += .5; floatText(e.x, e.y - 24, 'CRITICAL', 2); }
+    if (p.team === 0) { k += Legends.lent(p, 'rally', 4); if (e.markT > G.time && e.markBy !== p) k += e.markV; let f = 0; for (const g of G.flags || []) if (Math.hypot(g.x - p.x, g.y - p.y) <= 4 * TS) f = Math.max(f, g.b); k += f; }
     return Math.min(LEGENDS.most, k);
   },
+  // the best a companion close by lends this warrior
+  lent(t, k, tiles) { let b = 0; if (t.team === 0) for (const q of G.players) if (q !== t && q.tl && q.tl.K && q.tl.K[k] && q.alive && !q.escaped && allied(q, t) && Math.hypot(q.x - t.x, q.y - t.y) <= tiles * TS) b = Math.max(b, q.tl.K[k][0].v); return b; },
+  foes: (p, tiles) => G.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) <= tiles * TS),
+  // once for one press of a button; ready again after some seconds
+  first(p, id, atk) { const D = p.did || (p.did = {}); if (D[id] === atk.n) return false; D[id] = atk.n; return true; },
+  ready(p, id, wait) { const T_ = p.skT || (p.skT = {}); if (T_[id] > 0) return false; T_[id] = wait; return true; },
   extra: (atk, part, more) => Object.assign(childAtk(atk, part, Object.assign({ skill: 1 }, more)), { hit: new Set(), U: undefined }),   // a blow a skill adds. It never sets off another skill
   landed(p, atk, e) {
-    if (atk.ab.skill || atk.ab.guard_ || atk.U || e.isPlayer || e.minion) return; const c = atk.ab.cat; if (c !== 'normal' && c !== 'charged') return;
+    if (atk.ab.skill || atk.ab.guard_ || atk.U || e.isPlayer || e.minion) return; if (p.tl.K) Legends.learned(p, atk, e); const c = atk.ab.cat; if (c !== 'normal' && c !== 'charged') return;
     if (p.tl.haste) p.furyT = 2; if (p.tl.burn && G.enemies.includes(e) && !e.b.fireImm) e.holyB = { t: 3, n: 1, d: p.tl.burn, own: p };
   },
-  pace(p, ab) { return p.furyT > 0 && p.tl.haste && (ab.cat === 'normal' || ab.cat === 'charged') ? 1 - p.tl.haste : 1; },
+  // what the newer trees do when a blow lands
+  learned(p, atk, e) {
+    const ab = atk.ab, K = k => Legends.K(p, k).filter(q => Legends.fits(q.on, ab)), alive = G.enemies.includes(e), whole = atk.left === undefined;
+    if (K('combo').length) { p.comboT = 3; if (Legends.first(p, 'combo', atk)) p.comboN = Math.min(5, (p.comboN || 0) + 1); }
+    for (const q of Legends.K(p, 'stride')) { p.strideT = 2; p.strideV = q.v; }
+    for (const q of K('mark')) if (alive) { e.markT = G.time + 5; e.markV = q.v; e.markBy = p; }
+    for (const q of K('dot')) if (alive) e.wound = { t: 3, n: 1, d: Math.max(q.v, e.wound ? e.wound.d : 0), own: p };
+    for (const q of K('manahit')) if (Legends.first(p, q.id, atk)) p.mana = Math.min(100, p.mana + q.v);
+    for (const q of K('lifehit')) if (Legends.first(p, q.id, atk)) Legends.mend(p, q.v, 1);
+    for (const q of K('steal')) if (!e.robbed && !e.summoned && Math.random() < q.v) { e.robbed = 1; Legends.coins(p, 3); }
+    if (whole) for (const q of K('arc')) if (Legends.first(p, q.id, atk)) { let from = e; for (let i = 0; i < q.v.n; i++) { const o = nextMonster(atk, from, 4); if (!o) break; G.fx.push({ k: 'arc', x0: from.x, y0: from.y, x1: o.x, y1: o.y, t: .2 }); const a = childAtk(atk, q.v.part, { skill: 1 }), x = from.x, y = from.y; from = { x: o.x, y: o.y }; strike(a, o, x, y); } }
+    if (whole) for (const q of K('blast')) if (Legends.first(p, q.id, atk)) { const a = childAtk(atk, q.v.part, { skill: 1 }), x = tx(e), y = ty(e), L = areaTiles(x, y, q.v.rad); hitArea(a, L, e.x, e.y, true); G.fx.push({ k: 'zone', tiles: L, t: .2 }, { k: 'wv', x: e.x, y: e.y, r: q.v.rad, c: p.cls, t: .3, d: .3 }); sfx('boom'); }
+  },
+  pace(p, ab) { const blow = ab.cat === 'normal' || ab.cat === 'charged'; return (p.furyT > 0 && p.tl && p.tl.haste && blow ? 1 - p.tl.haste : 1) * (1 - Legends.lent(p, 'tempo', 4)); },
+  stride: p => (1 + (p.strideT > 0 ? p.strideV : 0)) * (1 + Legends.lent(p, 'lead', 4)),
+  // the floor an attack covers
+  cover(p, ab) {
+    const x = tx(p), y = ty(p); if (ab.g === 'melee' || ab.g === 'cleave') return frontTiles(p, ab.r, ab.g === 'cleave').tiles; if (ab.g === 'dash') return frontTiles(p, 1, false).tiles;
+    return ab.g === 'burst' ? areaTiles(x, y, ab.r) : dirsOf(p, ab).flatMap(d => lineTiles(x, y, d, ab.r).tiles);
+  },
+  // what the newer trees add to a swing or a spell
+  follow(p, slot, ab, atk, later) {
+    const x = tx(p), y = ty(p), d = aimOf(p), X = p.x, Y = p.y, K = k => Legends.K(p, k).filter(q => Legends.fits(q.on, ab)), sign = (L, t) => G.fx.push({ k: 'zone', tiles: L, t: t || .2 }), mine = more => Object.assign({ skill: 1 }, more);
+    p.hideT = 0;
+    if (ab.mp) for (const q of K('free')) if (Math.random() < q.v) { p.mana = Math.min(100, p.mana + ab.mp); floatText(p.x, p.y - 24, 'NO MANA SPENT', 2); }
+    for (const q of K('wave')) {
+      const ways = ab.g === 'burst' ? [0, 1, 2, 3].map(w => [w, x + DX[w] * ab.r, y + DY[w] * ab.r]).filter(([w]) => lineTiles(x, y, w, ab.r).tiles.length === ab.r) : (L => { const e = L[L.length - 1] || [x, y]; return [[d, e[0], e[1]]]; })(lineTiles(x, y, d, ab.r).tiles), L = ways.map(([w, a, b]) => [w, lineTiles(a, b, w, q.v[0]).tiles]).filter(o => o[1].length);
+      if (L.length) later(.12, () => { const a = childAtk(atk, q.v[1], { skill: 1 }); hitArea(a, L.flatMap(o => o[1]), X, Y, true); for (const [w, tiles] of L) G.fx.push({ k: 'crk', tiles, d: w, c: p.cls, w: p.cls === 4 ? 'rock' : 'bolt', t: .6, d_: .6 }); sfx('slam'); });
+    }
+    for (const q of K('echo')) for (let i = 1, L = Legends.cover(p, ab); i <= q.v.n; i++) later(.14 + .24 * i, () => {
+      hitArea(Legends.extra(atk, q.v.part), L, X, Y, true); sign(L.slice(ab.g === 'burst' ? 0 : 1));
+      if (ab.g === 'beam') { for (const w of ab.dirs === 4 ? [0, 1, 2, 3] : [d]) G.fx.push({ k: 'bolt', tiles: lineTiles(x, y, w, ab.r).tiles, d: w, ox: x, oy: y, t: .25 }); sfx('lightning'); } else if (ab.g === 'burst') { G.fx.push({ k: 'wv', x: X, y: Y, r: ab.r, c: p.cls, t: .4, d: .4 }); sfx('slam'); } else { G.fx.push({ k: 'slash', x: X, y: Y, d, t: .24, dur: .24, w: p.weapons[0], flip: i & 1, pw: 5, len: ab.r, cls: p.cls }); sfx('swing'); }
+    });
+    if (ab.g === 'proj') for (const q of K('spread')) { const i = RING8.indexOf(d), a = childAtk(atk, q.v.part, { skill: 1 }); for (const s of [1, 7]) shootAbility(p, a, a.ab, RING8[(i + s) % 8], x, y); }
+    for (const q of K('star')) { const a = childAtk(atk, q.v.part, { skill: 1 }), all = []; for (const w of [4, 5, 6, 7]) { const L = lineTiles(x, y, w, ab.r).tiles; all.push(...L); if (L.length) G.fx.push({ k: 'bolt', tiles: L, d: w, ox: x, oy: y, t: .25 }); } hitArea(a, all, X, Y, true); }
+    for (const q of K('spin')) { const L = areaTiles(x, y, q.v.rad); later(.12, () => { hitArea(Legends.extra(atk, q.v.part), L, X, Y, true); sign(L); G.fx.push({ k: 'wv', x: X, y: Y, r: q.v.rad, c: p.cls, t: .3, d: .3 }); sfx('swing'); }); }
+    for (const q of K('strike')) {
+      const L = Legends.foes(p, 5.5).filter(e => sightClear(x, y, tx(e), ty(e))).sort((a, b) => Math.hypot(a.x - X, a.y - Y) - Math.hypot(b.x - X, b.y - Y)).slice(0, q.v.n).map(e => [tx(e), ty(e)]); if (!L.length || !Legends.ready(p, q.id, 3)) continue;
+      G.warns.push({ tiles: L, t: .5 }); for (const [a, b] of L) if (q.v.w !== 'bolt') G.fx.push({ k: 'drop', x: a * TS + 8, y: b * TS + 8, c: p.cls, w: q.v.w === 'rock' ? 'ball' : q.v.w, t: .5, d: .5 });
+      later(.5, () => { hitArea(Legends.extra(atk, q.v.part), L, X, Y, true); for (const [a, b] of L) G.fx.push({ k: 'splat', x: a * TS + 8, y: b * TS + 8, c: p.cls, w: q.v.w === 'rock' ? 'ball' : q.v.w, t: .45, d: .45 }); sfx(q.v.w === 'bolt' ? 'lightning' : q.v.w === 'rock' ? 'slam' : 'arrow'); });
+    }
+    for (const q of K('field')) { const a = Legends.extra(atk, q.v.part, { g: 'field', st: q.v.st }), L = areaTiles(x, y, q.v.rad); addField(p, a.ab, L, a.dm, q.v.dur, q.v.st, a); }
+    for (const q of K('aid')) for (const o of Legends.near(p, 5)) Legends.mend(o, q.v, 1);
+    for (const q of K('flag')) { G.flags = (G.flags || []).filter(f => f.own !== p); G.flags.push({ x: x * TS + 8, y: y * TS + 8, t: q.v.t, d: q.v.t, b: q.v.b, own: p }); sfx('warn'); }
+    for (const q of K('summon')) Legends.call(p, q.v);
+  },
+  // friends that fight on their own: gone after a while, or a wolf that stays
+  call(p, v, stays) {
+    const x = tx(p), y = ty(p), S = areaTiles(x, y, 2).filter(([a, b]) => tileAt(a, b) !== T.PIT && (a !== x || b !== y)), k = 1 + .1 * powerOf(p); G.minions = G.minions.filter(m => m.own !== p || !m.look || !!m.stays !== !!stays);
+    for (let i = 0; i < v.n; i++) { const s = S.length ? S[(i * 3) % S.length] : [x, y], X = s[0] * TS + 8, Y = s[1] * TS + 8, d = Math.round(v.d * k); G.minions.push({ minion: true, own: p, x: X, y: Y, ttx: s[0], tty: s[1], hp: stays ? 60 : 30, dmg: v.d, dm: d, dr: d, mul: p.dmgMul || 1, cap: [40, 30], pw: 0, guard: 0, life: stays ? 1e9 : v.life, cd: .5, think: 0, flash: 0, hw: 5, path: null, look: v.look, stays: stays ? 1 : 0, spd: 4 }); G.fx.push({ k: 'dust', x: X, y: Y, t: .4 }); }
+    if (!stays) sfx('summon');
+  },
+  bite: (m, e) => Math.round(m.dm * (1 + (m.look === 'wolf' && e.hp < e.maxhp * .35 && Legends.K(m.own, 'petlow').length ? Legends.K(m.own, 'petlow')[0].v : 0))),
+  bitten(m, e) { if (m.look !== 'wolf') return; const p = m.own, K = k => Legends.K(p, k)[0]; if (K('petfast')) m.cd /= 1 + K('petfast').v; if (K('petheal')) Legends.mend(p, K('petheal').v, 1); if (K('petslow') && !e.isPlayer && !e.minion) applyStatus(e, { chill: K('petslow').v }); },
   // everything that follows a swing or a spell
   swung(p, slot, ab, atk) {
     const w = p.tl, x = tx(p), y = ty(p), d = aimOf(p), later = (t, fn) => { const g = G; G.acts.push({ t, fn: () => { if (G === g) fn(); } }); };
+    if (w.K && ab.slot !== 'equip' && ab.cat !== 'ult') Legends.follow(p, slot, ab, atk, later);
     if (ab.g === 'melee' && ab.slot !== 'equip' && (ab.cat === 'normal' || ab.cat === 'charged')) {
       const f = frontTiles(p, ab.r, false).tiles, tip = f[f.length - 1];
       if (w.reach >= 3 && f.length > 1) { const L = [1, -1].map(s => [tip[0] - DY[d] * s, tip[1] + DX[d] * s]).filter(([a, b]) => !solidT(a, b)); hitArea(atk, L, p.x, p.y); if (L.length) G.fx.push({ k: 'zone', tiles: L, t: .12 }); }
@@ -129,15 +214,49 @@ const Legends = {
   },
 
   // --- being struck ---
-  taken(t, d) {
-    let k = 1; if (t.tl && t.tl.stand && t.hp < t.maxhp * .35) k *= 1 - t.tl.stand;
+  taken(t, d, env) {
+    let k = 1; if (t.tl && t.tl.K) {
+      if (!env) for (const q of Legends.K(t, 'dodge')) if (Math.random() < q.v) { floatText(t.x, t.y - 14, 'MISSED', 2); G.fx.push({ k: 'dust', x: t.x, y: t.y, t: .25 }); sfx('swing'); return 0; }
+      if (!env) for (const q of Legends.K(t, 'ward')) if (Legends.ready(t, q.id, q.v)) { floatText(t.x, t.y - 14, 'UNBROKEN', 2); G.fx.push({ k: 'ring', x: t.x, y: t.y, t: .35 }); sfx('perfect_block'); return 0; }
+      for (const q of Legends.K(t, 'armor')) if (SAFER[q.on](t)) k *= 1 - q.v;
+      for (const q of Legends.K(t, 'manashield')) { const n = Math.min(t.mana, Math.round(d * q.v)); if (n > 0) { t.mana -= n; d -= n; if (d <= 0) return 0; } }
+    } if (t.tl && t.tl.stand && t.hp < t.maxhp * .35) k *= 1 - t.tl.stand;
     if (t.team === 0) { let a = 0; for (const q of G.players) if (q !== t && q.tl && q.tl.aura && q.alive && !q.escaped && allied(q, t) && Math.hypot(q.x - t.x, q.y - t.y) <= 2.5 * TS) a = Math.max(a, q.tl.aura); k *= 1 - a; }
     return k < 1 ? Math.max(1, Math.round(d * Math.max(LEGENDS.least, k))) : d;
   },
+  // after a blow that hurt
+  struck(t, d, env, owner, sx, sy) {
+    for (const q of Legends.K(t, 'wind')) if (t.hp < t.maxhp * .35 && Legends.ready(t, q.id, 30)) { Legends.mend(t, q.v, 1); floatText(t.x, t.y - 24, 'SECOND WIND', 2); G.fx.push({ k: 'ring', x: t.x, y: t.y, t: .35 }); sfx('heart'); }
+    if (env) return;
+    for (const q of Legends.K(t, 'thorns')) { const by = strikerAt(owner, sx, sy); if (by && by !== t && Math.hypot(by.x - t.x, by.y - t.y) < 30) { strike(guardBlow(t, q.v, { skill: 1 }), by, t.x, t.y); G.fx.push({ k: 'el', x: by.x, y: by.y, c: t.cls, r: 3, t: .35, d: .35 }); } }
+    for (const q of Legends.K(t, 'whenhit')) Legends.give(t, q.v);
+  },
+  give(p, v) { if (v.haste) p.haste = Math.max(p.haste, v.haste); if (v.mana) p.mana = Math.min(100, p.mana + v.mana); },
+  // the guard took a blow
+  blocked(t, by, sx, sy) {
+    t.blk = (t.blk || 0) + 1; if (!t.tl.K) return; if (Legends.K(t, 'riposte').length) t.ripT = 3;
+    for (const q of Legends.K(t, 'afterguard')) if (Legends.ready(t, q.id, 1.2)) Legends.after(t, q.v, t.x, t.y);
+  },
+  // a defense that is thrown rather than held
+  cast(p, x, y) { if (!p.tl.K) return; if (Legends.K(p, 'riposte').length) p.ripT = 4; for (const q of Legends.K(p, 'afterguard')) Legends.after(p, q.v, x, y); },
+  after(p, v, x, y) {
+    Legends.give(p, v); const a = Math.floor(x / TS), b = Math.floor(y / TS);
+    if (v.d) { const L = areaTiles(a, b, v.rad); hitArea(guardBlow(p, v.d, { skill: 1, kb: v.kb || 0, st: v.stun ? { stun: v.stun } : null }), L, x, y); G.fx.push({ k: 'wv', x, y, r: v.rad, c: p.cls, t: .4, d: .4 }, { k: 'zone', tiles: L, t: .2 }); sfx(v.stun ? 'poison' : 'slam'); }
+    if (v.shot) { const A_ = guardBlow(p, v.shot, { skill: 1, g: 'proj', kind: 'arrow', spd: 20, r: 9 }); shootAbility(p, A_, A_.ab, p.dir, tx(p), ty(p)); sfx('arrow'); }
+    if (v.decoy) { p.hideT = v.decoy; G.wards.push({ k: 'decoy', own: p, x, y, dir: p.dir, t: v.decoy, d: v.decoy }); }
+  },
+  felled(p, e) {
+    if (e.decoy) return; for (const q of Legends.K(p, 'kill')) Legends.give(p, q.v); for (const q of Legends.K(p, 'spoils')) for (const o of Legends.party()) if (!o.escaped) Legends.mend(o, q.v, 1);
+    if (!e.summoned) for (const q of Legends.K(p, 'jackpot')) if (Math.random() < q.v) spawnItem('gem', e.x, e.y);
+  },
+  // gold for the Fellowship
+  coins(p, n) { if (G.adv) G.adv.gold += n; else G.stageGold = (G.stageGold || 0) + n; floatText(p.x, p.y - 24, '+' + n + ' GOLD', 2); },
+  treasure(p) { for (const q of Legends.K(p, 'gold')) Legends.coins(p, q.v); for (const q of Legends.K(p, 'sweet')) Legends.mend(p, q.v, 1); },
+  opened(p, c) { p.richT = 15; for (const q of Legends.K(p, 'gift')) if (Math.random() < q.v) tileItem('heart', c.x, c.y, true); },
   // asked at the moment of death: true when somebody is spared
   spared(t, kind) {
     if (t.team !== 0 || G.over) return false; let hp = 0, say = '';
-    if (t.tl && t.tl.angel && Legends.once(t, 'angel')) { hp = t.tl.angel; say = 'GUARDIAN ANGEL'; }
+    if (t.tl && t.tl.angel && Legends.once(t, 'angel')) { hp = t.tl.angel; say = TREES[t.cls].flatMap(B => B.skills).find(s => s.fx === 'angel').n; }
     else if (!(t.miraT > G.time)) { const by = G.players.find(q => q !== t && q.tl && q.tl.miracle && q.alive && !q.escaped && allied(q, t)); if (by) { t.miraT = G.time + 30; if (Math.random() < by.tl.miracle) { hp = .25; say = 'A MIRACLE'; } } }   // one throw of the dice every half minute
     if (!hp) return false;
     t.alive = true; t.hp = Math.max(1, Math.round(t.maxhp * hp)); t.inv = Math.max(t.inv, 2); t.envCd = 1.5; t.poison = 0; t.frozen = 0; if (kind === 'void') rescue(t);
@@ -145,6 +264,8 @@ const Legends = {
   },
   push: (t, n) => t.tl && t.tl.steady ? Math.round(n * (1 - t.tl.steady)) : n,
   release(p) { // the shield comes down on whoever stands in front of it
+    const took = p.blk || 0; p.blk = 0;
+    if (took && !(p.frozen > 0)) for (const q of Legends.K(p, 'burstout')) if (Legends.ready(p, q.id, 1.5)) { const L = areaTiles(tx(p), ty(p), q.v.rad); hitArea(guardBlow(p, q.v.d, { skill: 1, kb: 1 }), L, p.x, p.y); G.fx.push({ k: 'wv', x: p.x, y: p.y, r: q.v.rad, c: p.cls, t: .4, d: .4 }, { k: 'zone', tiles: L, t: .2 }); G.shake = Math.max(G.shake, .12); sfx('slam'); }
     if (!p.tl.bash || p.bashT > 0 || p.frozen > 0) return; const L = frontTiles(p, 1, false).tiles, n = p.tl.bash; if (!hostiles(p).some(e => L.some(([a, b]) => overTile(e, a, b)))) return; p.bashT = 1.5;
     const ab = { id: 'shield_bash', n: 'SHIELD BASH', g: 'melee', d: n, r: 1, cat: 'normal', slot: 'normal', rank: 0, kb: 1, cap: [40, 30], skill: 1, st: { stun: .3 } };
     hitArea({ n: ++atkSerial, own: p, ab, d: n, dm: n, dr: Math.round(n * .6), mul: p.dmgMul || 1, dir: p.dir, hit: new Set(), healed: 0 }, L, p.x, p.y); G.fx.push({ k: 'zone', tiles: L, t: .15 }, { k: 'wv', x: p.x + DX[p.dir] * 10, y: p.y + DY[p.dir] * 10, r: 1, c: 5, t: .25, d: .25 }); lunge(p, 1); sfx('slam');
@@ -161,12 +282,22 @@ const Legends = {
 
   // --- as time passes, once per warrior and once for the maze ---
   timers(p, dt) {
-    for (const k of ['furyT', 'wrathT', 'bashT', 'mercyT']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
+    for (const k of ['furyT', 'wrathT', 'bashT', 'mercyT', 'comboT', 'strideT', 'ripT', 'hideT', 'richT']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
     if (p.tl.rest && p.alive) { p.calmT = p.hp < (p.calmHp || 0) || G.enemies.some(e => e.aware && Math.hypot(e.x - p.x, e.y - p.y) < 6 * TS) ? 0 : (p.calmT || 0) + dt; if (p.calmT > 4 && p.hp < p.maxhp * p.tl.rest[1]) p.hp = Math.min(p.maxhp * p.tl.rest[1], p.hp + p.tl.rest[0] * dt); p.calmHp = p.hp; }
+    if (p.tl.K) Legends.tick(p, dt);
     // a companion with Healing Pulse looks after the others
     if (p.ai && p.tl.pulse && !p.aw && !(p.mercyT > 0) && p.alive && p.mana >= 25 && p.cd <= 0 && p.frozen <= 0 && !p.blocking && Legends.near(p, 3).some(q => q.hp < q.maxhp * .6)) { p.mercyT = 4; useAbility(p, 'magic'); }
   },
+  tick(p, dt) { // the newer trees, once per warrior
+    for (const k in p.skT || NOSKILL) if (p.skT[k] > 0) p.skT[k] -= dt; if (p.comboN && !(p.comboT > 0)) p.comboN = 0; if (!p.alive || p.escaped) return;
+    for (const q of Legends.K(p, 'pet')) { const w = G.minions.find(m => m.own === p && m.stays); if (w) { p.petT = 8; if (Math.hypot(w.x - p.x, w.y - p.y) > 10 * TS) { w.x = p.x; w.y = p.y; w.ttx = tx(p); w.tty = ty(p); } } else if ((p.petT = (p.petT || 0) - dt) <= 0) { Legends.call(p, { n: 1, d: q.v, look: 'wolf' }, true); p.petT = 8; } }   // a fallen wolf is back in 8 seconds
+    for (const q of Legends.K(p, 'sentry')) { const e = !(p.skT && p.skT[q.id] > 0) && nearFoe(p, 6); if (e && !e.minion && Legends.ready(p, q.id, q.v.every)) { G.fx.push({ k: q.v.w === 'bolt' ? 'splat' : 'drop', x: e.x, y: e.y, c: p.cls, w: q.v.w, t: .35, d: .35 }); strike(guardBlow(p, q.v.d, { skill: 1 }), e, p.x, p.y); sfx(q.v.w === 'bolt' ? 'zap' : 'arrow'); } }
+    for (const q of Legends.K(p, 'burnaura')) { const L = Legends.foes(p, 1.6).filter(e => sightClear(tx(p), ty(p), tx(e), ty(e))); if (L.length && Legends.ready(p, q.id, 1)) { const a = guardBlow(p, q.v, { skill: 1 }); for (const e of L) { G.fx.push({ k: 'arc', x0: p.x, y0: p.y, x1: e.x, y1: e.y, t: .15 }); strike(a, e, p.x, p.y); } sfx('zap'); } }
+    for (const q of Legends.K(p, 'pull')) for (const it of G.items) if (it.type === 'gold' || it.type === 'gem') { const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy); if (d < q.v * TS && d > 1) { it.x += dx / d * 120 * dt; it.y += dy / d * 120 * dt; } }
+  },
   world(dt) {
+    for (const e of G.enemies.slice()) if (e.wound) { const b = e.wound; b.t -= dt; b.n -= dt; if (b.n <= 0) { b.n += 1; hurt(e, b.d, e.x, e.y, b.own, 'wound', 0, { hp: true, cat: 'normal', cap: b.d }); G.fx.push({ k: 'spark', x: e.x, y: e.y - 4, t: .15 }); } if (b.t <= 0) e.wound = null; }
+    if (G.flags) { for (const f of G.flags) f.t -= dt; G.flags = G.flags.filter(f => f.t > 0); }
     for (const e of G.enemies.slice()) if (e.holyB) { const b = e.holyB; b.t -= dt; b.n -= dt; if (b.n <= 0) { b.n += 1; hurt(e, b.d, e.x, e.y, b.own, 'holy', 0, { hp: true, cat: 'normal', cap: b.d }); G.fx.push({ k: 'spark', x: e.x, y: e.y - 4, t: .15 }); } if (b.t <= 0) e.holyB = null; }
     if (G.holy) { for (const h of G.holy) { h.t -= dt; h.n -= dt; if (h.n <= 0) { h.n += 1; for (const q of Legends.party()) if (q.alive && !q.escaped && Math.hypot(q.x - h.x, q.y - h.y) <= 2.3 * TS) Legends.mend(q, h.v, 1); } } G.holy = G.holy.filter(h => h.t > 0); }
     for (const q of Legends.party()) {

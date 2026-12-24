@@ -66,8 +66,8 @@ function guardPress(p, ctl, dt) {
 function castGuard(p, D) {
   if (p.gCd > 0) { if (!p.stance) reject(p, 'NOT READY YET'); return; }
   if (p.shieldE < D.cost) { if (!p.stance) reject(p, 'GUARD TOO LOW'); return; }
-  const r = powerOf(p), dur = D.dur * lasting(p), x = p.x, y = p.y;
-  p.shieldE -= D.cost; p.guardT = CFG.guardDelay; p.noParry = .4; p.gCd = D.cd; interruptCharge(p);
+  const r = powerOf(p), dur = D.dur * lasting(p) + (p.tl && p.tl.gdur || 0), x = p.x, y = p.y;
+  p.shieldE -= D.cost; p.guardT = CFG.guardDelay; p.noParry = .4; p.gCd = D.cd * (1 - (p.tl && p.tl.swift || 0)); interruptCharge(p);
   const on = n => { p.gd = { k: D.k, t: dur, d: dur, n: n || 0 }; };
   switch (D.k) {
     case 'wind': p.dodge = .3; leapBack(p, 2); G.wards.push({ k: 'vortex', own: p, x, y, t: dur, d: dur, r: r >= 5 ? 26 : 17 }); sfx('swing'); break;
@@ -78,6 +78,7 @@ function castGuard(p, D) {
     case 'smoke': on(); for (let i = 0; i < 3; i++) G.fx.push({ k: 'dust', x: x + (i - 1) * 6, y, t: .4 }); if (r >= 5) G.wards.push({ k: 'decoy', own: p, x, y, dir: p.dir, t: 1.6, d: 1.6 }); sfx('swing'); break;
     default: on(); sfx('block');
   }
+  if (p.tl) Legends.cast(p, x, y);
 }
 function letGo(p) { // Soul Guard answers with what it took
   if (p.tl) Legends.release(p);
@@ -88,7 +89,7 @@ function letGo(p) { // Soul Guard answers with what it took
 }
 // guard paid for a blow; an empty guard breaks
 function payGuard(t, n, by) {
-  if (t.tl && t.tl.block) n *= 1 - t.tl.block; t.shieldE -= n; t.guardT = CFG.guardDelay; if (t.shieldE > 0) return true;
+  if (t.tl && t.tl.block) n *= 1 - t.tl.block; t.shieldE -= n; t.guardT = CFG.guardDelay; if (t.shieldE > 0) { if (t.tl) Legends.blocked(t, by); return true; }
   t.shieldE = 0; t.shieldBreak = 2.2; t.blocking = false; t.gSoul = 0; t.frozen = Math.max(t.frozen, .5); interruptCharge(t); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); dislodgeStone(t, by); return false;
 }
 // whoever stands where a blow came from

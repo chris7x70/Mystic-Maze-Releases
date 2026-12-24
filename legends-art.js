@@ -115,7 +115,7 @@ const Tree = {
         const [X, Y] = treeAt(b, i), r = t[q.id] || 0, why = Legends.why(m, c, q.id), can = !why, open = can || r > 0 || /^NEXT POINT/.test(why), look = r >= 3 ? 3 : r > 0 ? 2 : open ? 1 : 0, sel = here && k.i === i;
         if (look === 3) { glow(X, Y + 21, 38, s.gold, .35 + .12 * Math.sin(U.menuT * 3 + i)); for (let j = 0; j < 6; j++) { const g = U.menuT * 1.6 + j * 1.047 + i; rectF(j % 2 ? s.l : s.gold, X + Math.cos(g) * 27 - 1, Y + 21 + Math.sin(g) * 25 - 1, 3, 3); } }
         else if (can) { ctx.globalAlpha = .3 + .25 * Math.sin(U.menuT * 4 + i); plate(X - 24, Y - 3, 48, 48, s.gold); ctx.globalAlpha = 1; }
-        plate(X - 21, Y, 42, 42, sel ? s.l : look === 3 ? s.gold : can ? s.gold : r ? s.m : s.stone, look >= 2 ? s.red : s.d); ctx.drawImage(treeIcon(s, q.id, look), X - 18, Y + 3);
+        plate(X - 21, Y, 42, 42, sel ? s.l : look === 3 ? s.gold : can ? s.gold : r ? s.m : s.stone, look >= 2 ? s.red : s.d); ctx.drawImage(treeIcon(s, q.id, look, q.icon), X - 18, Y + 3);
         if (look === 3 && !ASCV.lean) { const f = (U.menuT * .5 + hash(i + b * 10)) % 1; if (f < .3) { ctx.globalAlpha = .5; rectF(s.l, X - 18 + f * 110, Y + 3, 3, 36); ctx.globalAlpha = 1; } }
         for (let j = 0; j < 3; j++) { rectF(j < r ? s.gold : s.hi, X - 17 + j * 12, Y + 43, 10, 7); rectF(j < r ? s.l : s.d, X - 16 + j * 12, Y + 44, 8, 5); }
         if (sel) { const o = 3 + Math.round(1 + Math.sin(U.menuT * 6)); for (const [a, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const cx = X + a * (21 + o), cy = Y + (z < 0 ? -1 - o : 48 + o); rectF(s.l, a < 0 ? cx : cx - 8, cy - 1, 9, 3); rectF(s.l, cx - 1, z < 0 ? cy : cy - 8, 3, 9); } }

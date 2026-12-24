@@ -45,7 +45,8 @@ function legacyAttack(p, ab, slot) {
   if (p.rangeB && (o.g === 'proj' && blow)) o.r += p.rangeB; else if (p.rangeB && o.g === 'melee' && o.r > 1) o.r++;
   return o;
 }
-function abilityFor(p, slot) {
+function abilityFor(p, slot) { const ab = bareAbility(p, slot); return p.tl ? Legends.shape(p, ab) : ab; }   // learned skills give a warrior attacks of their own
+function bareAbility(p, slot) {
   if (!G.runes) return plainAbility(p, slot);
   const e = !p.aw && slot === 'charged' && equipOf(p); return empower(e ? e.big : plainAbility(p, slot), powerOf(p));
 }
@@ -106,7 +107,7 @@ function strike(atk, e, sx, sy, amount) {
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
   if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
-  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = own && own.tl && left === undefined ? Legends.power(own, atk, e) : 1; if (k > 1 && !ab.cap) d = Math.round(d * k);
+  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = own && G.legend && left === undefined ? Legends.power(own, atk, e) : 1; if (k > 1 && !ab.cap) d = Math.round(d * k);
   const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
   G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl) Legends.landed(own, atk, e);
@@ -362,9 +363,9 @@ function useAbility(p, slot) {
     p.aw.used = true;   // once per transformation; it never shortens the timer
   }
   if (unseen(p)) { p.gd = null; floatText(p.x, p.y - 14, 'SEEN', 2); }   // striking gives you away
-  let use = G.runes ? ab : legacyAttack(p, ab, slot); if (p.tl) use = Legends.shape(p, use);
+  let use = G.runes ? ab : legacyAttack(p, ab, slot);
   p.mana -= use.mp || 0;
-  p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (p.tl) p.cd *= Legends.pace(p, use);
+  p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (G.legend) p.cd *= Legends.pace(p, use);
   p.atkDur = Math.min(.26, Math.max(.14, use.cd * .5)); p.atkT = p.atkDur; p.atkW = p.weapons[p.wi]; p.flip ^= 1; p.stats.attacks++;
   if (use.g === 'melee' && p.blocking === false) assistFace(p, 22);
   const atk = newAtk(p, use);
@@ -427,6 +428,7 @@ function defend(t, dmg, sx, sy, owner, cat) {
   sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6);
   G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
   if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
+  if (t.tl && t.shieldE > 0) Legends.blocked(t, owner, sx, sy);
   if (t.shieldE <= 0) { t.shieldE = 0; t.shieldBreak = 2.2; t.blocking = false; t.frozen = Math.max(t.frozen, .5); interruptCharge(t); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); dislodgeStone(t, owner); }
   if (st) { if (!HOLD_DEF[def.t]) return Math.ceil(dmg * (1 - CFG.stanceRed)); return def.t === 'brace' ? Math.ceil(dmg * (1 - Math.max(def.red, .92))) : 0; }
   return def.t === 'brace' ? Math.ceil(dmg * (1 - def.red)) : 0;
@@ -557,12 +559,12 @@ function updateCombat(dt) {
 function updateMinion(m, dt) {
   m.life -= dt; m.cd -= dt; m.think -= dt; m.flash = Math.max(0, m.flash - dt);
   if (m.hp <= 0 || m.life <= 0) return false;
-  const cx = m.ttx * TS + 8, cy = m.tty * TS + 8, dx = cx - m.x, dy = cy - m.y, dist = Math.hypot(dx, dy), step = 2.8 * TS * dt;
+  const cx = m.ttx * TS + 8, cy = m.tty * TS + 8, dx = cx - m.x, dy = cy - m.y, dist = Math.hypot(dx, dy), step = (m.spd || 2.8) * TS * dt;
   if (dist > step) { m.x += dx / dist * step; m.y += dy / dist * step; }
   else { m.x = cx; m.y = cy; }
   if (m.cd <= 0) for (const e of hostiles(m.own)) if (Math.abs(e.x - m.x) < 12 + hwOf(e) && Math.abs(e.y - m.y) < 12 + hwOf(e)) {
-    if (e.minion) hitMinion(e, m.dr); else hurt(e, e.isPlayer ? m.dr : m.dm, m.x, m.y, m.own, 'melee', 0, m.cap ? { hp: true, cat: 'normal', mul: m.mul, cap: m.cap[e.isPlayer ? 1 : 0] } : { hp: true, cat: 'normal' });
-    m.cd = 1.2; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .12 }); break;
+    if (e.minion) hitMinion(e, m.dr); else hurt(e, e.isPlayer ? m.dr : m.look ? Legends.bite(m, e) : m.dm, m.x, m.y, m.own, 'melee', 0, m.cap ? { hp: true, cat: 'normal', mul: m.mul, cap: m.cap[e.isPlayer ? 1 : 0] } : { hp: true, cat: 'normal' });
+    m.cd = 1.2; if (m.look) Legends.bitten(m, e); G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .12 }); break;
   }
   if (dist <= step && m.think <= 0) {
     m.think = .2;
