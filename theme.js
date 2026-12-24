@@ -222,7 +222,7 @@ function drawQuest() {
     if (p) {
       plate(76, y + 12, 72, 72, s.gold, s.bg); warrior(w, p.cls, p.cos, 112, y + 16, 64);
       T2(p.name, 168, y + 18, s.l, textW(p.name, 3) > 240 ? 2 : 3, s.pal); T2('LEVEL ' + p.level + '   GOLD ' + p.gold, 168, y + 52, s.gold, 2, s.pal);
-      if (p.fw) { T2('EXPEDITION ' + p.fw.exp + (p.fw.adv ? '  IN THE CRYPT' : p.fw.run ? '  STAGE ' + (p.fw.run.stage + 1) + '/8' : ''), 168, y + 74, s.l, 2, s.pal); p.fw.comps.forEach((c, j) => warrior(w, c, 0, 612 + j * 52, y + 24, 48, PCOL[j + 1])); }
+      if (p.fw) { T2('EXPEDITION ' + p.fw.exp + (p.fw.run ? '  STAGE ' + (p.fw.run.stage + 1) + '/8' : ''), 168, y + 74, s.l, 2, s.pal); p.fw.comps.forEach((c, j) => warrior(w, c, 0, 612 + j * 52, y + 24, 48, PCOL[j + 1])); }
       else T2('A NEW CAMPAIGN AWAITS', 168, y + 74, s.dim, 2, s.pal);
     } else { plate(76, y + 12, 72, 72, s.stone, s.bg); T2('+', 112, y + 34, s.gold, 4, s.pal, 'c'); T2('NEW QUEST', 168, y + 26, s.l, 3, s.pal); T2('CREATE A WARRIOR', 168, y + 60, s.dim, 2, s.pal); }
     hit(60, y, 648, 96, () => { U.qCur = i; if (p) { U.qSlot = i; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; } else { U.qNew = i; U.selFrom = 'quest'; U.screen = 'select'; U.stage = 0; } sfx('ok'); });

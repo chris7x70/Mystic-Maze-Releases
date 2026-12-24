@@ -1,7 +1,7 @@
 'use strict';
 // ===== The Path of Legends: three skill branches per warrior =====
 // Rules only: everything here also runs without a screen. The pictures and the Training Grounds are in legends-art.js.
-// A warrior carries skills (p.tl) only in the Endless Expedition and the Haunted Crypt: arm() puts them there. Every other mode never sees them.
+// A warrior carries skills (p.tl) only in the Endless Expedition: arm() puts them there. Every other mode never sees them.
 //
 // One skill: id, n (name), say (one line), fx (which effect below), v (its strength at rank 1, 2, 3), txt (what a strength means), demo (the little scene)
 const LEGENDS = { points: 50, every: 2, ranks: 3, refund: 20, most: 1.6, least: .4, rows: [0, 1, 1, 2, 3, 3, 4, 5, 5, 6], gate: [0, 1, 3, 5, 8, 11, 15], needs: [[], [0], [0], [1, 2], [3], [3], [4, 5], [6], [6], [7, 8]] };

@@ -9,9 +9,15 @@ const hero = () => Characters.get(U.qSlot);
 function openKeep(slot) {
   U.qSlot = slot; const p = hero(); if (!p) return; Expedition.hero = p;
   if (!p.fw) return openPage(foundPage, () => { U.screen = 'qsheet'; });
-  if (p.fw.adv) { U.abandon = 0; return openPage(Adventure.roadPage, () => { U.screen = 'qsheet'; }); }
+  if (p.fw.adv) return openPage(cryptClosed, () => openKeep(slot));   // a save from before 8.6 that was resting inside the large Haunted Crypt
   if (p.fw.run) return openRoad();   // mid-expedition: no shopping, no rearranging
   U.screen = 'keep'; sfx('ok');
+}
+
+// the large dungeons were taken out of Quest in 8.6. Gold and items secured there went to the vault at each sanctuary, so nothing has to be moved
+function cryptClosed() {
+  const F = hero().fw, R = F.adv || {}; if (F.adv) { F.hall.unshift({ n: 0, adv: 1, name: R.name, contract: R.contract, win: false, stages: 0, score: R.gold, kills: R.kills, falls: R.falls, time: R.time, party: Fellow.party(hero()).slice(), worlds: [3] }); F.hall.length = Math.min(F.hall.length, 20); F.adv = null; SaveManager.save(); }
+  return { title: 'WELCOME HOME', info: ['THE LARGE CRYPT DUNGEON HAS CLOSED.', 'EVERYTHING YOU SECURED THERE IS YOURS.', 'THE EXPEDITION GATE IS OPEN.'], rows: [['ENTER MYSTIC KEEP', '', () => openKeep(U.qSlot)]] };
 }
 
 // ---------- the right-hand panel: who or what the chosen row is about ----------

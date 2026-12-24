@@ -295,8 +295,7 @@ HQD.bestiary = {
 HQD.gate = {
   scene: 'gate', title: 'EXPEDITION GATE',
   go(p) { Expedition.begin(p); openRoad(); },
-  adventure() { openPage(Adventure.boardPage, () => { openHQ('gate'); }); },
-  up(H, p, F, n, lr, A) { if (lr) { H.gb = H.gb ? 0 : 1; sfx('menu'); } if (A) H.gb ? HQD.gate.adventure() : HQD.gate.go(p); },
+  up(H, p, F, n, lr, A) { if (A) HQD.gate.go(p); },
   draw(s, p, F, H) {
     const party = partyOf(p); panel(12, 132, 744, 214, s);
     party.forEach((cl, i) => { const x = 24 + i * 246, m = Fellow.entry(p, cl); plate(x, 142, 238, 196, s.stone, s.bg); glow(x + 64, 220, 60, s.m, .35); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 62, 150, 92, PCOL[i]);
@@ -305,8 +304,8 @@ HQD.gate = {
       T2(i ? 'COMPANION' : 'LEADER', x + 62, 262, s.dim, 1, s.pal, 'c'); });
     panel(12, 354, 744, 154, s); T2('EXPEDITION ' + F.exp, 384, 362, s.l, 3, s.pal, 'c'); T2('FOES ' + (10 * (F.exp - 1)) + '% TOUGHER   EIGHT STAGES   ONE ROAD HOME', 384, 388, s.gold, 1, s.pal, 'c');
     journey(s, null, -1, 404); T2('EACH WORLD IS REVEALED WHEN YOU REACH IT', 384, 450, s.dim, 1, s.pal, 'c');
-    actBtn(s, 60, 466, 310, 38, 'EIGHT STAGES', !H.gb, () => HQD.gate.go(p)); actBtn(s, 398, 466, 310, 38, 'THE HAUNTED CRYPT', !!H.gb, () => { H.gb = 1; HQD.gate.adventure(); });
-    return 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK   PARTY LOCKS ONCE YOU GO';
+    actBtn(s, 214, 466, 340, 38, 'SET OUT', true, () => HQD.gate.go(p));
+    return 'A: SET OUT   B: BACK   PARTY LOCKS ONCE YOU GO';
   }
 };
 function shopNav(H, d, n, nav, lr) {

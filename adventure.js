@@ -7,7 +7,6 @@ const DIFFS = [{ name: 'GENTLE', hp: .7, gold: .8 }, { name: 'NORMAL', hp: 1, go
 const BULK = { boss: [1.5, 2.1, 2.8], keeper: [2, 3, 4] };   // gentle, normal, deadly. Three warriors fight these together: measured with tools/sim-adventure.js
 const Adventure = {
   // ---------- the campaign side ----------
-  offer(p) { const r = new RNG((p.fw.total.done * 977 + (p.fw.advs || 0) * 131 + p.cls * 17 + 5) >>> 0); return r.shuffle(Object.keys(CONTRACTS)).slice(0, 3); },
   begin(p, contract, diff) {
     const F = p.fw, seed = 1 + mrand.int(0, 99999999), free = CLASSES.map((c, i) => i).filter(i => i !== p.cls && !F.comps.includes(i) && !F.recruited.includes(i));
     F.adv = { seed, contract, diff, name: AdvGen.names(seed), at: 0, done: [], keys: [], shards: 0, seen: '', time: 0, gold: 0, items: 0, xp: 0, kills: 0, falls: 0, captive: free.length ? mrand.pick(free) : -1 };
@@ -311,16 +310,6 @@ const Adventure = {
   updateMap() { if (['attack', 'block', 'start', 'select'].some(b => Input.pressed(b))) { if (G.adv.mapFrom === 'camp') U.screen = 'camp'; else { G.adv.paging = false; U.screen = 'game'; } sfx('menu'); } },
 
   // ---------- the road back in: shown at the keep while an adventure is under way ----------
-  roadPage() {
-    const p = hero(), R = p.fw.adv; if (!R) return { title: 'ADVENTURE', info: [''], rows: [['BACK', '', () => openKeep(U.qSlot)]] };
-    const s = R.time | 0;
-    return { title: 'THE HAUNTED CRYPT', info: [R.name, CONTRACTS[R.contract].name + ': ' + CONTRACTS[R.contract].desc, 'TIME ' + Math.floor(s / 60) + ' MIN   SECURED ' + R.gold + ' GOLD, ' + R.items + ' ITEMS   FALLS ' + R.falls], rows: [['CONTINUE THE ADVENTURE', 'FROM THE LAST SANCTUARY', () => Adventure.play(p)], ['SAVE AND REST', 'RETURN LATER, RIGHT HERE', () => { U.screen = 'title'; sfx('ok'); }],
-      [U.abandon ? 'PRESS A AGAIN TO END IT' : 'RETREAT TO MYSTIC KEEP', 'KEEP WHAT YOU SECURED. NO COMPLETION REWARD.', () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; const F = p.fw; F.hall.unshift({ n: 0, adv: 1, name: R.name, contract: R.contract, win: false, stages: 0, score: R.gold, kills: R.kills, falls: R.falls, time: R.time, party: Fellow.party(p).slice(), worlds: [3] }); F.hall.length = Math.min(F.hall.length, 20); F.adv = null; SaveManager.save(); openKeep(U.qSlot); }]] };
-  },
-  boardPage() {
-    const p = hero(), d = U.advDiff === undefined ? 1 : U.advDiff;
-    return { title: 'THE HAUNTED CRYPT', info: ['ONE LONG DUNGEON, DIFFERENT EVERY TIME.', 'WHAT BRINGS YOU HERE?', 'PARTY: ' + Fellow.party(p).map(cname).join(', ')], rows: Adventure.offer(p).map(c => [CONTRACTS[c].name, CONTRACTS[c].desc, () => Adventure.begin(p, c, d)]).concat([['DIFFICULTY: ' + DIFFS[d].name, 'MONSTERS ' + Math.round(DIFFS[d].hp * 100) + '% HEALTH, ' + Math.round(DIFFS[d].gold * 100) + '% GOLD', () => { U.advDiff = (d + 1) % 3; sfx('menu'); }], backRow()]) };
-  },
   hallLine: h => [h.name, (h.win ? 'CONQUERED' : 'TURNED BACK') + ' IN ' + Math.round(h.time / 60) + ' MIN   ' + h.score + ' GOLD   ' + h.kills + ' KILLS   ' + h.falls + ' FALLS'],
 
   // ---------- drawing ----------
