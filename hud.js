@@ -99,6 +99,7 @@ function drawStageCard(x, y) {
   T2(O.name, x + 10, y + 7, 2, textW(O.name, 2) > 170 ? 1 : 2, pal);
   if (Q.need > 1) { const k = Math.min(1, Q.have / Q.need); hudBar(x + 10, y + 26, 180, 10, k, pal[2], pal, Math.min(Q.have, Q.need) + ' / ' + Q.need); }
   try { T2('STAGE ' + (Expedition.hero.fw.run.stage + 1) + ' OF ' + STAGES, x + 10, y + 40, 1, 1, pal); } catch (e) { }
+  if (G.online) return;   // battle orders are not part of co-op yet
   rectF(pal[1], x + 204, y + 6, 1, 38);
   T2('ORDER', x + 252, y + 6, 1, 1, pal, 'c'); orderPix(ORDERS[G.order], x + 244, y + 16, 2, (a, b, w, h) => rectF(pal[2], a, b, w, h)); T2(ORDERS[G.order], x + 252, y + 36, 2, 1, pal, 'c');
 }
@@ -107,11 +108,11 @@ function drawFullTop() {
   rectF(pal[0], 0, 0, VW, HUDH); rectF(pal[1], 0, HUDH - 3, VW, 1); rectF(pal[2], 0, HUDH - 2, VW, 1); rectF(pal[1], 0, HUDH - 1, VW, 1);
   [0, 1].forEach(i => { if (slots[i]) { const [x, y] = cardPos(i); drawCard(slots[i], x, y, G.stage ? slots[i] === me : false); } });
   // middle: the clock
-  const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), ss = left % 60, low = left <= 30 && Math.floor(G.time * 3) % 2;
+  const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), ss = left % 60, low = !G.online && left <= 30 && Math.floor(G.time * 3) % 2;
   hudBox(304, 3, 160, CARD_H, pal, true);
   let top = G.lab ? 'COMBAT LAB' : ''; if (G.adv) top = G.adv.regions[G.adv.reg].name; else if (G.stage) top = OBJ[G.stage.type].name; else if (!G.lab) { const m = MODES.find(m => m.id === G.mode); if (m) top = m.name; }
   if (top) T2(top.slice(0, 24), 384, 9, 2, 1, pal, 'c');
-  T2(G.adv ? Adventure.clockText() : G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 21, low ? 1 : 2, 3, pal, 'c');
+  T2(G.online && !G.adv ? Math.floor(G.time / 60) + ':' + String(Math.floor(G.time) % 60).padStart(2, '0') : G.adv ? Adventure.clockText() : G.lab ? 'LAB' : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 21, low ? 1 : 2, 3, pal, 'c');
 }
 function hudWrap(t, n) { const out = []; let line = ''; for (const w of t.split(' ')) { if ((line + ' ' + w).trim().length > n) { out.push(line.trim()); line = w; } else line = (line + ' ' + w).trim(); } if (line) out.push(line); return out; }
 // the bottom-middle board: mission, leaderboard and match stats take turns
@@ -122,10 +123,10 @@ function drawFullBottom() {
   const by = y0 + 3, cx = 384, party = slots.filter(Boolean), mode = G.stage ? null : MODES.find(m => m.id === G.mode);
   const pages = ['MISSION', 'LEADERBOARD', 'MATCH STATS'], pg = Math.floor(G.time / 4) % pages.length;
   hudBox(304, by, 160, CARD_H, pal, true);
-  T2(G.stage && pg === 2 ? (G.adv ? 'ADVENTURE' : 'EXPEDITION') : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
+  T2(G.stage && pg === 2 ? (G.online ? 'CO-OP QUEST' : G.adv ? 'ADVENTURE' : 'EXPEDITION') : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
   for (let k = 0; k < 3; k++) rectF(k === pg ? pal[2] : pal[1], 440 + k * 6, by + 6, 4, 4);
   if (pg === 0) {
-    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
+    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.online && !G.adv ? (Q.need > 1 ? 'DEFEAT THE MONSTERS  ' + Q.have + ' OF ' + Q.need : 'DEFEAT THE GRIM REAPER') : G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
     hudWrap(txt, 26).slice(0, 4).forEach((l, i) => T2(l, cx, by + 14 + i * 8, 2, 1, pal, 'c'));
   } else if (pg === 1) {
     const rank = party.slice().sort((a, b) => hudScore(b) - hudScore(a));

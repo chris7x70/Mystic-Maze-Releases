@@ -136,11 +136,12 @@ const voiceOf = e => VOICE[e.id] || 'mon_default';
 // ---------- damage and death ----------
 function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   const B = e.b;
-  if (e.hc[kind] > 0) return false;
+  const many = opt && opt.many;   // the blows of one Ultimate share an allowance of their own, so the pause between burns does not swallow them
+  if (e.hc[kind] > 0 && !many) return false;
   if (opt && opt.cap) { dmg = Math.round(dmg * (opt.mul || 1)); if (owner && owner.isPlayer && owner.cl.undead && UNDEAD[e.id]) dmg = Math.round(dmg * 1.25); dmg = Math.min(opt.cap, dmg); }   // gear and calling first, then the limit, then whatever the monster is made of
   else if (owner && owner.dmgMul) dmg = Math.round(dmg * owner.dmgMul);
   if (e.boss) dmg = bossDamage(e, dmg, owner, kind);
-  if (kind === 'fire' || kind === 'spike' || kind === 'vent') e.hc[kind] = .5;
+  if (!many && (kind === 'fire' || kind === 'spike' || kind === 'vent')) e.hc[kind] = .5;
   let stunT = 0; if (kind === 'stun') { stunT = .6; kind = 'heavy'; }
   if (e.st === 'dormant') { e.st = 'move'; e.aware = true; }
   if (e.shield > 0) { sfx('block'); G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .15 }); return false; }

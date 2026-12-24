@@ -27,8 +27,8 @@ const Adventure = {
     for (const c of G.W.chests) if (A.done.has(c.id)) c.state = 2;
     for (const s of G.W.secrets) if (G.W.chests.some(c => c.x === s.x && c.y === s.y && c.state)) { s.found = true; }
     for (const l of A.loot) if (!A.done.has(l.id)) { const it = tileItem(G.runes && l.type === 'range' ? 'power' : l.type, l.x, l.y); it.lid = l.id; if (l.q) it.q = l.q; }
-    for (const s of A.sites) if (s.k === 'flame' && A.done.has(s.id)) Adventure.quench(s);
-    A.inSanct = R.at;
+    for (const s of A.sites) if (A.done.has(s.id)) { if (s.k === 'flame') Adventure.quench(s); else if (s.k === 'short') G.t[idx(s.mx, s.my)] = T.FLOOR; else if (s.k === 'calm') Adventure.calm(s); }
+    A.bellT = 0; A.inSanct = R.at;
     G.stageKill = (e, owner) => {
       A.kills++; G.killed++; if (e.mob) A.done.add(e.mob); const xp = QCFG.tierXP[Math.min(5, e.tier)] || 6; if (!e.summoned) { A.xp += xp; G.stageXp = A.xp; if (e.tier >= 3) A.gold += e.tier * 5; }
       if (owner && owner.isPlayer && owner.alive && owner.life) owner.hp = Math.min(owner.maxhp, owner.hp + owner.life);
@@ -54,6 +54,7 @@ const Adventure = {
   lead: () => G.players[G.me],
   regionAt(y) { const A = G.adv; for (const r of A.regions) if (y >= r.y0 - 1 && y <= r.y1) return r; return A.regions[0]; },
   inside: (s, x, y) => x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1,
+  far: (x, y, l) => Math.abs(x - tx(l)) > 48 || Math.abs(y - ty(l)) > 32,
   awake(e) { const l = G.players[G.me]; return Math.abs(e.x - l.x) < 48 * TS && Math.abs(e.y - l.y) < 32 * TS; },
   tick(dt) {
     const A = G.adv, party = G.players.slice(0, 3); A.clock += dt; A.msgT = Math.max(0, A.msgT - dt); A.healT = Math.max(0, A.healT - dt);
@@ -85,9 +86,10 @@ const Adventure = {
   },
   pack6: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_',
   zip(S) { let o = ''; for (let i = 0; i < S.length; i += 6) { let v = 0; for (let k = 0; k < 6; k++) if (S[i + k]) v |= 1 << k; o += Adventure.pack6[v]; } return o; },
-  unpack(s) { const S = new Uint8Array(ADV.w * ADV.h); for (let c = 0; c < s.length; c++) { const v = Adventure.pack6.indexOf(s[c]); for (let k = 0; k < 6; k++) if (v >> k & 1) S[c * 6 + k] = 1; } return S; },
+  unpack(s) { const S = new Uint8Array(MW * MH); for (let c = 0; c < s.length; c++) { const v = Adventure.pack6.indexOf(s[c]); for (let k = 0; k < 6; k++) if (v >> k & 1) S[c * 6 + k] = 1; } return S; },
 
   // ---------- monsters appear as you come near, never next to you ----------
+  crowd: () => 1,   // how many living people play: more of them means more to fight. Fixed when a fight begins, so nobody who joins changes it
   toughness(reg) { return DIFFS[G.adv.run.diff].hp * (1 + .06 * reg) * (1 + .08 * Math.min(10, Expedition.hero.fw.advs || 0)); },
   wake(x, y, reg) {
     const A = G.adv;
@@ -113,23 +115,31 @@ const Adventure = {
       A.enc = null; for (const s of E.shut) setTile(s.x, s.y, s.was); E.win(); return;
     }
     if (!m || !Adventure.inside(m, x, y) || y > m.y1 - 1 || A.done.has(m.id)) return;
-    if (reg.k === 'ambush') { const deep = reg.i / A.plan.last, w = n => ({ ids: deep < .5 ? ['skeleton', 'zombie', 'bat'] : ['ghost', 'zombie', 'vampire', 'skeleton'], n }); Adventure.seal(m, [w(4), w(5), ...(A.run.diff ? [w(6)] : [])], 'THE TOMB SEALS BEHIND YOU!', () => { Adventure.solve(m, 'THE DEAD LIE STILL. THE WAY IS OPEN!'); Adventure.spill(m, 1); }); }
-    else if (reg.k === 'keeper') Adventure.seal(m, [{ keeper: m.boss }], KEEPERS[m.boss][1] + ' AWAKENS!', () => { Adventure.solve(m, 'THE GATEKEEPER HAS FALLEN!'); Adventure.spill(m, 2); });
-    else if (reg.k === 'boss') Adventure.seal(m, [{ boss: 1 }], null, () => { A.done.add(m.id); A.bosses++; A.winT = 5; Adventure.spill(m, 3); announce('THE CRYPT IS FREE!', 4); });
+    const f = Adventure.fight(m); if (f) Adventure.seal(m, ...f);
+  },
+  // who waits in this room and what winning brings: [waves, warning, victory, rules]. Also used to rebuild a fight that was saved half way
+  fight(s) {
+    const A = G.adv;
+    if (s.k === 'ambush') { const deep = s.reg / A.plan.last, w = n => ({ ids: deep < .5 ? ['skeleton', 'zombie', 'bat'] : ['ghost', 'zombie', 'vampire', 'skeleton'], n }); return [[w(4), w(5), ...(A.run.diff ? [w(6)] : [])], 'THE TOMB SEALS BEHIND YOU!', () => { Adventure.solve(s, 'THE DEAD LIE STILL. THE WAY IS OPEN!'); Adventure.spill(s, 1); }]; }
+    if (s.k === 'keeper') return [[{ keeper: s.boss }], KEEPERS[s.boss][1] + ' AWAKENS!', () => { Adventure.solve(s, 'THE GATEKEEPER HAS FALLEN!'); Adventure.spill(s, 2); }];
+    if (s.k === 'boss') return [[{ boss: 1 }], null, () => { A.done.add(s.id); A.bosses++; A.winT = 5; Adventure.spill(s, 3); if (A.run.contract === 'bell') { for (const e of G.enemies) G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .5 }); G.enemies = []; } announce(A.run.contract === 'bell' ? 'THE BELL OF ASH IS SILENT!' : 'THE CRYPT IS FREE!', 4); }];
+    if (s.k === 'curse') return [[{ ids: ['ghost', 'skeleton', 'zombie'], n: 4 }, { ids: ['ghost', 'vampire', 'zombie'], n: 5 }], 'YOUR MAGIC FADES. SURVIVE!', () => { A.done.add(s.id); announce('THE CURSE IS BROKEN!', 2.5); Adventure.drop(s.mx * TS + 8, (s.my + 1) * TS + 8, { k: 'gear', id: Adventure.rollGear(true) }); Adventure.spill(s, 2); A.xp += 60; }, { curse: 1 }];
+    if (s.k === 'relic') return [[{ ids: ['skeleton', 'zombie'], n: 4 }, { ids: ['skeleton', 'ghost', 'vampire'], n: 5 }], 'THE KINGS GUARD RISES!', () => { A.done.add(s.id); Adventure.fulfilled(); A.xp += 80; Adventure.spill(s, 2); }];
+    return null;
   },
   seal(s, waves, text, win, o) {
     const A = G.adv, shut = [s.south].map(q => ({ x: q.x, y: q.y, was: tileAt(q.x, q.y) })), p = Adventure.lead();
     for (const q of G.players.slice(0, 3)) if (!Adventure.inside(s, tx(q), ty(q))) { q.x = q.px = q.safeX = p.x; q.y = q.py = q.safeY = p.y; q.aiPath = null; }   // nobody is left outside
     for (const q of shut) setTile(q.x, q.y, T.SEAL); sfx('gate'); for (let y = s.y0 - 1; y <= s.y1 + 1; y++) for (let x = s.x0 - 1; x <= s.x1 + 1; x++) { G.seen[idx(x, y)] = 1; if (G.redrawTile) G.redrawTile(x, y); }   // the whole room is lit: you see what you face
     G.enemies = G.enemies.filter(e => Math.hypot(e.x - p.x, e.y - p.y) < 20 * TS || !e.mob || (A.mobs.find(m => m.n === e.mob).up = false));
-    A.enc = Object.assign({ s, waves, wave: 0, foes: [], t: 0, shut, win }, o || {}); if (text) announce(text, 2.5); Adventure.nextWave();
+    A.enc = Object.assign({ s, waves, crowd: Adventure.crowd(), wave: 0, foes: [], t: 0, shut, win }, o || {}); if (text) announce(text, 2.5); Adventure.nextWave();
   },
   nextWave() {
-    const A = G.adv, E = A.enc, s = E.s, w = E.waves[E.wave++], p = Adventure.lead(); E.t = 0; G.hpMul = Adventure.toughness(s.reg);
+    const A = G.adv, E = A.enc, s = E.s, w = E.waves[E.wave++], p = Adventure.lead(); E.t = 0; G.hpMul = Adventure.toughness(s.reg) * (1 + .1 * ((E.crowd || 1) - 1));
     const spots = []; for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) if (tileAt(x, y) === T.FLOOR && Math.abs(x - tx(p)) + Math.abs(y - ty(p)) > 3) spots.push([x, y]); mrand.shuffle(spots);
     if (w.boss) { G.hpMul *= BULK.boss[A.run.diff]; const e = spawnBoss(3, s.mx, s.y0 + 2, false); if (e) E.foes.push(e); return; }
-    if (w.keeper !== undefined) { G.hpMul *= BULK.keeper[A.run.diff]; const e = spawnEnemy(KEEPERS[w.keeper][0], s.mx, s.y0 + 1, true); if (e) { e.guardian = true; e.aware = true; e.st = 'move'; E.foes.push(e); } return; }
-    for (let i = 0; i < w.n && spots.length; i++) { const [x, y] = spots.pop(), e = spawnEnemy(mrand.pick(w.ids), x, y, false); if (e) { e.aware = true; e.st = 'move'; E.foes.push(e); } }
+    if (w.keeper !== undefined) { G.hpMul *= BULK.keeper[A.run.diff] * (A.done.has('bells') ? .6 : 1); const e = spawnEnemy(KEEPERS[w.keeper][0], s.mx, s.y0 + 1, true); if (e) { e.guardian = true; e.aware = true; e.st = 'move'; E.foes.push(e); } return; }
+    for (let i = 0; i < w.n + (E.crowd || 1) - 1 && spots.length; i++) { const [x, y] = spots.pop(), e = spawnEnemy(mrand.pick(w.ids), x, y, false); if (e) { e.aware = true; e.st = 'move'; E.foes.push(e); } }
     if (E.wave > 1) announce('WAVE ' + E.wave + ' OF ' + E.waves.length, 1.6);
   },
 
@@ -137,8 +147,8 @@ const Adventure = {
   doors(p, x, y) {
     if (!p.wantX && !p.wantY) return; const A = G.adv, a = x + DX[p.dir], b = y + DY[p.dir], t = tileAt(a, b); if (t !== T.DOOR && t !== T.SEAL) return;
     const d = A.doors.find(q => q.x === a && q.y === b);
-    if (d) { if (A.keys.has(d.key)) { A.keys.delete(d.key); Adventure.open(d, d.label === 'SILVER KEY' ? 'THE VAULT IS OPEN!' : 'THE ANCIENT DOOR OPENS!'); } else if (!(p.lockT > G.time)) { p.lockT = G.time + 1.6; sfx('locked'); Adventure.say('NEEDS THE ' + d.label); } }
-    else if (!(p.lockT > G.time)) { p.lockT = G.time + 1.6; sfx('locked'); Adventure.say(A.enc ? 'SEALED' : a === A.regions[A.plan.last - 1].gate.x && b === A.regions[A.plan.last - 1].gate.y ? 'FULFIL YOUR CONTRACT FIRST' : 'SEALED BY MAGIC'); }
+    if (d) { if (A.keys.has(d.key)) { A.keys.delete(d.key); if (d.twin) A.done.add('spent'); Adventure.open(d, d.name ? d.name + ' IS OPEN!' : d.label === 'SILVER KEY' ? 'THE VAULT IS OPEN!' : 'THE ANCIENT DOOR OPENS!'); } else if (!(p.lockT > G.time)) { p.lockT = G.time + 1.6; sfx('locked'); Adventure.say(d.twin && A.done.has('spent') ? 'THE KEY IS SPENT' : 'NEEDS THE ' + d.label); } }
+    else if (!(p.lockT > G.time)) { p.lockT = G.time + 1.6; sfx('locked'); Adventure.say(A.enc ? 'SEALED' : A.sites.some(s => s.k === 'short' && s.mx === a && s.my === b) ? 'IT OPENS FROM THE OTHER SIDE' : a === A.regions[A.plan.last - 1].gate.x && b === A.regions[A.plan.last - 1].gate.y ? 'FULFIL YOUR CONTRACT FIRST' : 'SEALED BY MAGIC'); }
   },
   push(p, x, y, reg, dt) {
     const A = G.adv, m = reg.main; if (reg.k !== 'stones' || A.done.has(m.id)) return; const d = p.dir, a = x + DX[d], b = y + DY[d];
@@ -153,6 +163,16 @@ const Adventure = {
     if (m.goals.every(([gx, gy]) => tileAt(gx, gy) === T.BLOCK)) Adventure.solve(m, 'THE STONES SETTLE. THE WAY IS OPEN!'); return true;
   },
   setStones(s, solved) { for (const [x, y] of s.now || s.boxes) setTile(x, y, T.FLOOR); s.now = (solved ? s.goals : s.boxes).map(q => q.slice()); for (const [x, y] of s.now) setTile(x, y, T.BLOCK); },
+  // a lever that makes the next hall safe to walk; the flames of a crossing stay
+  calm(s) { const q = G.adv.regions[s.reg + 1]; G.W.traps = G.W.traps.filter(t => !(t.y >= q.y0 && t.y <= q.y1 && !t.flame && (t.type === 'spike' || t.type === 'vent'))); },
+  // two bells in the right order weaken the gatekeeper. In the throne room a bell breaks the blow the Reaper is raising
+  ring(o, s) {
+    const A = G.adv, X = o.x * TS + 8, Y = o.y * TS + 8; G.fx.push({ k: 'dust', x: X, y: Y, t: .4 }); sfx('unlock'); G.shake = Math.max(G.shake, .15);
+    if (o.n < 0) { const e = G.enemies.find(e => e.boss && !e.decoy && e.st === 'warn'); if (!e) { A.bellT = A.clock + 4; Adventure.say('RING IT WHEN HE RAISES HIS SCYTHE'); return; } A.bellT = A.clock + 14; e.move = null; e.tele = null; e.st = 'recover'; e.stT = 2.6; e.cdB = 3; announce('THE BELL BREAKS HIS BLOW!', 2); return; }
+    const L = A.lit.bells || (A.lit.bells = []); if (L.includes(o.n)) return; L.push(o.n);
+    if (A.toll[L.length - 1] !== o.n) { A.lit.bells = []; Adventure.say('A FALSE NOTE. THE BELLS FALL SILENT'); sfx('denied'); return; }
+    if (L.length === 2) { A.done.add('bells'); A.xp += 40; announce('THE BELLS AGREE. THE GATEKEEPER WEAKENS!', 3); sfx('secret'); } else Adventure.say('THE ' + o.glyph + ' BELL SINGS');
+  },
   quench(s) { G.W.traps = G.W.traps.filter(t => t.flame !== s.id); },
 
   // ---------- the USE button ----------
@@ -160,16 +180,18 @@ const Adventure = {
   site: id => G.adv.sites.find(s => s.id === id),
   verb(o) {
     const A = G.adv, D = A.done.has(o.site);
-    switch (o.k) { case 'altar': return 'REST'; case 'mural': return 'READ'; case 'brazier': return D ? '' : (A.lit[o.site] || []).includes(o.n) ? (Adventure.site(o.site).variant === 'pattern' ? 'DOUSE' : '') : 'LIGHT'; case 'lever': return D ? '' : o.does === 'stones' ? 'RESET' : 'PULL'; case 'curse': return D || A.enc ? '' : 'ACCEPT THE CURSE'; case 'pedestal': return D || A.enc ? '' : 'TAKE'; case 'cage': return D ? '' : 'OPEN'; } return '';
+    switch (o.k) { case 'altar': return !G.online ? 'REST' : G.me === 0 && !A.done.has('contract') && Adventure.site(o.site).reg === A.plan.last - 1 ? 'OPEN THE LAST GATE' : ''; case 'mural': return 'READ'; case 'brazier': return D ? '' : (A.lit[o.site] || []).includes(o.n) ? (Adventure.site(o.site).variant === 'pattern' ? 'DOUSE' : '') : 'LIGHT'; case 'bell': return o.n < 0 ? (A.enc && A.enc.s.k === 'boss' && !(A.bellT > A.clock) ? 'RING' : '') : A.done.has('bells') || (A.lit.bells || []).includes(o.n) || A.sites.some(s => s.k === 'keeper' && A.done.has(s.id)) ? '' : 'RING'; case 'lever': return D ? '' : o.does === 'stones' ? 'RESET' : 'PULL'; case 'curse': return D || A.enc ? '' : 'ACCEPT THE CURSE'; case 'pedestal': return D || A.enc ? '' : 'TAKE'; case 'cage': return D ? '' : 'OPEN'; } return '';
   },
   interact(p) {
     const A = G.adv, o = Adventure.near(p); if (!o || p.ai) return false; const s = Adventure.site(o.site);
     if (o.k === 'altar') Adventure.openAltar();
     else if (o.k === 'mural') { A.done.add('read' + o.site); Adventure.page(() => ({ title: 'AN OLD INSCRIPTION', info: s.clue, rows: [['CONTINUE', 'THE INSCRIPTION IS KEPT WITH YOUR MAP', Adventure.close]] })); }
     else if (o.k === 'brazier') Adventure.light(s, o.n);
+    else if (o.k === 'bell') Adventure.ring(o, s);
+    else if (o.k === 'lever' && o.does === 'short') { A.done.add(s.id); setTile(s.mx, s.my, T.FLOOR); sfx('door'); announce('A SHORTER WAY OPENS', 2.5); }
+    else if (o.k === 'lever' && o.does === 'calm') { A.done.add(s.id); Adventure.calm(s); sfx('unlock'); announce('SOMEWHERE AHEAD, TRAPS FALL STILL', 2.5); }
     else if (o.k === 'lever') { sfx('unlock'); if (o.does === 'stones') { Adventure.setStones(s); for (const q of G.players.slice(0, 3)) if (solidT(tx(q), ty(q))) { q.x = q.px = (s.south.x) * TS + 8; q.y = q.py = s.y1 * TS + 8; } Adventure.say('THE STONES RETURN'); } else { Adventure.quench(s); Adventure.solve(s, 'THE FLAMES DIE'); } }
-    else if (o.k === 'curse') Adventure.seal(s, [{ ids: ['ghost', 'skeleton', 'zombie'], n: 4 }, { ids: ['ghost', 'vampire', 'zombie'], n: 5 }], 'YOUR MAGIC FADES. SURVIVE!', () => { A.done.add(s.id); announce('THE CURSE IS BROKEN!', 2.5); Adventure.drop(s.mx * TS + 8, (s.my + 1) * TS + 8, { k: 'gear', id: Adventure.rollGear(true) }); Adventure.spill(s, 2); A.xp += 60; }, { curse: 1 });
-    else if (o.k === 'pedestal') Adventure.seal(s, [{ ids: ['skeleton', 'zombie'], n: 4 }, { ids: ['skeleton', 'ghost', 'vampire'], n: 5 }], 'THE KINGS GUARD RISES!', () => { A.done.add(s.id); Adventure.fulfilled(); A.xp += 80; Adventure.spill(s, 2); });
+    else if (o.k === 'curse' || o.k === 'pedestal') Adventure.seal(s, ...Adventure.fight(s));
     else if (o.k === 'cage') { if (G.enemies.some(e => e.site === s.id) || A.mobs.some(m => m.site === s.id && !A.done.has(m.n))) { Adventure.say('THE JAILERS STILL STAND'); sfx('locked'); } else { A.done.add(s.id); setTile(o.x, o.y, T.FLOOR); o.gone = true; Adventure.fulfilled(); A.xp += 80; if (A.run.captive >= 0) floatText(o.x * TS + 8, o.y * TS, 'THE ' + CLASSES[A.run.captive].name + ' IS FREE!', 2); } }
     return true;
   },
@@ -195,7 +217,9 @@ const Adventure = {
   openChest(p, c) {
     if (c.state) return; const A = G.adv; c.state = 2; A.done.add(c.id); addScore(p, 100, true); p.stats.chests++; sfx('chest'); const X = c.x * TS + 8, Y = c.y * TS + 8, r = Math.random(), rel = () => { const [name, gold] = mrand.pick(RELICS); Adventure.drop(X, Y, { k: 'relic', name, gold }); };
     for (let i = 0; i < 3; i++) tileItem('gold', c.x, c.y, true);
-    if (c.kind === 'rich') { Adventure.drop(X, Y, { k: 'gear', id: Adventure.rollGear(true) }); rel(); tileItem('gem', c.x, c.y, true); }
+    if (c.kind === 'arms') Adventure.drop(X, Y, { k: 'gear', id: Adventure.rollGear(true) });
+    else if (c.kind === 'hoard') { rel(); rel(); for (let i = 0; i < 6; i++) tileItem('gold', c.x, c.y, true); }
+    else if (c.kind === 'rich') { Adventure.drop(X, Y, { k: 'gear', id: Adventure.rollGear(true) }); rel(); tileItem('gem', c.x, c.y, true); }
     else if (c.kind === 'secret') { rel(); tileItem('gem', c.x, c.y, true); tileItem('stone', c.x, c.y, true); }
     else if (r < .34) Adventure.drop(X, Y, { k: 'gear', id: Adventure.rollGear(false) }); else if (r < .6) rel(); else if (r < .8) { tileItem('heart', c.x, c.y, true); tileItem('crystal', c.x, c.y, true); } else tileItem(mrand.pick(['power', G.runes ? 'power' : 'range', 'boots', 'haste', 'frenzy', 'stone']), c.x, c.y, true);
   },
@@ -208,7 +232,7 @@ const Adventure = {
     if (A.pack.length >= ADV.pack) { if (!p.ai && !(A.fullT > G.time)) { A.fullT = G.time + 2; say('BACKPACK FULL'); sfx('denied'); } return false; }
     A.pack.push(q); sfx('pick'); say(Adventure.label(q)); return true;
   },
-  sprite(it) { const q = it.q, pal = G.pal; if (q.k === 'key') return Spr.get('key', pal, { k: q.label === 'SILVER KEY' ? 'gold' : 'mystic' }); if (q.k === 'shard') return Spr.get('mstone', pal, { f: Math.floor(G.time * 7) % 4 }); if (q.k === 'relic') return Spr.get('relic', pal); const s = gearById(q.id).slot; return s === 'weapon' ? Spr.get('wicon', pal, { w: 'sword' }) : s === 'armor' ? Spr.get('rune', pal, { k: 'shield' }) : Spr.get('gem', pal); },
+  sprite(it) { const q = it.q, pal = G.pal; if (q.k === 'key') return Spr.get('key', pal, { k: q.label === 'SILVER KEY' ? 'gold' : 'mystic' }); if (q.k === 'shard') return Spr.get('mstone', pal, { f: Math.floor(G.time * 7) % 4 }); if (q.k === 'relic') return Spr.get('relic', pal); const g = gearById(q.id), s = g ? g.slot : 'armor'; return s === 'weapon' ? Spr.get('wicon', pal, { w: 'sword' }) : s === 'armor' ? Spr.get('rune', pal, { k: 'shield' }) : Spr.get('gem', pal); },
 
   // ---------- sanctuaries: everything carried becomes yours, wounds close, the road is saved ----------
   bank(reg) {
@@ -252,8 +276,8 @@ const Adventure = {
     if (A.enc) return A.enc.waves[0].boss ? 'DEFEAT THE GRIM REAPER' : 'SURVIVE';
     if (r.k === 'boss') return 'DEFEAT THE GRIM REAPER';
     if (r.k === 'sanct') return r.i === A.plan.last - 1 && !met ? CONTRACTS[R.contract].tip : r.i === A.plan.last - 1 ? 'THE REAPER WAITS TO THE NORTH' : 'REST AT THE ALTAR, THEN GO NORTH';
-    if (C.gate === 'open' ? A.done.has('r' + (r.i + 1)) : A.done.has(r.gate.id)) return 'THE WAY NORTH IS OPEN';
-    if (r.k === 'key' && A.keys.has('crypt' + r.i)) return 'OPEN THE ANCIENT DOOR'; return C.tip;
+    if (C.gate === 'open' ? A.done.has('r' + (r.i + 1)) : A.done.has(r.gate.id) || (r.alt && A.done.has('r' + (r.i + 1)))) return 'THE WAY NORTH IS OPEN';
+    if (r.k === 'key' && A.keys.has('crypt' + r.i)) return 'OPEN THE ANCIENT DOOR'; const door = r.k === 'key' && A.doors.find(d => d.key === 'crypt' + r.i); if (door) return 'FIND THE ' + door.label; return r.alt ? C.tip + ', OR ' + (r.alt.k === 'bridge' ? 'DARE THE BRIDGE' : 'DARE THE FLAMES') : C.tip;
   },
   // arrows at the screen edge: only for things you have already seen
   marks() { const A = G.adv, r = A.regions[A.reg], out = [], g = r.gate; if (g && G.seen[idx(g.x, g.y)] && !A.enc) out.push([g.x, g.y]); for (const it of G.items) if (it.type === 'quest' && (it.q.k === 'key' || it.q.k === 'shard') && G.seen[idx(Math.floor(it.x / TS), Math.floor(it.y / TS))]) out.push([Math.floor(it.x / TS), Math.floor(it.y / TS)]); return out; },
@@ -311,6 +335,7 @@ const Adventure = {
       if (o.k === 'altar') { r(pal[2], X - 2, Y + 4, 20, 4); r(pal[1], X, Y + 8, 16, 8); r(pal[2], X + 6, Y - 8 + fl, 4, 8); r(pal[2], X + 4, Y - 5 + fl, 8, 3); }
       else if (o.k === 'mural') { r(pal[2], X, Y, 16, 16); r(pal[0], X + 2, Y + 2, 12, 12); for (let i = 0; i < 3; i++) r(pal[2], X + 4, Y + 4 + i * 3, 8 - i % 2 * 3, 1); }
       else if (o.k === 'brazier') { r(pal[1], X + 3, Y + 8, 10, 4); r(pal[1], X + 6, Y + 12, 4, 4); if (lit) ctx.drawImage(Spr.get('fireT', pal, { f: fl }), X, Y - 6); else r(pal[2], X + 4, Y + 7, 8, 1); T2(o.glyph, X + 8, Y + 18, lit ? 2 : 1, 1, pal, 'c'); }
+      else if (o.k === 'bell') { const w = o.n < 0 ? A.bellT > A.clock : (A.lit.bells || []).includes(o.n) || A.done.has('bells'), sw = w ? fl : 0; r(pal[1], X + 1, Y - 5, 14, 2); r(pal[1], X + 1, Y - 5, 2, 20); r(pal[1], X + 13, Y - 5, 2, 20); r(pal[2], X + 6 + sw, Y - 2, 4, 3); r(pal[2], X + 5 + sw, Y + 1, 6, 5); r(pal[2], X + 4 + sw, Y + 6, 8, 2); r(pal[w ? 2 : 1], X + 7 + sw, Y + 8, 2, 2); if (o.n >= 0) T2(o.glyph, X + 8, Y + 18, w ? 2 : 1, 1, pal, 'c'); }
       else if (o.k === 'lever') { r(pal[1], X + 3, Y + 11, 10, 4); r(pal[2], X + (D ? 9 : 5), Y + 3, 2, 9); r(pal[2], X + (D ? 8 : 4), Y + 1, 4, 4); }
       else if (o.k === 'curse') { r(pal[1], X + 1, Y + 9, 14, 6); r(pal[2], X + 3, Y + 7, 10, 2); if (!D) { r(pal[2], X + 5, Y - 3 - fl, 6, 6); r(pal[0], X + 6, Y - 1 - fl, 1, 2); r(pal[0], X + 9, Y - 1 - fl, 1, 2); } }
       else if (o.k === 'pedestal') { r(pal[1], X + 1, Y + 9, 14, 6); r(pal[2], X, Y + 8, 16, 2); if (!D) ctx.drawImage(Spr.get('rune', pal, { k: 'shield' }), X, Y - 8 - fl); }
@@ -326,6 +351,7 @@ const Adventure = {
     for (let i = 0; i < ADV.pack; i++) { const X = x + 10 + i * 22, q = A.pack[i]; hudBox(X, y + 6, 20, 20, pal, !!q); if (q) ctx.drawImage(Adventure.sprite({ q }), X + 2, y + 8); }
     T2('CARRIED ' + A.gold + ' GOLD', x + 10, y + 31, 2, 1, pal); T2('SECURED ' + A.run.gold, x + 10, y + 40, 1, 1, pal);
     if (A.keys.size) { ctx.drawImage(Spr.get('key', pal, { k: 'gold' }), x + 140, y + 30); T2('x' + A.keys.size, x + 158, y + 36, 2, 1, pal); }
+    if (G.online) return;   // battle orders are not part of co-op yet
     rectF(pal[1], x + 204, y + 6, 1, 38); T2('ORDER', x + 252, y + 6, 1, 1, pal, 'c'); orderPix(ORDERS[G.order], x + 244, y + 16, 2, (a, b, w, h) => rectF(pal[2], a, b, w, h)); T2(ORDERS[G.order], x + 252, y + 36, 2, 1, pal, 'c');
   },
   drawMap() {
@@ -338,7 +364,7 @@ const Adventure = {
     const col = (x, L) => { let y = 70; L.forEach(([h, v]) => { T2(h, x, y, s.gold, 2, s.pal, 'c'); const W = wrap(v, 262).slice(0, 7); W.forEach((l, i) => T2(l, x, y + 20 + i * 18, s.l, 2, s.pal, 'c')); y += 34 + W.length * 18; }); };
     panel(16, 52, 284, 440, s); panel(468, 52, 284, 440, s);
     col(158, [['YOUR CONTRACT', CONTRACTS[R.contract].desc], [A.done.has('contract') ? 'FULFILLED' : 'NOT YET DONE', R.contract === 'shards' ? (A.shards || R.shards || 0) + ' OF 3 SHARDS' : A.done.has('contract') ? CONTRACTS[R.contract].done : CONTRACTS[R.contract].tip], ['NOW', Adventure.objective()], ['TIME', Adventure.clockText() + '   FALLS ' + R.falls]]);
-    const clue = A.regions[A.reg].main, keys = [...A.keys].map(q => q.startsWith('silver') ? 'SILVER KEY' : 'CRYPT KEY');
+    const clue = A.regions[A.reg].main, keys = [...A.keys].map(q => (A.doors.find(d => d.key === q) || { label: 'KEY' }).label);
     col(610, [['CARRIED', A.gold + ' GOLD, ' + A.pack.length + ' OF ' + ADV.pack + ' ITEMS'], ['SECURED', R.gold + ' GOLD, ' + R.items + ' ITEMS'], ['KEYRING', keys.join(', ') || 'EMPTY'], ...(clue && clue.clue && A.done.has('read' + clue.id) ? [['INSCRIPTION', clue.clue.join(' ')]] : [])]);
     T2('ANY BUTTON: BACK', 610, 470, s.dim, 2, s.pal, 'c');
   }

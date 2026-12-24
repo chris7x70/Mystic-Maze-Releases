@@ -65,7 +65,18 @@ function drawStaticTile(c, t, pal, x, y, exitOpen) {
     default: c.drawImage(S('floor', { v }), X, Y);
   }
 }
+// A long dungeon is drawn in pieces of 16 by 16 tiles, made when they come into view; the ones left longest ago are given back
+function chunkLayer() {
+  const N = 16, S = N * TS, live = new Map(), old = [], cols = Math.ceil(MW / N), g_ = G;
+  const paint = (c, x, y) => { if (!g_.seen || g_.seen[idx(x, y)]) { c.save(); c.translate(-((x / N) | 0) * S, -((y / N) | 0) * S); drawStaticTile(c, g_.t, g_.pal, x, y, g_.exitOpen); c.restore(); } };
+  const fill = (e, k) => { e.g.clearRect(0, 0, S, S); const X = k % cols * N, Y = ((k / cols) | 0) * N; for (let y = Y; y < Math.min(MH, Y + N); y++) for (let x = X; x < Math.min(MW, X + N); x++) paint(e.g, x, y); };
+  const get = k => { let e = live.get(k); if (e) { live.delete(k); live.set(k, e); return e; } e = old.pop(); if (!e) { const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; e = { c, g }; } live.set(k, e); fill(e, k); if (live.size > 20) { const f = live.keys().next().value; old.push(live.get(f)); live.delete(f); } return e; };
+  G.layer = { width: MW * TS, height: MH * TS, live, draw(c, x0, y0, w, h) { for (let y = Math.max(0, Math.floor(y0 / S)); y * S < Math.min(MH * TS, y0 + h); y++) for (let x = Math.max(0, Math.floor(x0 / S)); x * S < Math.min(MW * TS, x0 + w); x++) c.drawImage(get(y * cols + x).c, x * S, y * S); } };
+  G.redrawTile = (x, y) => { const e = live.get(((y / N) | 0) * cols + ((x / N) | 0)); if (e) paint(e.g, x, y); };
+  G.redrawAll = () => { for (const [k, e] of live) fill(e, k); };
+}
 function initLayer() {
+  if (G.adv) return chunkLayer();
   const l = document.createElement('canvas'); l.width = MW * TS; l.height = MH * TS; const lc = l.getContext('2d'); lc.imageSmoothingEnabled = false;
   G.layer = l; G.lctx = lc;
   G.redrawTile = (x, y) => { if (!G.seen || G.seen[idx(x, y)]) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };   // in an adventure only what the party has seen is ever drawn
@@ -137,7 +148,7 @@ function drawGame() {
   c.save(); c.beginPath(); c.rect(0, OY, VW, AH * TS); c.clip(); c.translate(0, OY); c.scale(z, z); c.translate(-cx0, -cy0);
   if (G.shake > 0 && DISP.shake !== 0) { const k = 4 * (DISP.shake === undefined ? 1 : DISP.shake) + (G.shake > .2 && DISP.shake !== .5 ? 2 : 0); c.translate(Math.round((Math.random() - .5) * k), Math.round((Math.random() - .5) * k)); }
   const vw = VW / z, vh = AH * TS / z, big = G.layer.width > VW || G.layer.height > AH * TS, see = (x, y) => !big || (x * TS > cx0 - 24 && y * TS > cy0 - 24 && x * TS < cx0 + vw + 8 && y * TS < cy0 + vh + 8 && (!G.seen || G.seen[idx(x, y)]));
-  if (big) c.drawImage(G.layer, cx0, cy0, vw, vh, cx0, cy0, vw, vh); else c.drawImage(G.layer, 0, 0);
+  if (G.layer.draw) G.layer.draw(c, cx0, cy0, vw, vh); else if (big) c.drawImage(G.layer, cx0, cy0, vw, vh, cx0, cy0, vw, vh); else c.drawImage(G.layer, 0, 0);
   const S = (n, o) => Spr.get(n, pal, o);
   // torches & dynamic wall objects
   for (const t of G.W.torches) if (see(t.x, t.y) && G.t[idx(t.x, t.y)] === T.WALL) c.drawImage(S('torch', { f: Math.floor(G.time * 6 + t.ph) % 3 }), t.x * TS, t.y * TS);

@@ -190,7 +190,7 @@ function setupBossFight(G) {
 function drawPartyHUD() {
   const pal = G.pal, left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), ss = left % 60;
   rectF(pal[0], 0, 0, VW, HUDH); rectF(pal[1], 0, HUDH - 2, VW, 2);
-  T2(G.adv ? Adventure.clockText() : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 6, left <= 30 && Math.floor(G.time * 3) % 2 ? 1 : 2, 3, pal, 'c');
+  T2(G.online && !G.adv ? Math.floor(G.time / 60) + ':' + String(Math.floor(G.time) % 60).padStart(2, '0') : G.adv ? Adventure.clockText() : Math.floor(left / 60) + ':' + (ss < 10 ? '0' : '') + ss, 384, 6, left <= 30 && Math.floor(G.time * 3) % 2 ? 1 : 2, 3, pal, 'c');
   [0, 160, 458].forEach((x, i) => {
     const p = G.players[i], me = i === G.me;
     if (me) rectF(pal[1], x + 2, 1, 148, 28);
@@ -200,7 +200,7 @@ function drawPartyHUD() {
     rectF(pal[0], x + 6, 26, 138, 3); rectF(pal[2], x + 7, 27, Math.round(136 * p.mana / 100), 1);
   });
   T2('ORDER', 620, 3, 1, 1, pal); T2(ORDERS[G.order], 620, 13, 2, 2, pal); orderPix(ORDERS[G.order], 706, 8, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h));
-  const Q = G.goal, O = OBJ[G.stage.type], line = G.adv ? Adventure.objective() : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
+  const Q = G.goal, O = OBJ[G.stage.type], line = G.online && !G.adv ? (Q.need > 1 ? 'MONSTERS ' + Q.have + ' OF ' + Q.need : 'THE GRIM REAPER') : G.adv ? Adventure.objective() : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
   rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
 }
 function drawStageGround() {

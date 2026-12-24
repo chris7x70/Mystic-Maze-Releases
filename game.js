@@ -407,7 +407,7 @@ function trapStep(tr, dt) {
 function updateTraps(dt) {
   const lead = G.players[G.me];
   for (const tr of G.W.traps) {
-    if (G.adv && (Math.abs(tr.x - tx(lead)) > 48 || Math.abs(tr.y - ty(lead)) > 32)) continue;   // in a large dungeon only the traps around the party run
+    if (G.adv && Adventure.far(tr.x, tr.y, lead)) continue;   // in a large dungeon only the traps around the party run
     if (tr.type === 'fall') {
       if (tr.s === undefined) tr.s = 'solid';
       if (tr.s === 'solid') { for (const p of G.players) if (p.alive && !p.escaped && tx(p) === tr.x && ty(p) === tr.y) { tr.s = 'cracking'; tr.t = .9; sfx('spike'); } for (const e of G.enemies) if (e.sz >= 2 && tx(e) === tr.x && ty(e) === tr.y) { tr.s = 'cracking'; tr.t = .9; } }
@@ -697,7 +697,7 @@ function aiControl(p, dt) {
 // ---------- new game / update ----------
 function newGame(o) {
   const seed = o.seed >>> 0 || ((Math.random() * 4294967295) >>> 0);
-  if (o.adv) setDims(ADV.w, ADV.h); else setDims(AW, AH);
+  if (o.adv) setDims(ADV.w, AdvGen.height(o.adv.contract)); else setDims(AW, AH);
   const W = o.adv ? AdvGen.build(o.adv) : genWorld(seed);
   const runes = o.runes === undefined ? RULESET.power : !!o.runes;
   if (!o.adv) shapeWorld(W, o.stage ? OBJ[o.stage.type].family : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);

@@ -1,7 +1,7 @@
 // Online layer: Supabase auth (anonymous, or an email account), profile/level, leaderboard, and a self-healing Realtime room channel.
 // Only the public (publishable) key lives here; the database rules (RLS) keep each player's data theirs.
 const ONLINE = (() => {
-  const URL = 'https://klebcacwefvarnklppmx.supabase.co', KEY = 'sb_publishable_Tqh9RHCM6H5J-7DhDSGO9g_jfz4rxOa';
+  const { url: URL, key: KEY } = window.SETTINGS.account;
   const LS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, LSET = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
   let sess = null; try { sess = JSON.parse(LS('mm_sess') || 'null'); } catch (e) { }
   const O = { state: 'offline', profile: null, err: '' };           // state: offline | connecting | ready
@@ -51,7 +51,7 @@ const ONLINE = (() => {
   O.setName = async n => { n = (n || 'WARRIOR').trim().slice(0, 12) || 'WARRIOR'; LSET('mm_name', n); if (O.profile) { O.profile.name = n; try { await db('profiles?id=eq.' + sess.uid, { method: 'PATCH', body: { name: n, updated_at: new Date().toISOString() } }); } catch (e) { } } };
   O.levelOf = xp => Math.floor(Math.sqrt(xp / 120)) + 1;
   // ---------- email account ----------
-  const PAGE_URL = 'https://mystic-maze.vercel.app/account.html';      // where the links in the emails land
+  const PAGE_URL = (window.SETTINGS.site || 'https://mystic-maze.vercel.app') + '/account.html';      // where the links in the emails land
   const mail = path => path + '?redirect_to=' + encodeURIComponent(PAGE_URL);
   const signedIn = async j => { keep(j); O.expired = false; O.profile = null; O.state = 'offline'; await O.connect(); };
   O.account = () => sess && sess.email ? { email: sess.email, uid: sess.uid } : null;
