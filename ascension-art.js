@@ -60,6 +60,7 @@ function drawAscGround() {
       if (up > 0) { const h = Math.round(14 * up); if (f.w === 'ice') { for (const s of [-4, 1, 5]) { rectF(pal[1], X + s - 1, Y + 6 - h + Math.abs(s), 3, h - Math.abs(s) + 1); rectF(pal[2], X + s, Y + 3 - h + Math.abs(s), 1, h); } } else if (f.w === 'root') { for (const s of [-4, 3]) { rectF(pal[1], X + s, Y + 5 - h, 3, h); rectF(pal[2], X + s, Y + 5 - h, 1, h); rectF(pal[2], X + s + (s < 0 ? -2 : 3), Y + 6 - h, 2, 1); } } else if (f.w === 'soul') { rectF(pal[1], X - 3, Y + 6 - h * 1.5, 6, h * 1.5); rectF(pal[2], X - 1, Y + 3 - h * 1.5, 2, h * 1.5); } else { rectF(pal[1], X - 5, Y + 2 - h * .6, 5, 5); rectF(pal[2], X - 4, Y + 1 - h * .6, 3, 2); rectF(pal[1], X + 2, Y + 4 - h, 4, 4); rectF(pal[2], X + 3, Y + 3 - h, 2, 1); } }
     }
   }
+  if (G.legend) drawLegends(pal);
   for (const w of G.wards || []) {
     const x = Math.round(w.x), y = Math.round(w.y);
     if (w.k === 'vortex') { for (let k = 0; k < 18; k++) { const q = G.time * 9 + k * .7, r = w.r * (.25 + .75 * k / 18); rectF(pal[k % 3 ? 1 : 2], x + Math.cos(q) * r, y + Math.sin(q) * r * .7, 3, 1 + (k & 1)); } }

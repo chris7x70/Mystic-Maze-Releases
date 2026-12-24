@@ -142,22 +142,22 @@ function updateVersus(dt) {
   if (Input.pressed('block') && U.vsT > VS_SKIP) { U.screen = 'game'; }
 }
 function drawVersus() {
-  const pal = G.pal, t = U.vsT, mode = MODES.find(m => m.id === G.mode) || MODES[0];
+  const pal = G.pal, t = U.vsT, quest = G.stage && !G.adv ? OBJ[G.stage.type] : null, mode = quest ? { name: quest.name, desc: quest.tip } : MODES.find(m => m.id === G.mode) || MODES[0], who = quest ? G.players.slice(0, 3) : G.players;
   rectF(pal[0], 0, 0, VW, VH);
   for (let i = 0; i < 70; i++) { const x = (i * 97 + Math.floor(t * 12 * (1 + i % 3))) % VW, y = (i * 53) % VH; rectF(pal[1], x, y, 2, 2); }   // drifting embers
   rectF(pal[1], 0, 96, VW, 2); rectF(pal[1], 0, VH - 96, VW, 2);
   if (G.quick && U.series && U.series.n > 1) T2('ROUND ' + U.series.r + ' OF ' + U.series.n, VW / 2, 16, 1, 2, pal, 'c');
   T2(mode.name, VW / 2, 44, 2, 3, pal, 'c');
   T2(WORLDS[G.worldIdx].name, VW / 2, 76, 1, 2, pal, 'c');
-  const cw = 168, gap = 12, x0 = (VW - (cw * 4 + gap * 3)) / 2, y0 = 148, ch = 240;
-  G.players.forEach((p, i) => {
+  const cw = 168, gap = 12, x0 = (VW - (cw * who.length + gap * (who.length - 1))) / 2, y0 = 148, ch = 240;
+  who.forEach((p, i) => {
     const e = Math.min(1, Math.max(0, (t - .12 - i * .16) / .35)), k = 1 - (1 - e) * (1 - e);
     if (e <= 0) return;
     const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), me = !G.tv && p.id === (G.me || 0);
     ctx.globalAlpha = k;
     rectF(me ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6);
     rectF(PCOL[p.id], x + 3, y + 3, cw - 6, 22);
-    T2(me ? 'YOU' : p.ai ? 'CPU' : 'P' + (p.id + 1), x + cw / 2, y + 8, 0, 2, pal, 'c');
+    T2(me ? 'YOU' : quest ? 'COMPANION' : p.ai ? 'CPU' : 'P' + (p.id + 1), x + cw / 2, y + 8, 0, 2, pal, 'c');
     rectF(pal[1], x + 30, y + 36, cw - 60, cw - 60);
     const bob = Math.floor(t * 3) % 2;
     ctx.drawImage(Spr.get('warrior', [pal[0], PCOL[p.id], pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: bob }), x + 36, y + 42 - bob * 2, cw - 72, cw - 72);

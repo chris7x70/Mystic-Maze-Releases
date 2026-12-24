@@ -155,7 +155,7 @@ function drawFallen() {
     if (p.team !== 0 || p.alive || p.escaped || (p.revived || 0) >= 1) continue;
     const x = Math.round(p.x), y = Math.round(p.y);
     rectF(pal[0], x - 4, y - 8, 9, 13); rectF(pal[1], x - 3, y - 7, 7, 11); rectF(pal[2], x - 1, y - 6, 3, 9); rectF(pal[2], x - 3, y - 3, 7, 3);   // a small grave cross
-    if (p.revT > 0) { const k = Math.min(1, p.revT / 2); rectF(pal[0], x - 9, y + 7, 19, 5); rectF(pal[1], x - 8, y + 8, 17, 3); rectF(pal[2], x - 8, y + 8, Math.round(17 * k), 3); }
+    if (p.revT > 0) { const k = Math.min(1, p.revT / (p.revNeed || 2)); rectF(pal[0], x - 9, y + 7, 19, 5); rectF(pal[1], x - 8, y + 8, 17, 3); rectF(pal[2], x - 8, y + 8, Math.round(17 * k), 3); }
     else if (fl) rectF(pal[2], x - 1, y - 12, 3, 2);
   }
 }

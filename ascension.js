@@ -80,6 +80,7 @@ function castGuard(p, D) {
   }
 }
 function letGo(p) { // Soul Guard answers with what it took
+  if (p.tl) Legends.release(p);
   if (DEFENSES[p.cls].k !== 'soul' || !(p.gSoul >= 4)) { p.gSoul = 0; return; }
   const n = Math.min(40, Math.round(p.gSoul)), rad = powerOf(p) >= 5 ? 2 : 1; p.gSoul = 0;
   const atk = guardBlow(p, n); atk.dm = Math.min(40, n); atk.dr = Math.min(30, n); hitArea(atk, areaTiles(tx(p), ty(p), rad), p.x, p.y);
@@ -87,14 +88,14 @@ function letGo(p) { // Soul Guard answers with what it took
 }
 // guard paid for a blow; an empty guard breaks
 function payGuard(t, n, by) {
-  t.shieldE -= n; t.guardT = CFG.guardDelay; if (t.shieldE > 0) return true;
+  if (t.tl && t.tl.block) n *= 1 - t.tl.block; t.shieldE -= n; t.guardT = CFG.guardDelay; if (t.shieldE > 0) return true;
   t.shieldE = 0; t.shieldBreak = 2.2; t.blocking = false; t.gSoul = 0; t.frozen = Math.max(t.frozen, .5); interruptCharge(t); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); dislodgeStone(t, by); return false;
 }
 // whoever stands where a blow came from
 const strikerAt = (owner, sx, sy) => owner || G.enemies.find(e => Math.abs(e.x - sx) < 5 && Math.abs(e.y - sy) < 5) || null;
 // a Paladin between you and the blow takes it on the shield
 function shelter(t, sx, sy) {
-  return G.players.find(p => p !== t && allied(p, t) && p.alive && !p.escaped && holds(p, 'fort') && Math.hypot(p.x - t.x, p.y - t.y) <= 2.3 * TS && DX[p.dir] * (t.x - p.x) + DY[p.dir] * (t.y - p.y) < 0 && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) > 0);
+  return G.players.find(p => p !== t && allied(p, t) && p.alive && !p.escaped && holds(p, 'fort') && (Legends.covers(p, t) || Math.hypot(p.x - t.x, p.y - t.y) <= 2.3 * TS && DX[p.dir] * (t.x - p.x) + DY[p.dir] * (t.y - p.y) < 0 && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) > 0));
 }
 // called from hurt() by way of defend(): the damage that gets through
 function guardAgainst(t, dmg, sx, sy, owner, cat) {
@@ -133,12 +134,14 @@ function guardShot(p, q) {
   if (D.k === 'flame') { cost(1); sfx('fire'); burst(); return 2; }
   if (!isFront(p, q.x, q.y) || !(D.k === 'mirror' || D.k === 'royal' && perfect)) return 0;
   cost(1); sfx(perfect ? 'perfect_block' : 'block'); if (q.reflected) { burst(); return 2; }   // one reflection only
-  const seek = D.k === 'mirror' && perfect;
+  sendBack(p, q, D.k === 'mirror' && perfect); return 1;
+}
+function sendBack(p, q, seek) {
   q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p';
   if (q.a) { const ab = Object.assign({}, q.a.ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0, leg: 0 }), k = seek ? 1.25 : 1, up = (v, i) => Math.min(ab.cap ? ab.cap[i] : CFG.directCap, Math.round(v * k)); q.a = Object.assign({}, q.a, { own: p, hit: new Set(), ab, dm: up(q.a.dm, 0), dr: up(q.a.dr, 1), U: undefined }); q.a.dir = (q.a.dir + 2) % 4 + (q.a.dir & 4); }
   else if (seek) q.dmg += 1;
   if (seek && powerOf(p) >= 5) q.home = 3;
-  floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 }); return 1;
+  floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 });
 }
 function guardTimers(p, dt) {
   if (p.gCd > 0) p.gCd = Math.max(0, p.gCd - dt); if (p.gPulse > 0) p.gPulse = Math.max(0, p.gPulse - dt);
@@ -154,7 +157,7 @@ function updateGuards(dt) {
       const half = powerOf(p) >= 5 ? 26 : 12;
       for (let i = G.projs.length - 1; i >= 0; i--) { const q = G.projs[i]; if (!foreign(p, q)) continue; const rx = q.x - p.x, ry = q.y - p.y, along = rx * DX[p.dir] + ry * DY[p.dir], side = Math.abs(rx * DY[p.dir]) + Math.abs(ry * DX[p.dir]);
         if (along < 3 || along > 20 || side > half || q.vx * DX[p.dir] + q.vy * DY[p.dir] >= 0 || !sightClear(tx(p), ty(p), tx(q), ty(q))) continue;
-        G.projs.splice(i, 1); G.fx.push({ k: 'el', x: q.x, y: q.y, c: 5, r: 3, t: .35, d: .35 }); sfx('block'); if (!payGuard(p, DEFENSES[5].hit * .7 * thrift(p), q.own)) break; }
+        if (p.tl && p.tl.reflect && !q.reflected && Math.random() < p.tl.reflect) sendBack(p, q, false); else G.projs.splice(i, 1); G.fx.push({ k: 'el', x: q.x, y: q.y, c: 5, r: 3, t: .35, d: .35 }); sfx('block'); if (!payGuard(p, DEFENSES[5].hit * .7 * thrift(p), q.own)) break; }
     }
     if (holds(p, 'flame') && !(p.gPulse > 0)) {
       const atk = guardBlow(p, powerOf(p) >= 5 ? 7 : 5, { fire: 1 }); for (const e of hostiles(p)) if (Math.hypot(e.x - p.x, e.y - p.y) < 14 + hwOf(e) && sightClear(tx(p), ty(p), tx(e), ty(e))) strike(atk, e, p.x, p.y);

@@ -106,10 +106,10 @@ function strike(atk, e, sx, sy, amount) {
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
   if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
-  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {};
-  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: atk.mul, cap: left === undefined ? ab.cap[e.isPlayer ? 1 : 0] : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
+  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = own && own.tl && left === undefined ? Legends.power(own, atk, e) : 1; if (k > 1 && !ab.cap) d = Math.round(d * k);
+  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
-  G.lastHit = { dmg: d, id: ab.id, t: G.time };
+  G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl) Legends.landed(own, atk, e);
   if (atk.U) atk.U.out.set(e, (atk.U.out.get(e) || 0) + Math.min(left, Math.max(1, Math.round(d * (atk.mul || 1)))));
   if (ab.rank >= 3 && ab.kit !== undefined && !atk.U) G.fx.push({ k: 'el', x: e.x, y: e.y, c: ab.kit, r: ab.rank, t: .35, d: .35 });   // its element, from rank 3
   if ((typeof DISP === 'undefined' || DISP.dnum !== 0) && d >= 1) G.fx.push({ k: 'text', x: e.x + (Math.random() - .5) * 8, y: e.y - 16, str: String(Math.round(d)), col: 2, t: .7 });   // damage numbers
@@ -150,7 +150,7 @@ function knockback(e, sx, sy, tiles) {
   const dx = e.x - sx, dy = e.y - sy, hx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0, hy = hx ? 0 : Math.sign(dy);
   if (e.isPlayer) {
     if (e.aw || e.stance || (e.blocking && defOf(e).noKb)) return;
-    for (let i = 0; i < tiles * 4; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
+    for (let i = 0, n = Legends.push(e, tiles * 4); i < n; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
   } else if (e.b && e.sz < 2) {
     for (let i = 0; i < tiles; i++) { const x = e.ttx + hx, y = e.tty + hy; if (!monsterCanEnter(e, x, y)) break; e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; }
   }
@@ -362,9 +362,9 @@ function useAbility(p, slot) {
     p.aw.used = true;   // once per transformation; it never shortens the timer
   }
   if (unseen(p)) { p.gd = null; floatText(p.x, p.y - 14, 'SEEN', 2); }   // striking gives you away
-  const use = G.runes ? ab : legacyAttack(p, ab, slot);
+  let use = G.runes ? ab : legacyAttack(p, ab, slot); if (p.tl) use = Legends.shape(p, use);
   p.mana -= use.mp || 0;
-  p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1);
+  p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (p.tl) p.cd *= Legends.pace(p, use);
   p.atkDur = Math.min(.26, Math.max(.14, use.cd * .5)); p.atkT = p.atkDur; p.atkW = p.weapons[p.wi]; p.flip ^= 1; p.stats.attacks++;
   if (use.g === 'melee' && p.blocking === false) assistFace(p, 22);
   const atk = newAtk(p, use);
@@ -374,6 +374,7 @@ function useAbility(p, slot) {
     if (!p.ai) Input.rumble(400, 1, 1); G.stats.ults++;
   } else if (use.cat === 'magic' || use.cat === 'charged') { if (slot !== 'magic') floatText(p.x, p.y - 16, use.n, 2); if (!p.ai) Input.rumble(90, .4, .5); }
   COMP[use.g](p, use, atk);
+  if (p.tl) Legends.swung(p, slot, use, atk);
   if (isLegend(use) && use.g !== 'proj' && use.g !== 'throw') { const [a, b] = legendSpot(p, use); legend(atk, a, b, atk.dir); }
   if (eq) { p.uses -= slot === 'charged' ? 2 : 1; if (p.uses <= 0) dropEquip(p, true); }
   return true;
@@ -395,7 +396,7 @@ function defendPress(p, ctl, dt) { // returns true while a held guard is up
   const down = ctl.block && p.frozen <= 0 && p.shieldBreak <= 0 && p.shieldE > 0, fresh = down && !p.blockWas;
   p.blockWas = !!ctl.block;
   if (fresh) p.parryW = p.noParry > 0 ? 0 : CFG.perfectWindow;
-  if (HOLD_DEF[def.t] || p.stance) { if (!down && p.blocking) p.noParry = .4; return down; }   // a stance turns any kit's guard into a held one
+  if (HOLD_DEF[def.t] || p.stance) { if (!down && p.blocking) { p.noParry = .4; if (p.tl) Legends.release(p); } return down; }   // a stance turns any kit's guard into a held one
   if (!fresh) return false;
   if (p.shieldE < cost) { reject(p, 'GUARD TOO LOW'); return false; }
   p.shieldE -= cost; p.guardT = CFG.guardDelay; p.noParry = .4; interruptCharge(p);
@@ -422,7 +423,7 @@ function defend(t, dmg, sx, sy, owner, cat) {
   const st = !!t.stance, hx = sx - t.x, hy = sy - t.y, front = st ? DX[t.dir] * hx + DY[t.dir] * hy > -.35 * Math.hypot(hx, hy) : isFront(t, sx, sy);   // a stance covers a wider arc
   if (def.t !== 'barrier' && !front) return dmg;
   if (def.t === 'mirror' && (cat === 'normal' || cat === 'charged') && owner && Math.hypot(sx - t.x, sy - t.y) < 14) return dmg;  // ward stops projectiles and magic, not blades
-  t.shieldE -= def.cost * mul * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1); t.guardT = CFG.guardDelay;
+  t.shieldE -= def.cost * mul * (t.tl && t.tl.block ? 1 - t.tl.block : 1) * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1); t.guardT = CFG.guardDelay;
   sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6);
   G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
   if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
@@ -495,7 +496,7 @@ function rescue(p) {
 
 // ---------- per-warrior timers ----------
 function combatTimers(p, dt) {
-  if (G.runes) guardTimers(p, dt);
+  if (G.runes) guardTimers(p, dt); if (p.tl) Legends.timers(p, dt);
   for (const k of ['dodge', 'armor', 'bark', 'root', 'chill', 'ccRes', 'stoneCd']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
   if (p.aw) {
     cleanse(p);
@@ -527,7 +528,7 @@ function interruptCharge(p) { if (p.charge > 0 || p.sCharge > 0) { p.charge = 0;
 // ---------- world update: delayed blasts, fields, mines, summons ----------
 function updateCombat(dt) {
   for (let i = G.acts.length - 1; i >= 0; i--) { const a = G.acts[i]; a.t -= dt; if (a.t <= 0) { G.acts.splice(i, 1); a.fn(); } }
-  if (G.runes) updateGuards(dt);
+  if (G.runes) updateGuards(dt); if (G.legend) Legends.world(dt);
   for (let i = G.warns.length - 1; i >= 0; i--) if ((G.warns[i].t -= dt) <= 0) G.warns.splice(i, 1);
   for (let i = G.fields.length - 1; i >= 0; i--) {
     const f = G.fields[i]; f.t -= dt; f.next -= dt;

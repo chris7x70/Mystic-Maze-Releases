@@ -46,7 +46,7 @@ const Adventure = {
   // what the campaign gives this warrior. Also run again after changing gear at a sanctuary
   arm(p, q) {
     const c = CLASSES[q.cls], b = Fellow.bonus(p, q.cls), k = q.maxhp ? q.hp / q.maxhp : 1;
-    q.maxhp = Fellow.maxhp(p, q.cls); q.hp = Math.max(1, Math.round(q.maxhp * k)); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen = (c.regen || 4) + b.regen; q.speed = (c.speed || 1) * (1 + b.speed); q.shieldMax = (c.shield || 100) + b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, (c.chest || .85) - b.chest); q.useBonus = b.uses;
+    q.maxhp = Fellow.maxhp(p, q.cls); q.hp = Math.max(1, Math.round(q.maxhp * k)); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen = (c.regen || 4) + b.regen; q.speed = (c.speed || 1) * (1 + b.speed); q.shieldMax = (c.shield || 100) + b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, (c.chest || .85) - b.chest); q.useBonus = b.uses; Legends.arm(p, q);
   },
   stand(ps, s) { ps.slice(0, 3).forEach((q, i) => { q.x = q.px = q.safeX = (s.mx + [0, -1, 1][i]) * TS + 8; q.y = q.py = q.safeY = (s.my + 1) * TS + 8; q.dir = 0; q.aiPath = null; q.plan = null; }); },
 

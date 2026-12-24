@@ -65,7 +65,7 @@ const Expedition = {
     G.players = [];
     party.forEach((cls, i) => {
       const b = Fellow.bonus(p, cls), q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
-      q.team = 0; q.maxhp = Fellow.maxhp(p, cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.aiSkill = .95; if (G.runes && R.power) q.power = Math.min(CFG.power.carry, R.power[i] || 0);   // a little of the last stage's power comes along
+      q.team = 0; q.maxhp = Fellow.maxhp(p, cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.aiSkill = .95; Legends.arm(p, q); if (G.runes && R.power) q.power = Math.min(CFG.power.carry, R.power[i] || 0);   // a little of the last stage's power comes along
       q.x = q.safeX = (STARTS[0].x + (i === 2 ? 0 : i)) * TS + 8; q.y = q.safeY = (STARTS[0].y + (i === 2 ? 1 : 0)) * TS + 8;
       G.players.push(q);
     });
@@ -104,16 +104,18 @@ const Expedition = {
     };
     announce('STAGE ' + (n + 1) + ': ' + O.name, 3.5);
   },
+  // back on their feet
+  raise(p, hp, say) {
+    p.revT = 0; p.revNeed = 0; p.alive = true; p.out = false; p.hp = Math.round(p.maxhp * hp); p.mana = 50; p.inv = 2.5; p.frozen = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.shieldE = p.shieldMax; p.shieldBreak = 0; p.plan = null; p.aiPath = null; p.aiT = 0;
+    G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); floatText(p.x, p.y - 16, say, 2); sfx('heart');
+  },
   // the fallen, their revival, and who holds the controls: shared with the adventure
   care(dt, party, alive) {
     for (const p of party) if (!p.alive) { p.out = true; p.respawnT = 0; }   // the fallen sit out the rest of the stage... unless a friend stands beside them
     for (const p of party) if (!p.alive && !p.escaped && (p.revived || 0) < 1) {
-      const near = alive.find(q => Math.hypot(q.x - p.x, q.y - p.y) < 22);
+      let near = null; for (const q of alive) if (Math.hypot(q.x - p.x, q.y - p.y) < 22 && (!near || Legends.reviveT(q) < Legends.reviveT(near))) near = q; if (G.legend && near) p.revNeed = Legends.reviveT(near);
       p.revT = near ? (p.revT || 0) + dt : Math.max(0, (p.revT || 0) - dt * 2);
-      if (p.revT >= 2) {
-        p.revT = 0; p.revived = (p.revived || 0) + 1; p.alive = true; p.out = false; p.hp = Math.round(p.maxhp * .4); p.mana = 50; p.inv = 2.5; p.frozen = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.shieldE = p.shieldMax; p.shieldBreak = 0; p.plan = null; p.aiPath = null; p.aiT = 0;
-        G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); floatText(p.x, p.y - 16, 'REVIVED!', 2); sfx('heart');
-      }
+      if (p.revT >= (p.revNeed || 2)) { p.revived = (p.revived || 0) + 1; Expedition.raise(p, .4, 'REVIVED!'); }
     }
     if (!G.players[G.me].alive && alive.length) Expedition.take(G.players.indexOf(alive[0]));
   },

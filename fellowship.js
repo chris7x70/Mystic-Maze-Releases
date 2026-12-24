@@ -57,12 +57,12 @@ const Fellow = {
   bonus(p, cls) {
     const m = Fellow.entry(p, cls), out = { dmg: 0, dr: 0, hp: 0, regen: 0, speed: 0, guard: 0, aw: 0, life: 0, chest: 0, uses: 0 };
     const add = fx => { for (const k in fx) out[k] += fx[k]; };
-    for (let i = 0; i < m.rank; i++) add(SKILLFX[cls][i]);
+    if (Legends.has(cls)) Legends.bonus(m, cls, out); else for (let i = 0; i < m.rank; i++) add(SKILLFX[cls][i]);   // three branches, or the single one of before
     for (const slot in m.gear) { const g = gearById(m.gear[slot]); if (g) add(g.fx); }
     out.dr = Math.min(.5, out.dr); return out;
   },
   maxhp(p, cls) { return Math.max(60, Math.min(200, Experience.maxhp(Fellow.entry(p, cls).level) * 10) + Fellow.bonus(p, cls).hp); },
-  train(p, cls) { const m = Fellow.entry(p, cls); if (m.rank >= 5 || m.sp < 1) return false; m.sp--; m.rank++; SaveManager.save(); return true; },
+  train(p, cls) { const m = Fellow.entry(p, cls); if (Legends.has(cls) || m.rank >= 5 || m.sp < 1) return false; m.sp--; m.rank++; SaveManager.save(); return true; },
   buy(p, id) { const g = gearById(id), F = p.fw; if (!g || F.bank < g.price) return false; F.bank -= g.price; F.inv.push(id); if (g.tier >= 5) F.total.legend++; SaveManager.save(); return true; },
   sell(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!g) return; F.bank += Math.floor((g.price || 1000) / 3); F.inv.splice(i, 1); SaveManager.save(); },
   // move an item from the vault onto a warrior; whatever was in that slot goes back

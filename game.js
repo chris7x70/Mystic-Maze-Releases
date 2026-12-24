@@ -115,7 +115,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
     if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul);
-    if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr)));
+    if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) d = Legends.taken(t, d);
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
     if (t.hp <= 0) killPlayer(t, owner, kind);
@@ -125,6 +125,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
 }
 function addScore(p, n, label) { if (!p || !p.isPlayer) return; p.score += n; if (label) floatText(p.x, p.y - 14, '+' + n, 2); }
 function killPlayer(p, owner, kind) {
+  if (G.legend && Legends.spared(p, kind)) return;
   p.alive = false; p.hp = 0; p.stats.deaths++; if (G.runes) clearGuard(p); { const k = owner && owner.isPlayer ? "warrior" : kind || "other"; (G.causes || (G.causes = {}))[k] = (G.causes[k] || 0) + 1; } endAwaken(p, true); for (; p.stones > 0; p.stones--) placeStone(p.x, p.y, p); sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
   G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 });
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
@@ -206,7 +207,7 @@ function collect(p, it) {
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
   if (t === 'artifact') { if (p.relic) return false; p.relic = 1; sfx('unlock'); floatText(p.x, p.y - 14, 'RELIC! TO THE SHRINE', 2); return true; }
-  if (t === 'heart') { if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
+  if (t === 'heart') { if (p.tl) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'crystal') { if (p.mana >= 100) return false; p.mana = Math.min(100, p.mana + 50); sfx('pick'); floatText(p.x, p.y - 14, '+MANA', 2); return true; }

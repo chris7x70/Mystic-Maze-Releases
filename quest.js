@@ -13,8 +13,8 @@ const GameModes = {
 };
 
 const QCFG = {
-  maxLevel: 99,                                  // data, not hard-coded: raise later
-  xpCurve: lvl => Math.round(40 * Math.pow(lvl, 1.55)),   // XP needed to go from lvl -> lvl+1
+  maxLevel: 100,                                 // the Path of Legends: 50 skill points, one every two levels
+  xpCurve: lvl => Math.round(40 * Math.pow(lvl, 1.08)),   // XP needed to go from lvl -> lvl+1
   spPerLevel: 1, spBonusEvery: 5,                // +1 skill point per level, +1 extra at every 5th
   hpBase: 10, hpPerStep: 2, hpStepEvery: 6,      // +1 heart every 6 levels (5 -> 10 hearts at 30); no damage inflation
   tierXP: [0, 6, 12, 25, 60, 150],               // XP by monster tier 1..5

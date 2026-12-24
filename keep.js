@@ -49,10 +49,6 @@ function trophySide(s, y) {
   for (const d of [-1, 1]) { rectF(s.gold, SX + d * 36 - (d < 0 ? 16 : 0), y + 36, 16, 6); rectF(s.gold, SX + d * 52 - (d < 0 ? 0 : 6), y + 36, 6, 28); rectF(s.gold, SX + d * 36 - (d < 0 ? 16 : 0), y + 58, 16, 6); }
   sideText(s, 'EXPEDITIONS ' + T_.done, y + 156, s.l, 1); sideText(s, 'BEST SCORE ' + T_.best, y + 182, s.gold, 1); sideText(s, 'MONSTERS ' + T_.kills, y + 208, s.l, 1); sideText(s, 'LEGENDS ' + T_.legend, y + 234, s.l, 1);
 }
-function trainSide(c) {
-  return (s, y) => { const m = Fellow.entry(hero(), c); stand(s, c, y + 16); sideText(s, BRANCH[c], y + 124, s.l, 2); pips(s, m.rank, 5, y + 168);
-    sideText(s, m.rank >= 5 ? 'MASTERED' : 'NEXT: ' + fxText(SKILLFX[c][m.rank]), y + 204, s.gold, 3); sideText(s, 'SKILL POINTS ' + m.sp, y + 270, m.sp ? s.l : s.dim, 1); };
-}
 function questSide(i) {
   return (s, y) => { const g = GOALS[i], m = Fellow.entry(hero(), i), have = Math.min(m[g[2]], g[3]); stand(s, i, y + 16);
     sideText(s, cname(i), y + 116, s.l, 1); sideText(s, g[1], y + 142, s.gold, 2); meter(s, have, g[3], y + 186); sideText(s, m.goal ? 'COMPLETE' : have + ' OF ' + g[3], y + 208, s.l, 1); sideText(s, 'REWARD: ' + g[4], y + 242, s.dim, 3); };
@@ -143,11 +139,6 @@ function vaultPage() {
   const p = hero(), F = p.fw;
   const held = gearById(F.inv[U.camp ? U.camp.cur : 0]);
   return { side: itemSide(held, held && 'SELLS FOR ' + Math.floor((held.price || 1000) / 3)), title: 'TREASURE VAULT', info: ['YOUR GOLD: ' + F.bank, F.inv.length ? 'PRESS A TWICE TO SELL AN ITEM' : 'THE VAULT IS EMPTY'], rows: F.inv.map((id, i) => { const g = gearById(id), armed = U.sell === i; return [(armed ? 'SELL FOR ' + Math.floor((g.price || 1000) / 3) + '? ' : '') + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { if (armed) { Fellow.sell(p, i); U.sell = -1; sfx('buy'); } else { U.sell = i; sfx('menu'); } }]; }).concat([backRow()]) };
-}
-function trainPage() {
-  const p = hero();
-  const who = Fellow.party(p)[U.camp ? U.camp.cur : 0];
-  return { side: trainSide(who === undefined ? p.cls : who), title: 'TRAINING GROUNDS', info: ['SPEND SKILL POINTS. EACH BRANCH HAS FIVE RANKS.'], rows: Fellow.party(p).map(c => { const m = Fellow.entry(p, c); return [cname(c) + ': ' + BRANCH[c] + '  ' + m.rank + '/5', (m.rank >= 5 ? 'MASTERED' : 'NEXT: ' + fxText(SKILLFX[c][m.rank])) + '   POINTS ' + m.sp, () => { sfx(Fellow.train(p, c) ? 'train' : 'denied'); }]; }).concat([['SPAR IN THE MAZE', 'AN ORDINARY MATCH THAT EARNS XP', () => { QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }], backRow()]) };
 }
 function hallPage() {
   const p = hero(), F = p.fw, T_ = F.total;

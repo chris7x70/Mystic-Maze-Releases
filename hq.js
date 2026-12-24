@@ -125,7 +125,7 @@ function openDest(i) { openHQ(DESTS[i][0]); }
 function drawKeep() {
   const s = shades(KEEPPAL), p = hero(), F = p.fw, H = hqs(), c = Math.min(H.dash, DESTS.length - 1), party = partyOf(p);
   hqBack('dash', s); hqHead(s, p);
-  DESTS.forEach((d, i) => { const y = 50 + i * 50; button(12, y, 256, 44, s, c === i, d[1], '', 2); hit(12, y, 256, 44, () => { H.dash = i; openDest(i); }); });
+  DESTS.forEach((d, i) => { const y = 50 + i * 50; button(12, y, 256, 44, s, c === i, d[1], '', 2); if (d[0] === 'training') { const n = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0); if (n) { plate(239, y + 10, 25, 24, s.l, s.red); T2(String(n), 252, y + 19, s.l, 1, s.pal, 'c'); } } hit(12, y, 256, 44, () => { H.dash = i; openDest(i); }); });
   wrap(DESTS[c][2], 250).forEach((l, i) => T2(l, 140, 454 + i * 18, s.dim, 2, s.pal, 'c'));
   panel(280, 50, 476, 372, s); T2(F.name, 518, 62, s.gold, fitK(F.name, 440, 2), s.pal, 'c');
   glow(518, 200, 150, s.m, .35); rectF(s.red, 490, 84, 56, 92); for (let i = 0; i < 7; i++) rectF(s.red, 490 + i * 4, 176 + i * 3, 56 - i * 8, 3); rectF(s.gold, 488, 80, 60, 5); rectF(s.l, 510, 100, 16, 22); rectF(s.l, 504, 108, 28, 6);
@@ -171,7 +171,7 @@ HQD.fellowship = {
     panel(516, 132, 240, 376, s); const m = Fellow.entry(p, focus), b = Fellow.bonus(p, focus), g = GOALS[focus], have = Math.min(m[g[2]], g[3]);
     glow(636, 200, 70, s.m, .4); warrior(KEEPPAL, focus, focus === p.cls ? p.cos : 0, 636, 140, 80); T2(cname(focus), 636, 226, s.l, fitK(cname(focus), 220, 2), s.pal, 'c');
     T2(focus === p.cls ? 'YOUR HERO FOR GOOD' : F.recruited.includes(focus) ? 'RECRUITED' : 'PROVISIONAL: FINISH AN EXPEDITION WITH THEM', 636, 246, s.gold, 1, s.pal, 'c');
-    T2('LEVEL ' + m.level + '   ' + Fellow.maxhp(p, focus) / 20 + ' HEARTS', 636, 266, s.l, 1, s.pal, 'c'); T2(BRANCH[focus] + '  RANK ' + m.rank + '/5', 636, 282, s.l, 1, s.pal, 'c');
+    T2('LEVEL ' + m.level + '   ' + Fellow.maxhp(p, focus) / 20 + ' HEARTS', 636, 266, s.l, 1, s.pal, 'c'); T2(Legends.has(focus) ? Legends.spent(m) + ' SKILL RANKS' + (Legends.free(m) ? ', ' + Legends.free(m) + ' TO SPEND' : '') : BRANCH[focus] + '  RANK ' + m.rank + '/5', 636, 282, s.l, 1, s.pal, 'c');
     T2('+' + Math.round(b.dmg * 100) + '% DAMAGE   ' + Math.round(b.dr * 100) + '% LESS HARM', 636, 298, s.dim, 1, s.pal, 'c');
     T2('PERSONAL QUEST', 636, 326, s.gold, 1, s.pal, 'c'); wrap(g[1], 216).forEach((l, i) => T2(l, 636, 342 + i * 16, s.l, 1, s.pal, 'c'));
     rectF(s.stone, 536, 380, 200, 12); rectF(s.d, 538, 382, 196, 8); rectF(s.gold, 538, 382, Math.round(196 * have / g[3]), 8); T2(m.goal ? 'COMPLETE' : have + ' OF ' + g[3], 636, 398, s.l, 1, s.pal, 'c');
@@ -227,7 +227,7 @@ HQD.training = {
     rows.forEach(i => { const y = 166 + i * 55, sel = i === cur; if (i < 5) { const st = i < m.rank ? 'LEARNED' : i === m.rank ? (m.sp ? 'READY' : 'NEEDS A POINT') : 'LOCKED'; lrow(s, 232, y, 284, 51, sel, 'RANK ' + (i + 1) + ': ' + fxText(SKILLFX[c][i]), st, i < m.rank ? 'OK' : ''); }
       else lrow(s, 232, y + 8, 284, 51, sel, 'SPAR IN THE MAZE', 'A MATCH THAT EARNS XP', ''); hit(232, y, 284, 51, () => { if (H.c.training === i) HQD.training.act(H, p, c, i); else { H.c.training = i; sfx('menu'); } }); });
     panel(532, 132, 224, 376, s); T2('LEVEL ' + m.level, 644, 144, s.l, 3, s.pal, 'c'); const need = Experience.need(m.level), fr = need === Infinity ? 1 : Math.min(1, m.xp / need);
-    rectF(s.stone, 548, 176, 192, 14); rectF(s.d, 550, 178, 188, 10); rectF(s.gold, 550, 178, Math.round(188 * fr), 10); T2(need === Infinity ? 'MAX LEVEL' : m.xp + ' / ' + need + ' XP', 644, 196, s.dim, 1, s.pal, 'c');
+    rectF(s.stone, 548, 176, 192, 14); rectF(s.d, 550, 178, 188, 10); rectF(s.gold, 550, 178, Math.round(188 * fr), 10); T2(need === Infinity ? 'MAX LEVEL' : m.xp >= need ? 'NEXT LEVEL AFTER YOUR NEXT STAGE' : m.xp + ' / ' + need + ' XP', 644, 196, s.dim, 1, s.pal, 'c');
     for (let i = 0; i < 5; i++) { const x = 548 + i * 40; plate(x, 222, 34, 34, i < m.rank ? s.l : s.stone, i < m.rank ? s.red : s.d); T2(String(i + 1), x + 17, 232, i < m.rank ? s.l : s.dim, 2, s.pal, 'c'); }
     T2('SKILL POINTS', 644, 276, s.dim, 1, s.pal, 'c'); T2(String(m.sp), 644, 290, m.sp ? s.gold : s.dim, 3, s.pal, 'c');
     if (cur < 5) { T2(fxText(SKILLFX[c][cur]), 644, 332, s.l, 2, s.pal, 'c'); const can = cur === m.rank && m.sp > 0; actBtn(s, 544, 440, 200, 56, cur < m.rank ? 'LEARNED' : cur > m.rank ? 'LOCKED' : 'TRAIN', can, () => HQD.training.act(H, p, c, cur)); }
@@ -315,7 +315,7 @@ function shopNav(H, d, n, nav, lr) {
 }
 function drawHQ() {
   const H = hqs(), p = hero(), F = p.fw, D = HQD[H.dest], s = shades(KEEPPAL);
-  hqBack(D.scene, s); banner(D.title, 44, s, 2); hqHead(s, p);
+  hqBack(D.scene, s); if (!D.bare || !D.bare(H)) banner(D.title, 44, s, 2); hqHead(s, p);
   const h = D.draw(s, p, F, H); hints(h, s, 518);
 }
 function updateHQ() {
@@ -361,7 +361,7 @@ HQD.report = {
   draw(s, p, F, H) {
     const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.win ? '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; plate(x, 170, 168, 64, s.stone, s.lo); T2(k, x + 84, 178, s.dim, 1, s.pal, 'c'); T2(String(v), x + 84, 198, s.l, 3, s.pal, 'c'); });
-    const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
+    const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS TO SPEND', w.join(', ') + ' - AT THE TRAINING GROUNDS']); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
     if (r.done) { L.push([r.win || r.adv ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win || r.adv ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
     let y = 244; L.forEach(([k, v]) => { T2(k, 384, y, s.gold, 2, s.pal, 'c'); const ls = wrap(v, 700).slice(0, 2); ls.forEach((l, i) => T2(l, 384, y + 20 + i * 16, s.l, 1, s.pal, 'c')); y += 28 + ls.length * 16; });
     if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 300, s.dim, 2, s.pal, 'c');
