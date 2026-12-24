@@ -208,7 +208,7 @@ function collect(p, it) {
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
   if (t === 'artifact') { if (p.relic) return false; p.relic = 1; sfx('unlock'); floatText(p.x, p.y - 14, 'RELIC! TO THE SHRINE', 2); return true; }
-  if (t === 'heart') { if (p.tl) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
+  if (t === 'heart') { if (G.legend) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'crystal') { if (p.mana >= 100) return false; p.mana = Math.min(100, p.mana + 50); sfx('pick'); floatText(p.x, p.y - 14, '+MANA', 2); return true; }

@@ -79,8 +79,7 @@ function sightClear(x0, y0, x1, y1) { // tile centres; solid architecture blocks
 const BREAKABLE = t => t === T.CRATE || t === T.BARREL || t === T.CRACK;
 function strikeTile(x, y, ab, own) { // architecture: crates/barrels break from any attack, cracked masonry needs a heavy one
   const t = tileAt(x, y);
-  if (t === T.CRATE || t === T.BARREL) breakTile(x, y, own);
-  else if (t === T.CRACK && (ab.brk || 1) * (ab.sd || 1) >= 2) breakTile(x, y, own);
+  if (t === T.CRATE || t === T.BARREL || t === T.CRACK && (ab.brk || 1) * (ab.sd || 1) >= 2) { breakTile(x, y, own); if (own && own.tl) Legends.broke(own, ab, x, y); }
 }
 
 // ---------- one activation hits each target at most once ----------
@@ -107,7 +106,7 @@ function strike(atk, e, sx, sy, amount) {
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
   if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
-  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = own && G.legend && left === undefined ? Legends.power(own, atk, e) : 1; if (k > 1 && !ab.cap) d = Math.round(d * k);
+  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = own && G.legend && (left === undefined || atk.full) ? Legends.power(own, atk, e) : 1; if (k > 1 && atk.full && left !== undefined) left = Math.round(left * k); if (k > 1 && !ab.cap) d = Math.round(d * k);
   const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
   G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl) Legends.landed(own, atk, e);
@@ -251,7 +250,7 @@ function explodeAt(atk, x, y, rad, dir) {
 }
 function addField(p, ab, tiles, total, dur, st, atk) {   // with atk: a field of its own, as strong as its caster was. Without: what a fire leaves behind, the same at every rank
   const interval = .5, ticks = Math.max(1, Math.round(dur / interval));
-  G.fields.push({ own: p, ab: Object.assign({}, ab, { st, kb: 0 }), tiles, t: dur, next: ab.g === 'field' ? .35 : .5, interval, ticks, dm: atk ? atk.dm : total, dr: atk ? atk.dr : total, mul: atk && ab.cap ? atk.mul : 0, out: new Map(), done: new Map(), fire: !!ab.fire });
+  G.fields.push({ own: p, n: atk ? atk.n : 0, ab: Object.assign({}, ab, { st, kb: 0 }), tiles, t: dur, next: ab.g === 'field' ? .35 : .5, interval, ticks, dm: atk ? atk.dm : total, dr: atk ? atk.dr : total, mul: atk && ab.cap ? atk.mul : 0, out: new Map(), done: new Map(), fire: !!ab.fire });
 }
 const COMP = {
   melee(p, ab, atk) {
@@ -362,7 +361,7 @@ function useAbility(p, slot) {
     if (p.aw.used) return reject(p, 'ULTIMATE USED');
     p.aw.used = true;   // once per transformation; it never shortens the timer
   }
-  if (unseen(p)) { p.gd = null; floatText(p.x, p.y - 14, 'SEEN', 2); }   // striking gives you away
+  if (unseen(p)) { p.gd = null; if (p.tl) Legends.unveiled(p); floatText(p.x, p.y - 14, 'SEEN', 2); }   // striking gives you away
   let use = G.runes ? ab : legacyAttack(p, ab, slot);
   p.mana -= use.mp || 0;
   p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (G.legend) p.cd *= Legends.pace(p, use);
@@ -539,7 +538,7 @@ function updateCombat(dt) {
       for (const e of hostiles(f.own)) {
         if (!f.tiles.some(([x, y]) => overTile(e, x, y))) continue;
         const all = e.isPlayer || e.minion ? f.dr : f.dm, had = f.done.get(e) || 0, amt = Math.min(Math.max(1, Math.ceil(all / f.ticks)), all - had); if (amt <= 0) continue;
-        const tick = { n: ++atkSerial, own: f.own, ab: f.ab, d: amt, dm: amt, dr: amt, mul: f.mul, dir: 0, hit: new Set(), healed: 0, U: f.U };
+        const tick = { n: ++atkSerial, own: f.own, ab: f.ab, d: amt, dm: amt, dr: amt, mul: f.mul, dir: 0, hit: new Set(), healed: 0, U: f.U }; if (!f.U && f.n) { tick.cast = f.n; tick.full = { dm: f.dm, dr: f.dr }; }
         if (f.mul) { const cap = f.ab.cap[e.isPlayer ? 1 : 0], out = f.out.get(e) || 0; tick.left = cap - out; if (tick.left <= 0) continue; if (strike(tick, e, e.x, e.y)) { f.done.set(e, had + amt); f.out.set(e, out + Math.min(tick.left, Math.round(amt * f.mul))); } }   // the limit is for the whole field, not for each tick
         else if (strike(tick, e, e.x, e.y)) f.done.set(e, had + amt);
       }
@@ -550,7 +549,7 @@ function updateCombat(dt) {
   for (let i = G.mines.length - 1; i >= 0; i--) {
     const m = G.mines[i]; m.life -= dt; if (m.arm > 0) { m.arm -= dt; continue; }
     const trig = hostiles(m.own).some(e => Math.abs(Math.floor(e.x / TS) - m.tx) + Math.abs(Math.floor(e.y / TS) - m.ty) <= 1);
-    if (trig) { G.mines.splice(i, 1); explodeAt(m.a, m.tx, m.ty, Math.max(1, m.ab.r)); }
+    if (trig) { G.mines.splice(i, 1); explodeAt(m.a, m.tx, m.ty, Math.max(1, m.ab.r)); if (m.own.tl) Legends.fused(m); }
     else if (m.life <= 0) G.mines.splice(i, 1);
   }
   for (let i = G.minions.length - 1; i >= 0; i--) if (!updateMinion(G.minions[i], dt)) { const m = G.minions[i]; G.fx.push({ k: 'dust', x: m.x, y: m.y, t: .3 }); G.minions.splice(i, 1); }
@@ -564,7 +563,7 @@ function updateMinion(m, dt) {
   else { m.x = cx; m.y = cy; }
   if (m.cd <= 0) for (const e of hostiles(m.own)) if (Math.abs(e.x - m.x) < 12 + hwOf(e) && Math.abs(e.y - m.y) < 12 + hwOf(e)) {
     if (e.minion) hitMinion(e, m.dr); else hurt(e, e.isPlayer ? m.dr : m.look ? Legends.bite(m, e) : m.dm, m.x, m.y, m.own, 'melee', 0, m.cap ? { hp: true, cat: 'normal', mul: m.mul, cap: m.cap[e.isPlayer ? 1 : 0] } : { hp: true, cat: 'normal' });
-    m.cd = 1.2; if (m.look) Legends.bitten(m, e); G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .12 }); break;
+    m.cd = 1.2; if (m.look) Legends.bitten(m, e); if (m.march) Legends.marched(m, e); G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .12 }); break;
   }
   if (dist <= step && m.think <= 0) {
     m.think = .2;
@@ -596,7 +595,7 @@ function stepAbilityProj(q, dt) {
   for (let i = 0; i < n; i++) {
     const sx = q.vx * dt / n, sy = q.vy * dt / n; q.x += sx; q.y += sy; q.rng -= Math.abs(sx) + Math.abs(sy);
     const x = Math.floor(q.x / TS), y = Math.floor(q.y / TS);
-    if (solidT(x, y)) { strikeTile(x, y, ab, q.own); if (isLegend(ab) && !ab.rad) legend(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
+    if (solidT(x, y)) { strikeTile(x, y, ab, q.own); if (q.own && q.own.tl) Legends.walled(q.own, atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (isLegend(ab) && !ab.rad) legend(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
     for (const e of q.mon ? G.enemies.slice() : hostiles(q.own)) {
       const near = Math.max(Math.abs(e.x - q.x), Math.abs(e.y - q.y)) - hwOf(e) - 3; if (atk.hit.has(e) || near >= (q.fat || 0)) continue;
       if (near >= 0 && !sightClear(x, y, Math.floor(e.x / TS), Math.floor(e.y / TS))) continue;   // the wide edge of a shot does not reach around a wall

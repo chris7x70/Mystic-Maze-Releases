@@ -255,7 +255,7 @@ const Adventure = {
   rise() {
     const A = G.adv, lost = A.pack.length, gold = A.gold; A.run.falls++;
     if (A.enc) { for (const s of A.enc.shut) setTile(s.x, s.y, s.was); A.enc = null; }
-    Adventure.commit(false); G.enemies = []; G.projs = []; G.fires = []; G.orbs = []; G.minions = []; G.fields = []; G.mines = []; G.acts = []; G.warns = []; G.wards = []; for (const m of A.mobs) m.up = false; A.lit = {}; G.haul = A.haul0 = 0;
+    Adventure.commit(false); G.enemies = []; G.projs = []; G.fires = []; G.orbs = []; G.minions = []; G.fields = []; G.mines = []; G.acts = []; G.warns = []; G.wards = []; Legends.sweep(); for (const m of A.mobs) m.up = false; A.lit = {}; G.haul = A.haul0 = 0;
     for (const s of A.sites) if (s.k === 'stones' && !A.done.has(s.id)) Adventure.setStones(s);
     for (const q of G.players.slice(0, 3)) { Object.assign(q, { alive: true, out: false, hp: q.maxhp, mana: 100, inv: 2.5, frozen: 0, poison: 0, slow: 0, chill: 0, root: 0, shieldE: q.shieldMax, shieldBreak: 0, stones: 0, revT: 0 }); }
     if (G.me !== 0) Expedition.take(0); Adventure.stand(G.players, A.regions[A.run.at].main); A.inSanct = A.run.at; announce(lost || gold ? 'LOST: ' + gold + ' GOLD, ' + lost + ' ITEMS' : 'YOU WAKE AT THE SANCTUARY', 3.5);

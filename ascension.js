@@ -65,9 +65,9 @@ function guardPress(p, ctl, dt) {
 }
 function castGuard(p, D) {
   if (p.gCd > 0) { if (!p.stance) reject(p, 'NOT READY YET'); return; }
-  if (p.shieldE < D.cost) { if (!p.stance) reject(p, 'GUARD TOO LOW'); return; }
+  const cost = D.cost * (1 - (p.tl && p.tl.block || 0)); if (p.shieldE < cost) { if (!p.stance) reject(p, 'GUARD TOO LOW'); return; }
   const r = powerOf(p), dur = D.dur * lasting(p) + (p.tl && p.tl.gdur || 0), x = p.x, y = p.y;
-  p.shieldE -= D.cost; p.guardT = CFG.guardDelay; p.noParry = .4; p.gCd = D.cd * (1 - (p.tl && p.tl.swift || 0)); interruptCharge(p);
+  p.shieldE -= cost; p.guardT = CFG.guardDelay; p.noParry = .4; p.gCd = D.cd * (1 - (p.tl && p.tl.swift || 0)); interruptCharge(p);
   const on = n => { p.gd = { k: D.k, t: dur, d: dur, n: n || 0 }; };
   switch (D.k) {
     case 'wind': p.dodge = .3; leapBack(p, 2); G.wards.push({ k: 'vortex', own: p, x, y, t: dur, d: dur, r: r >= 5 ? 26 : 17 }); sfx('swing'); break;
@@ -106,7 +106,7 @@ function guardAgainst(t, dmg, sx, sy, owner, cat) {
   if (g && g.k === 'bone') { g.n--; sfx('block'); G.fx.push({ k: 'el', x: t.x, y: t.y, c: 6, r: 3, t: .35, d: .35 }); floatText(t.x, t.y - 14, g.n ? 'BONE LOST' : 'BONES GONE', 2); if (g.n <= 0) t.gd = null; return 0; }
   if (g && g.k === 'ice') {
     g.n -= dmg; sfx('ice'); if (g.n > 0) { floatText(t.x, t.y - 14, 'ICE HOLDS', 2); return 0; }
-    t.gd = null; const rad = r >= 5 ? 2 : 1, atk = guardBlow(t, 8, { st: { chill: 2 }, kind: 'ice' }); hitArea(atk, areaTiles(tx(t), ty(t), rad), t.x, t.y); G.fx.push({ k: 'wv', x: t.x, y: t.y, r: rad, c: 10, t: .4, d: .4 }); floatText(t.x, t.y - 14, 'SHATTERED', 2); return 0;
+    t.gd = null; const rad = r >= 5 ? 2 : 1, atk = guardBlow(t, 8, { st: { chill: 2 }, kind: 'ice' }); hitArea(atk, areaTiles(tx(t), ty(t), rad), t.x, t.y); G.fx.push({ k: 'wv', x: t.x, y: t.y, r: rad, c: 10, t: .4, d: .4 }); floatText(t.x, t.y - 14, 'SHATTERED', 2); if (t.tl) Legends.shattered(t); return 0;
   }
   if (g && g.k === 'bark') {
     const by = strikerAt(owner, sx, sy); if (by && Math.hypot(by.x - t.x, by.y - t.y) < 30) { const atk = guardBlow(t, Math.max(3, Math.round(dmg * (r >= 5 ? .5 : .35)))); atk.dm = atk.dr = Math.min(20, atk.d); strike(atk, by, t.x, t.y); G.fx.push({ k: 'el', x: by.x, y: by.y, c: 8, r: 3, t: .35, d: .35 }); }
@@ -128,8 +128,11 @@ function guardAgainst(t, dmg, sx, sy, owner, cat) {
 }
 // a shot about to land on a warrior. 0: it lands. 1: it was sent back. 2: it is gone
 function guardShot(p, q) {
+  if (p.tl && p.tl.reflect && !q.reflected && !['royal', 'fort', 'mirror'].includes(DEFENSES[p.cls].k) && (p.gd && ['bone', 'ice'].includes(p.gd.k) || DEFENSES[p.cls].hold && p.blocking && p.shieldE > 0) && Math.random() < p.tl.reflect) {   // a learned skill turns the shot
+    if (p.gd) { p.gd.n -= p.gd.k === 'bone' ? 1 : 8; if (p.gd.n <= 0) p.gd = null; } else payGuard(p, DEFENSES[p.cls].hit * thrift(p), q.own); sfx('block'); sendBack(p, q, false); return 1;
+  }
   const burst = () => G.fx.push({ k: 'el', x: q.x, y: q.y, c: p.cls, r: 3, t: .35, d: .35 });
-  if (underGuard(p, 'trans')) { if (p.gd.n < 2) { p.gd.n++; p.mana = Math.min(100, p.mana + 8); floatText(p.x, p.y - 14, '+MANA', 2); } sfx('heart'); burst(); return 2; }
+  if (underGuard(p, 'trans')) { if (p.tl) Legends.gild(p); if (p.gd.n < 2) { p.gd.n++; p.mana = Math.min(100, p.mana + 8); floatText(p.x, p.y - 14, '+MANA', 2); } sfx('heart'); burst(); return 2; }
   if (!p.blocking || p.shieldE <= 0) return 0;
   const D = DEFENSES[p.cls], perfect = p.parryW > 0, cost = m => payGuard(p, D.hit * m * thrift(p) * (perfect ? CFG.perfectMul : 1), q.own);
   if (D.k === 'flame') { cost(1); sfx('fire'); burst(); return 2; }
@@ -138,6 +141,7 @@ function guardShot(p, q) {
   sendBack(p, q, D.k === 'mirror' && perfect); return 1;
 }
 function sendBack(p, q, seek) {
+  if (Legends.K(p, 'loom').length) p.loomT = 5;
   q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p';
   if (q.a) { const ab = Object.assign({}, q.a.ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0, leg: 0 }), k = seek ? 1.25 : 1, up = (v, i) => Math.min(ab.cap ? ab.cap[i] : CFG.directCap, Math.round(v * k)); q.a = Object.assign({}, q.a, { own: p, hit: new Set(), ab, dm: up(q.a.dm, 0), dr: up(q.a.dr, 1), U: undefined }); q.a.dir = (q.a.dir + 2) % 4 + (q.a.dir & 4); }
   else if (seek) q.dmg += 1;
@@ -146,7 +150,7 @@ function sendBack(p, q, seek) {
 }
 function guardTimers(p, dt) {
   if (p.gCd > 0) p.gCd = Math.max(0, p.gCd - dt); if (p.gPulse > 0) p.gPulse = Math.max(0, p.gPulse - dt);
-  if (p.gd && (p.gd.t -= dt) <= 0) p.gd = null;
+  if (p.gd && (p.gd.t -= dt) <= 0) { const k = p.gd.k; p.gd = null; if (p.tl) Legends.ended(p, k); }
   if (p.ultT > 0) p.ultT = p.aw ? Math.max(0, p.ultT - dt) : 0;
 }
 function clearGuard(p) { p.gd = null; p.gCd = 0; p.gSoul = 0; p.gPulse = 0; p.ultT = 0; }

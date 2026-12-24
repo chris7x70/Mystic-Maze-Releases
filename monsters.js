@@ -255,6 +255,7 @@ function updateEnemy(e, dt) {
   if (e.boss) { e.cdB -= dt; if (e.shield > 0) e.shield = Math.max(0, e.shield - dt); }
   if (e.frz > 0) { e.frz -= dt; return; }
   if (e.stun > 0) { e.stun -= dt; return; }
+  if (e.turnT > 0 && Legends.turned(e, dt)) return;
   if (e.chill > 0) e.chill -= dt;
   if (e.root > 0) e.root -= dt;
   e.noHurt += dt; if (B.regen && e.noHurt > 5 && e.hp < e.maxhp) { e.hp = Math.min(e.maxhp, e.hp + 12); e.noHurt = 3; }
