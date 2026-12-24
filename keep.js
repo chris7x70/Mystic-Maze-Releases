@@ -197,8 +197,8 @@ function drawPartyHUD() {
     rectF(pal[0], x + 6, 26, 138, 3); rectF(pal[2], x + 7, 27, Math.round(136 * p.mana / 100), 1);
   });
   T2('ORDER', 620, 3, 1, 1, pal); T2(ORDERS[G.order], 620, 13, 2, 2, pal); orderPix(ORDERS[G.order], 706, 8, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h));
-  const Q = G.goal, O = OBJ[G.stage.type], line = G.online && !G.adv ? (Q.need > 1 ? 'MONSTERS ' + Q.have + ' OF ' + Q.need : 'THE GRIM REAPER') : G.adv ? Adventure.objective() : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
-  rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
+  const Q = G.goal, O = OBJ[G.stage.type], line = G.online && !G.adv ? (Q.need > 1 ? 'MONSTERS ' + Q.have + ' OF ' + Q.need : 'THE GRIM REAPER') : G.adv ? Adventure.objective() : G.seals ? '' : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
+  if (G.seals) return Seals.hud(G.players[G.me]); rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
 }
 function drawStageGround() {
   if (!G.stage || G.stage.type !== 'king') return; const [x, y] = G.kingAt, pal = G.pal, on = Math.floor(G.time * 4) % 2;

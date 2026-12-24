@@ -106,9 +106,10 @@ function drawArrows(z, cx, cy) {
   for (const d of G.drops) targets.push([d.tx * TS + 8, d.ty * TS + 8, pal[2], fl]);
   const me = G.players[G.follow !== undefined ? G.follow : G.me || 0];
   if (G.adv) for (const [x, y] of Adventure.marks()) targets.push([x * TS + 8, y * TS + 8, pal[2], fl]);
-  for (const p of G.players) if (p !== me && p.alive && !p.escaped) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
-  for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal) && !G.adv) targets.push([e.x, e.y, pal[2], fl]);
-  if (G.stage && (G.stage.type === 'escape' || G.stage.type === 'key')) targets.push([G.W.exit.x * TS + 8, G.W.exit.y * TS + 8, pal[2], fl]);
+  for (const p of G.players) if (p !== me && p.alive && !p.escaped && !(G.seals && p.key === 'mystic' && !G.coop)) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
+  if (G.seals) for (const q of Seals.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
+  for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
+  if (G.stage && G.stage.type === 'escape') targets.push([G.W.exit.x * TS + 8, G.W.exit.y * TS + 8, pal[2], fl]);
   if (G.W.shrine && G.players[G.follow !== undefined ? G.follow : G.me || 0].relic) targets.push([G.W.shrine[0] * TS + 8, G.W.shrine[1] * TS + 8, pal[2], 1]);
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
   if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
@@ -182,8 +183,8 @@ function drawGame() {
   // entities sorted by y
   const ents = [];
   for (const e of G.enemies) if (see(tx(e), ty(e))) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
-  for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
-  for (const e of ents) e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
+  if (G.seals) G.seals.pillars.forEach((q, i) => ents.push({ pillar: i + 1, y: q.y * TS - 9 })); for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
+  for (const e of ents) e.pillar ? Seals.pillar(e.pillar - 1) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
   for (const q of G.projs) drawProj(q);
   // Battle Lock reticle: four small corners around the foe you are facing
@@ -286,9 +287,11 @@ function drawPlayer(p) {
   c.drawImage(textCanvas(String(p.id + 1), G.pal[0], 1), Math.round(p.x) - 2, Math.round(p.y) - 17, 5, 8);
   { const me = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], r = powerOf(p); if (r >= 4 && p !== me && !allied(p, me)) for (let k = 0; k < 2; k++) { const x = Math.round(p.x) - 12, y = Math.round(p.y) - 9 - k * 4; rectF(G.pal[0], x - 1, y - 1, 5, 4); rectF(G.pal[r >= 4 + k ? 2 : 1], x, y, 3, 2); } }   // a rival to respect
   if (p.powT > 0) { const k = Math.round((.8 - p.powT) * 24); for (const s of [0, 6]) for (let i = 0; i < 3; i++) for (const e of [1, -1]) rectF(G.pal[2], Math.round(p.x) + e * i - (e < 0 ? 0 : 0), Math.round(p.y) + 4 - k + s + i, 1, 2); }   // rising arrowheads
-  if (p.key) { c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) + 3, Math.round(p.y) - 22, 10, 10); }
+  if (p.key === 'mystic' && G.seals) c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) - 8, Math.round(p.y) - 36 + Math.round(Math.sin(G.time * 5) * 2), 16, 16);
+  else if (p.key) { c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) + 3, Math.round(p.y) - 22, 10, 10); }
+  if (p.gateT > 0) { rectF(G.pal[0], p.x - 12, p.y + 10, 25, 5); rectF(G.pal[2], p.x - 11, p.y + 11, Math.round(23 * Math.min(1, p.gateT / SEALS.gate)), 3); }
   if (p.relic) c.drawImage(Spr.get('relic', G.pal), Math.round(p.x) - 6, Math.round(p.y) - 24, 12, 12);
-  if (p.opening) { const w = 14; rectF(G.pal[0], p.x - 8, p.y - 15, w + 2, 4); rectF(G.pal[2], p.x - 7, p.y - 14, Math.round(w * (1 - p.opening.t / p.chestT)), 2); }
+  if (p.opening) { const w = 14; rectF(G.pal[0], p.x - 8, p.y - 15, w + 2, 4); rectF(G.pal[2], p.x - 7, p.y - 14, Math.round(w * (1 - p.opening.t / (p.opening.d || p.chestT))), 2); }
 }
 // the mark of each calling, seven by seven: drawn where a strong blow lands and behind strong shots
 const CUE = ['...#...|...#...|...#...|#######|...#...|...#...|...#...', '...#...|..###..|.#.#.#.|...#...|.#.#.#.|..###..|...#...', '...##..|..##...|.##....|.#####.|...##..|..##...|.##....', '.####..|##..##.|.....##|.....##|....##.|..###..|###....', '#..#..#|.#.#.#.|..##...|###.###|...##..|.#.#.#.|#..#..#', '.#####.|#..#..#|...#...|.#####.|...#...|...#...|...#...',
@@ -706,11 +709,11 @@ function musicTick(dt) {
     else if (G.mode === 'boss' && !G.stage) st = 'boss';
     else {
       const near = (r) => G.enemies.some(e => e.st !== 'dormant' && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < r * TS));
-      const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < 11 * TS));
+      const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < (e.lurk ? 5 : 11) * TS));
       const alive = G.players.filter(p => !p.out).length;
       if (G.mode === 'last' && alive <= 2) st = 'showdown';
-      else if (boss) st = 'boss';
-      else if (left < 40 && G.mode !== 'last') st = 'escape';
+      else if (G.seals && G.seals.act === 3) st = 'escape'; else if (boss) st = 'boss';
+      else if (left < 40 && G.mode !== 'last' || G.seals && G.seals.act === 3) st = 'escape';
       else if (near(6)) { st = 'combat'; comUntil = G.time + 5; }
       else if (G.time < comUntil) st = 'combat';
       else st = 'explore';

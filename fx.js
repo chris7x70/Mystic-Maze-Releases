@@ -188,6 +188,8 @@ const FX = (() => {
       else if (it.type === 'key' || it.type === 'artifact') addL(it.x, it.y, 32, pal[2], .6);
       else if (it.type === 'gold' || it.type === 'gem') addL(it.x, it.y, 18, pal[2], .3 + .1 * Math.sin(tm * 6 + it.y));
     }
+    if (G.seals) for (const q of G.seals.pillars) if (inView(q.x * TS, q.y * TS, 60)) addL(q.x * TS + 8, q.y * TS + 4, q.on ? 60 : 40, pal[2], q.on ? .9 : G.seals.act > 1 ? .55 + .2 * Math.sin(tm * 5) : .3);
+    if (G.seals && G.seals.exit) addL(G.seals.exit.x * TS + 8, G.seals.exit.y * TS + 8, 70 + 6 * Math.sin(tm * 6), pal[2], .95);
     for (const e of G.enemies) {
       if (e.portal && inView(e.x, e.y, 70)) { addL(e.x, e.y, 54 + 5 * Math.sin(tm * 4), pal[2], .8); if (rnd() < .5 * st.P * 2) { const a = tm * 5 + rnd() * 6.28, r = rr(6, 14); emit(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, -Math.sin(a) * 12, Math.cos(a) * 12, rr(.4, .8), { c: 2 }); } }
       else if ((e.guardian || e.boss) && inView(e.x, e.y, 90)) addL(e.x, e.y, 72 + (e.move ? 14 : 0), pal[2], (e.move ? .95 : .55) * (e.move ? flash : 1));

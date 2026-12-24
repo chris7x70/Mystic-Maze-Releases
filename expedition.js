@@ -3,7 +3,7 @@
 const STAGES = 8;
 const OBJ = {
   treasure: { family: 'rush', name: 'TREASURE HUNT', tip: 'GRAB TREASURE AND OPEN CHESTS', dur: 200 },
-  key: { family: 'key', name: 'MYSTIC KEY', tip: 'FIND THE KEY, THEN THE EXIT', dur: 220 },
+  key: { family: 'key', name: 'MYSTIC KEY', tip: 'HUNT GUARDIANS, BREAK THREE SEALS, ESCAPE', dur: 330 },
   hunt: { family: 'hunt', name: 'MONSTER HUNT', tip: 'DESTROY THE MONSTERS', dur: 200 },
   survive: { family: 'survival', name: 'SURVIVAL', tip: 'STAY ALIVE UNTIL TIME RUNS OUT', dur: 80 },
   guardian: { family: 'boss', name: 'GUARDIAN BATTLE', tip: 'DEFEAT THE GUARDIAN', dur: 210 },
@@ -86,7 +86,7 @@ const Expedition = {
       case 'goblin': { const [x, y] = far(), e = spawnEnemy('gremlin', x, y, true); if (e) { e.quarry = true; e.aware = true; e.st = 'move'; e.hp = e.maxhp = Math.round(e.maxhp * (3 + n * .4)); e.spd *= .85; } break; }
       case 'champion': { const q = G.players[3], s = STARTS[3]; q.alive = true; q.out = false; q.maxhp = q.hp = Math.round(220 * G.hpMul); q.x = q.safeX = s.x * TS + 8; q.y = q.safeY = s.y * TS + 8; q.aiSkill = .9; q.dmgMul = .8; break; }
       case 'escape': G.exitOpen = true; G.burn = O.dur; G.burnT = 3; break;
-      case 'key': G.exitOpen = true; G.sched.push([8, 'mystickey']); break;
+      case 'key': Seals.setup(n < 3 ? 4 : 5); break;
       case 'guardian': G.plainGuardian = true; G.sched.push([6, 'guardian']); break;
       case 'awaken': for (let i = 0; i < 4; i++) { const [x, y] = far(); tileItem('stone', x, y); } break;
       case 'boss': { const [x, y] = far(); spawnBoss(S.world, x, y, false); G.bossDown = 0; break; }
@@ -97,6 +97,7 @@ const Expedition = {
     if (S.mods.includes('burning')) { G.burn = O.dur; G.burnT = 6; }
     G.sched.sort((a, b) => a[0] - b[0]);
     G.stageKill = (e, owner) => {
+      if (G.seals) Seals.fallen(e, owner);
       G.killed++; if (e.quarry) G.goal.have = 1;
       const xp = QCFG.tierXP[Math.min(5, e.tier)] || 6; G.stageXp = (G.stageXp || 0) + (e.summoned ? 0 : xp);
       if (owner && owner.isPlayer && owner.team === 0 && owner.alive) { if (owner.life) owner.hp = Math.min(owner.maxhp, owner.hp + owner.life); }
@@ -124,7 +125,7 @@ const Expedition = {
     const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
     Expedition.care(dt, party, alive);
     // a companion never walks off with the key: it passes to whoever you control
-    for (const p of party) if (p.key && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].key) { G.players[G.me].key = p.key; p.key = null; }
+    for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
     // relics pass to whoever you control, just as the key does
     for (const p of party) if (p.relic && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].relic) { G.players[G.me].relic = 1; p.relic = 0; }
     if (S.mods.includes('famine')) G.items = G.items.filter(i => i.type !== 'heart');
@@ -138,7 +139,8 @@ const Expedition = {
       case 'guardian': if (G.spawnedGuard && !G.enemies.some(e => e.guardian)) Q.have = 1; if (G.enemies.some(e => e.guardian)) G.spawnedGuard = true; break;
       case 'champion': Q.have = G.players[3].alive ? 0 : 1; if (!G.players[3].alive) G.players[3].respawnT = 0; break;
       case 'awaken': Q.have = G.stats.awakenings ? 1 : 0; if (!G.stats.awakenings && canStone() && !G.items.some(i => i.type === 'stone') && !G.drops.some(d => d.kind === 'stone')) addDrop('stone', true); break;
-      case 'key': case 'escape': if (G.winner || party.some(p => p.escaped)) Q.have = 1; break;
+      case 'key': Seals.tick(dt); if (party.some(p => p.escaped)) Q.have = 1; break;
+      case 'escape': if (G.winner || party.some(p => p.escaped)) Q.have = 1; break;
       case 'boss': Q.have = G.bossDown ? 1 : 0; break;
     }
     const timeUp = G.dur + G.bonusTime - G.time <= 0;
@@ -170,6 +172,7 @@ const Expedition = {
     });
     const hm = Fellow.entry(p, p.cls); p.level = hm.level; p.xp = hm.xp; p.sp = hm.sp; p.stats.kills += G.killed; p.stats.matches++;
     if (win && (S.type === 'boss' || S.type === 'guardian' || Math.random() < .25)) { const id = Fellow.loot(p, S.type === 'boss'); R.loot.push(id); rep.loot.push(gearById(id).name); }
+    if (win) for (let i = 0; i < (G.stageFind || 0); i++) { const id = Fellow.loot(p, false); R.loot.push(id); rep.loot.push(gearById(id).name); }   // carried by a Guardian of the seals
     if (win) R.stage++;
     if (!win || R.stage >= STAGES) Expedition.close(win, rep);
     SaveManager.save();
@@ -188,7 +191,7 @@ const Expedition = {
 };
 // ---------- companion AI: what each order means ----------
 function allyThink(p) {
-  const x = tx(p), y = ty(p), lead = G.players[G.me], lx = tx(lead), ly = ty(lead), order = ORDERS[G.order], T_ = ORDER_TUNE[order];
+  const x = tx(p), y = ty(p), lead = G.players[G.me], lx = tx(lead), ly = ty(lead), order = Seals.order(lead, ORDERS[G.order]), T_ = ORDER_TUNE[order];
   p.aggr = T_.aggr; p.blockP = T_.block; p.dodgeP = T_.dodge;
   // careful companions treat every trap tile, and every lane an arrow trap watches, as a wall
   let pass = aiPass(p);
@@ -247,7 +250,7 @@ function allyThink(p) {
       let bd = 1e9; for (const q of G.players) if (q.team === 0 && !q.alive && !q.escaped && (q.revived || 0) < 1) { const d = B.dist[idx(tx(q), ty(q))]; if (d >= 0 && d < 16 && d < bd) { bd = d; goal = [tx(q), ty(q)]; kind = 'revive'; } }
     }
     // chests close to the party are worth the time when nothing threatens: companions open them
-    if (kind !== 'fight' && kind !== 'revive' && order !== 'HOLD' && order !== 'CAREFUL') {
+    if (kind !== 'fight' && kind !== 'revive' && order !== 'HOLD' && order !== 'CAREFUL' && !(G.seals && G.seals.act === 3)) {
       let bd = 7; for (const ch of G.W.chests) if (ch.state === 0) { const d = B.dist[idx(ch.x, ch.y)]; if (d >= 0 && d < bd && Math.abs(ch.x - lx) + Math.abs(ch.y - ly) < 10) { bd = d; goal = [ch.x, ch.y]; kind = 'chest'; } }
     }
     // pick up what lies close to the party: treasure always, hearts when hurt

@@ -182,7 +182,7 @@ function killEnemy(e, owner) {
     else lootDrop(e.x, e.y, e.tier >= 4);
   }
   if (e.tier >= 4) { lootDrop(e.x, e.y, true); if ((e.elite || e.guardian) && canStone()) placeStone(e.x, e.y); }
-  if (e.guardian && !e.boss) { announce('THE GUARDIAN HAS FALLEN!', 2.5); G.budget = Math.max(36, G.budget - TIERTHREAT[e.tier]); }
+  if (e.guardian && !e.boss) { if (!G.seals) announce('THE GUARDIAN HAS FALLEN!', 2.5); G.budget = Math.max(36, G.budget - TIERTHREAT[e.tier]); }
 }
 
 // ---------- movement and behaviors ----------
@@ -301,14 +301,14 @@ function chooseStep(e) {
   if (fleeAwakened(e)) return;
   const B = e.b, x = e.ttx, y = e.tty, tg = targetInfo(e);
   if (tg) { const lim = e.aware ? (B.lose || B.det * 1.8) : B.det; if (tg.dist <= lim && B.det > 0) { if (!e.aware && !(e.voT > G.time)) { e.voT = G.time + 8; sfx(voiceOf(e)); } e.aware = true; } else if (e.aware && tg.dist > (B.lose || B.det * 2.2)) e.aware = false; } else e.aware = false;
-  if (e.guardian && tg) e.aware = true;
+  if (e.guardian && tg && !e.lurk) e.aware = true;
   if (e.aware && tg && tryStartAttack(e, tg)) return;
   const opts = []; for (let d = 0; d < 4; d++) if (monsterCanEnter(e, x + DX[d], y + DY[d])) opts.push(d);
   if (!opts.length) return;
-  let mode = e.aware ? B.act : B.idle; if (e.fleeT > 0) mode = 'flee';
+  let mode = e.aware ? B.act : e.lurk ? 'guard' : B.idle; if (e.fleeT > 0) mode = 'flee';
   else if (e.guardian && tg && mode === 'intercept') mode = 'chase';
   // the shared paths only reach 24 tiles from a warrior; a Guardian maps the whole maze
-  const cur = tg && e.guardian ? bfs(tx(tg.p), ty(tg.p), (a, b) => monsterCanEnter(e, a, b)).dist : tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
+  const cur = tg && e.guardian && !e.lurk ? bfs(tx(tg.p), ty(tg.p), (a, b) => monsterCanEnter(e, a, b)).dist : tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
   const val = (d) => { const nx = x + DX[d], ny = y + DY[d]; if (e.phasing || B.phase && !cur) return Math.abs(tx(tg.p) - nx) + Math.abs(ty(tg.p) - ny); const v = cur ? cur[idx(nx, ny)] : -1; return v < 0 ? 999 : v; };
   const farFromHome = (d) => { const h = e.home; return Math.abs(x + DX[d] - h.x) + Math.abs(y + DY[d] - h.y); };
   let d = -1;
@@ -342,7 +342,7 @@ function chooseStep(e) {
     }
     case 'intercept': case 'chase': default: {
       if (B.erratic && Math.random() < B.erratic * .6) { d = wander(); break; }
-      let choices = opts; if (B.leash && !e.guardian) { const ok = opts.filter(o => farFromHome(o) <= B.leash); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
+      let choices = opts; if (e.lurk || B.leash && !e.guardian) { const ok = opts.filter(o => farFromHome(o) <= (e.lurk ? SEALS.leash : B.leash)); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
       if (mode === 'intercept' && tg) { const pdx = DX[tg.p.dir] * 2, pdy = DY[tg.p.dir] * 2; const gx = tx(tg.p) + pdx, gy = ty(tg.p) + pdy; const good = choices.filter(o => val(o) <= val(choices.reduce((a, b) => val(b) < val(a) ? b : a)) + 1); d = good.reduce((a, b) => (Math.abs(x + DX[b] - gx) + Math.abs(y + DY[b] - gy)) < (Math.abs(x + DX[a] - gx) + Math.abs(y + DY[a] - gy)) ? b : a); }
       else d = choices.reduce((a, b) => val(b) < val(a) ? b : a);
     }
@@ -363,7 +363,7 @@ function drawEnemy(e) {
   const s = e.sz, sz = [16, 16, 20, 24][s], bob = B.fly ? Math.round(Math.sin(G.time * 10 + e.x) * 1) : 0; let sh = 0; if (e.st === 'warn') sh = Math.floor(G.time * 30) % 2 ? 1 : -1;
   const X = Math.round(e.x - sz / 2) + sh, Y = Math.round(e.y - sz / 2 - (s === 1 ? 1 : 0) + bob);
   if (e.dir === 3 && s === 1 && id !== 'ghost') blit(c, spr, X, Y, true); else c.drawImage(spr, X, Y, sz, sz);
-  if (e.elite) c.drawImage(Spr.get('crown', pal0), X, Y - 2, sz, sz);
+  if (e.elite) c.drawImage(Spr.get('crown', pal0), X, Y - 2, sz, sz); if (e.sg) Seals.mark(e, Y);
   if (e.hp < e.maxhp || e.elite) { const w = Math.max(12, sz - 4); rectF(pal0[0], e.x - w / 2 - 1, Y - 4, w + 2, 4); rectF(pal0[2], e.x - w / 2, Y - 3, Math.max(1, Math.round(w * e.hp / e.maxhp)), 2); }
   if (e.st === 'warn') { rectF(pal0[2], e.x - 1, Y - 9, 3, 4); rectF(pal0[2], e.x - 1, Y - 4, 3, 2); }
   if (e.loot && e.loot.length) rectF(pal0[2], X + 1, Y + sz - 3, 3, 3);

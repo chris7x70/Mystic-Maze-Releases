@@ -224,7 +224,7 @@ const Skin = (function () {
       special: { sig: (p.aw ? 'A' : 'N') + p.cls, text: spent ? 'ULTIMATE USED' : magic.n, q: sq, level: Math.round(p.mana / CFG.mana * 20) / 20, dim: spent || !!(magic.mp && p.mana < magic.mp), icon: (g, r) => magicIcon(g, magic, r, pal) },
       defend: { sig: def.n, text: broken ? 'BROKEN' : def.n, wait, level: broken || wait ? 0 : Math.round(p.shieldE / p.shieldMax * 20) / 20, dim: broken || wait, icon: (g, r) => def.t === 'evade' || ['wind', 'quick', 'smoke', 'keg'].includes(def.k) ? sprite(g, Spr.get('boots', pal), ...r) : art(g, GUARD, ...r, pal) },
       alt: { sig: other || 'none', text: other ? WEAPONS[other].name + ' ' + p.uses : 'EMPTY', q: hand === 'alt' ? q : 0, pw: hand === 'alt' ? 1 + rank * show : 0, icon: other ? (show && hand === 'alt' ? armed(pal, other, rank) : wicon(pal, other)) : null, w: other },
-      use: { text: near ? 'OPEN' : door ? 'SEAL' : 'USE', dim: !near && !door, icon: (g, r) => sprite(g, door ? Spr.get('sealmark', pal) : Spr.get('chest', pal, { s: 0 }), ...r) }
+      use: { text: near ? 'OPEN' : door ? 'SEAL' : G.seals && G.seals.act === 2 && Seals.near(p) >= 0 ? 'TURN KEY' : 'USE', dim: !near && !door && !(G.seals && p.key === 'mystic' && Seals.near(p) >= 0), icon: (g, r) => sprite(g, door ? Spr.get('sealmark', pal) : Spr.get('chest', pal, { s: 0 }), ...r) }
     };
   }
   function draw() {

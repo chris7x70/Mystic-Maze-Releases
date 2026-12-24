@@ -24,7 +24,7 @@ const ETYPES = {
   walker: { hp: 2, spd: 30, dmg: 1, pts: 100, hw: 5 }, flyer: { hp: 1, spd: 54, dmg: 1, pts: 100, hw: 5 },
   brute: { hp: 6, spd: 22, dmg: 2, pts: 300, hw: 6 }, caster: { hp: 2, spd: 24, dmg: 1, pts: 150, hw: 5 }
 };
-const MODES = [{ id: 'key', name: 'MYSTIC KEY', desc: 'FIRST OUT WITH THE KEY WINS' }, { id: 'last', name: 'LAST MAN STANDING', desc: 'NO RESPAWNS. THE ARENA CLOSES IN.' }, { id: 'rush', name: 'TREASURE RUSH', desc: 'HIGHEST SCORE WINS. BANK IT AT SHRINES.' }, { id: 'hunt', name: 'MONSTER HUNT', desc: 'EARN THE BIGGEST MONSTER BOUNTY' },
+const MODES = [{ id: 'key', name: 'MYSTIC KEY', desc: 'HUNT THE GUARDIANS, BREAK THREE SEALS, ESCAPE' }, { id: 'last', name: 'LAST MAN STANDING', desc: 'NO RESPAWNS. THE ARENA CLOSES IN.' }, { id: 'rush', name: 'TREASURE RUSH', desc: 'HIGHEST SCORE WINS. BANK IT AT SHRINES.' }, { id: 'hunt', name: 'MONSTER HUNT', desc: 'EARN THE BIGGEST MONSTER BOUNTY' },
   { id: 'boss', name: 'BOSS BATTLE', desc: 'MOST DAMAGE WINS IF THE BOSS FALLS' }, { id: 'survival', name: 'SURVIVAL', desc: 'FIVE WAVES. ALL FOUR ON ONE SIDE.' }, { id: 'relic', name: 'RELIC RECOVERY', desc: 'FIRST TO BANK THREE RELICS' }, { id: 'portal', name: 'PORTAL SIEGE', desc: 'DESTROY THE FOUR PORTALS' }];
 const TRAPCFG = { spike: { dorm: 1.7, warn: .6, act: .8, rec: .3 }, vent: { dorm: 3.2, warn: .9, act: 1.6, rec: .5 }, arrow: { dorm: 2.6, warn: .7, act: .12, rec: .2 }, gate: { dorm: 3.6, warn: .9, act: 2.0, rec: .3 } };
 
@@ -129,7 +129,7 @@ function killPlayer(p, owner, kind) {
   p.alive = false; p.hp = 0; p.stats.deaths++; if (G.runes) clearGuard(p); { const k = owner && owner.isPlayer ? "warrior" : kind || "other"; (G.causes || (G.causes = {}))[k] = (G.causes[k] || 0) + 1; } endAwaken(p, true); for (; p.stones > 0; p.stones--) placeStone(p.x, p.y, p); sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
   G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 });
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
-  if (p.key) { spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
+  p.gateT = 0; if (p.key) { if (G.seals && p.key === 'mystic') Seals.drop(p.x, p.y); else spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
   if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
   if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
@@ -218,7 +218,7 @@ function collect(p, it) {
   if (t === 'shieldrune') { p.sh = 8; sfx('pick'); floatText(p.x, p.y - 14, 'PROTECTED', 2); return true; }
   if (t === 'divine') { p.sh = 10; p.haste = 10; sfx('chest'); floatText(p.x, p.y - 14, 'DIVINE BLESSING', 2); return true; }
   if (t === 'hourglass') { if (G.mode === 'last') { addScore(p, 20); return true; } G.bonusTime += 20; sfx('pick'); floatText(p.x, p.y - 14, '+20 SEC', 2); return true; }
-  if (t === 'key') { if (p.key) return false; p.key = it.k; sfx('key'); floatText(p.x, p.y - 14, (it.k === 'mystic' ? 'MYSTIC KEY' : 'GOLDEN KEY'), 2); return true; }
+  if (t === 'key') { if (it.lockT > G.time) return false; if (p.key === 'gold' && it.k === 'mystic' && G.seals) { tileItem('key', tx(p), ty(p)).k = 'gold'; p.key = null; } if (p.key) return false; p.key = it.k; sfx('key'); if (it.k === 'mystic' && G.seals) Seals.taken(p); floatText(p.x, p.y - 14, (it.k === 'mystic' ? 'MYSTIC KEY' : 'GOLDEN KEY'), 2); return true; }
   if (t === 'cursed') { sfx('warn'); announce('IT WAS CURSED!', 2); for (let i = 0; i < 3; i++) spawnEnemy(mrand.pick(worldPop().p), tx(p) + mrand.int(-1, 1), ty(p) + mrand.int(-1, 1), false); p.slow = 4; return true; }
   if (t.startsWith('w:')) { const w = t.slice(2); sfx('pick'); giveEquip(p, w); floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true; }
   return false;
@@ -345,12 +345,13 @@ function updatePlayer(p, dt) {
   combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap && !(G.coop && !p.ai)) cycleWeapon(p, ctl.swap);
   if (canAct && ctl.interact) interact(p);
-  if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { openChest(p, p.opening.c); p.opening = null; } }
+  if (p.opening && p.opening.c.seal !== undefined) Seals.turning(p);
+  if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { const c = p.opening.c; p.opening = null; if (c.seal !== undefined) Seals.turned(p, c.seal); else openChest(p, c); } }
   // tile interactions
   const px = tx(p), py = ty(p), t = tileAt(px, py);
   if (t === T.PIT) { sfx('pit'); hurt(p, 4, p.x, p.y, null, 'void'); return; }
   else if (!G.haz[idx(px, py)]) { p.safeX = px * TS + 8; p.safeY = py * TS + 8; }
-  if (t === T.EXIT && G.exitOpen && Math.abs(p.x - (px * TS + 8)) < 6 && Math.abs(p.y - (py * TS + 8)) < 6) tryEscape(p);
+  if (G.seals) Seals.gate(p, dt); else if (t === T.EXIT && G.exitOpen && Math.abs(p.x - (px * TS + 8)) < 6 && Math.abs(p.y - (py * TS + 8)) < 6) tryEscape(p);
   if (p.key === 'gold' || true) { const ax = px + DX[p.dir], ay = py + DY[p.dir]; if (p.key === 'gold' && tileAt(ax, ay) === T.DOOR && (ctl.mx || ctl.my)) { setTile(ax, ay, T.FLOOR); p.key = null; sfx('door'); announce('THE VAULT IS OPEN!', 2.5); G.fx.push({ k: 'dust', x: ax * TS + 8, y: ay * TS + 8, t: .4 }); } }
   if (!p.ai && p.key !== 'gold' && (ctl.mx || ctl.my) && !(p.lockT > G.time) && tileAt(px + DX[p.dir], py + DY[p.dir]) === T.DOOR && !G.adv) { p.lockT = G.time + 1.5; sfx('locked'); }      // rattling the vault door without its key
   for (const s of G.W.secrets) if (!s.found && s.x === px && s.y === py) { s.found = true; addScore(p, 500, true); p.stats.secrets++; announce('SECRET CHAMBER FOUND!', 2); sfx('secret'); }
@@ -372,6 +373,7 @@ function interact(p) {
   for (const c of G.W.chests) if (c.state === 0) { const d = Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y); if (d < 18 && d < bd) { bd = d; best = c; } }
   if (best) { p.opening = { c: best, t: p.chestT }; sfx('menu'); return; }
   if (G.adv) { Adventure.interact(p); return; }
+  if (G.seals && Seals.use(p)) return;
   const ax = tx(p) + DX[p.dir], ay = ty(p) + DY[p.dir];
   if (tileAt(ax, ay) === T.SPAWN) { const s = G.W.spawners.find(s => s.x === ax && s.y === ay); if (s && !s.sealed) { s.sealed = true; s.state = 'sealed'; addScore(p, 150, true); sfx('unlock'); floatText(p.x, p.y - 14, 'SEALED', 2); } }
 }
@@ -531,7 +533,6 @@ function buildSchedule() {
     [j(128), 'event', mrand.pick(['storm', 'burning'])], [j(152), 'drop', 'mystery'], [j(176), 'guardian'], [j(198), 'drop', 'legendary'],
     [j(222), 'drop', 'royal'], [j(240, 2), 'final'], [j(262), 'drop', 'divine'], [j(100), 'drop', 'armor']
   ];
-  if (G.mode === 'key') s.push([j(40, 4), 'mystickey']);
   return s.sort((a, b) => a[0] - b[0]);
 }
 function directorEvent(e) {
@@ -539,7 +540,6 @@ function directorEvent(e) {
     case 'drop': addDrop(e[2], false); if (e[2] !== 'royal') announce('MYSTIC DROP INCOMING!', 2); else announce('A ROYAL CHEST APPROACHES!', 2.5); break;
     case 'awake': announce('THE DEAD HAVE AWAKENED!', 3); for (const s of G.W.spawners) if (!s.sealed) { s.state = 'dormant'; s.t = Math.random() * 1.5; } break;
     case 'goldkey': announce('A GOLDEN KEY HAS APPEARED!', 3); addDrop('key', true, 3); break;
-    case 'mystickey': announce('THE MYSTIC KEY HAS FALLEN!', 3); addDrop('mystic', true, 3); break;
     case 'event':
       if (e[2] === 'storm') { announce('TREASURE STORM!', 3); for (let i = 0; i < 8; i++) addDrop(mrand.chance(.4) ? 'treasure' : 'supply', false, 2 + i * .35); }
       else { announce('THE DUNGEON IS BURNING!', 3); G.burn = 25; for (const t of G.W.traps) if (t.type === 'vent') t.hot = true; }
@@ -599,7 +599,7 @@ function aiThink(p) {
   const x = tx(p), y = ty(p), pass = aiPass(p);
   if (G.coop && p.team === 0) return allyThink(p);
   if (!p.aw && aiFlee(p, pass)) return;
-  const B = bfs(x, y, pass, 70);
+  const B = bfs(x, y, pass, G.seals ? 220 : 70);
   let best = null, bs = 0;
   const reach = (gx, gy) => B.dist[idx(gx, gy)];
   const consider = (gx, gy, val, d2) => { const d = reach(gx, gy); if (d < 0) return; const s = val / (d + 4) * (.8 + Math.random() * .4); if (s > bs) { bs = s; best = { x: gx, y: gy, d, kind: d2 }; } };
@@ -608,19 +608,19 @@ function aiThink(p) {
     if (t === 'gold') v = 12; else if (t === 'gem') v = 40; else if (t === 'relic') v = 90; else if (t === 'heart') v = p.hp < p.maxhp ? 30 + (p.maxhp - p.hp) * 15 : 0;
     else if (t === 'stone') v = (p.aw || p.stones >= 3 || (it.from === p && it.lockT > 0)) ? 0 : 120 + p.stones * 90; else if (t === 'arrows') v = p.weapons[1] && EQUIP[p.weapons[1]].ammo ? 20 : 0; else if (t === 'crystal') v = p.mana < 50 ? 25 : 4;
     else if (t === 'boots') v = 22; else if (t === 'power' || t === 'range') v = !G.runes ? 22 : wantsRune(p, it) ? 70 : 0; else if (t === 'shieldrune') v = 15; else if (t === 'divine') v = 45; else if (t === 'hourglass') v = 8; else if (t === 'haste' || t === 'frenzy' || t === 'magnet') v = 20;
-    else if (t === 'key') v = it.k === 'mystic' ? (G.mode === 'key' ? 200 : 60) : 80; else if (t === 'cursed') v = 6;
+    else if (t === 'key') v = it.k === 'mystic' ? 60 : p.key ? 0 : 80; else if (t === 'cursed') v = 6;
     else if (t.startsWith('w:')) v = hasWeapon(p, t.slice(2)) >= 0 ? 6 : 38;
     if (v) consider(gx, gy, v, 'item');
   }
   for (const c of G.W.chests) if (c.state === 0) consider(c.x, c.y, 70, 'chest');
   for (const s of G.W.secrets) if (!s.found && canBreakStone(p)) consider(s.x, s.y, 55, 'secret');
   if (p.key === 'gold') consider(VAULT.door.x, VAULT.door.y, 120, 'door');
-  if (G.exitOpen && (G.mode !== 'key' || p.key === 'mystic')) { const left = G.dur + G.bonusTime - G.time; consider(G.W.exit.x, G.W.exit.y, G.mode === 'key' ? 600 : (left < 45 ? 260 : 25), 'exit'); }
+  if (G.exitOpen && !G.seals) { const left = G.dur + G.bonusTime - G.time; consider(G.W.exit.x, G.W.exit.y, left < 45 ? 260 : 25, 'exit'); }
   for (const e of G.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 100) consider(tx(e), ty(e), e.elite ? 25 : 28 * p.aiSkill, 'fight'); }
   for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (q.aw && !p.aw) continue;   // leave an awakened rival alone
     if (p.aw && !q.aw) consider(tx(q), ty(q), 320 * p.aiSkill, 'fight');   // hunt, whatever my health
     else if (!p.aw && (d < 140 || q.stones === 2) && p.hp >= 45) consider(tx(q), ty(q), (38 + (q.stones === 2 ? 70 : q.stones * 10)) * p.aiSkill, 'fight'); }
-  if (G.rules && G.rules.ai) G.rules.ai(p, consider);
+  if (G.seals) Seals.ai(p, consider, B); else if (G.rules && G.rules.ai) G.rules.ai(p, consider);
   p.aiGoal = best;
   p.aiPath = null;
   if (best) {
@@ -684,7 +684,8 @@ function aiControl(p, dt) {
     // chest / spawner interaction when at goal
     const g = p.aiGoal;
     if (g && g.kind === 'chest' && Math.hypot(g.x * TS + 8 - p.x, g.y * TS + 8 - p.y) < 14 && !p.opening) ctl.interact = true;
-  } else if (p.aiGoal && p.aiGoal.kind === 'chest') { if (!p.opening) ctl.interact = true; }
+  } else if (p.aiGoal && (p.aiGoal.kind === 'chest' || p.aiGoal.kind === 'seal')) { if (!p.opening) ctl.interact = true; }
+  else if (G.seals && p.aiGoal && p.aiGoal.kind === 'exit') { const E = G.seals.exit; if (E) { const dx = E.x * TS + 8 - p.x, dy = E.y * TS + 8 - p.y; if (Math.abs(dx) > 3) ctl.mx = Math.sign(dx); else if (Math.abs(dy) > 3) ctl.my = Math.sign(dy); } }   // stand still while the gate unlocks
   else if (p.aggr !== undefined && G.stage && p.team === 0 && p.aiGoal && p.aiGoal.kind !== 'secret') { /* companions hold their spot instead of pacing about */ }
   else { // idle wander
     if (!p.wander || p.wander <= 0) { p.wdir = Math.floor(Math.random() * 4); p.wander = .7 + Math.random(); } p.wander -= dt;
@@ -712,7 +713,6 @@ function newGame(o) {
     shake: 0, pcolors: o.pcolors !== false, paused: false, endT: 0, auto: !!o.auto, lab: !!o.lab,
     minions: [], fields: [], mines: [], acts: [], warns: [], wards: [], stoneT: CFG.stones.dropMin, stats: { stones: 0, stolen: 0, awakenings: 0, ults: 0 }
   };
-  G.exitOpen = G.mode === 'key';
   // players
   const used = [o.cls]; const aiCls = []; while (aiCls.length < 3) { const c = Math.floor(Math.random() * CLASSES.length); if (c !== o.cls && !aiCls.includes(c)) aiCls.push(c); }
   for (let i = 0; i < 4; i++) { const r = o.roster && o.roster[i], cls = r ? r.cls : i === 0 ? o.cls : aiCls[i - 1]; G.players.push(makePlayer(i, cls, r ? r.cos : i === 0 ? o.cos : Math.floor(Math.random() * 4), i !== 0 || !!o.auto)); }
@@ -772,7 +772,7 @@ function judge(arr) {
     : m === 'survival' ? !!G.lost || !G.players.some(p => p.alive) || G.wave < 5 || G.enemies.some(e => (e.guardian || e.boss) && !e.decoy)
     : m === 'portal' ? G.enemies.some(e => e.portal) : m === 'boss' ? !G.bossDown : m === 'relic' ? !G.players.some(p => p.delivered) : false;
   G.failed = failed; if (failed && (m === 'survival' || m === 'boss')) G.lost = true;
-  if (m === 'key') by(p => p.escaped ? 1e9 - p.escT : 0); else if (G.ms) by(p => p.ms); else by(p => p.score);
+  if (m === 'key') by(p => p.escaped ? 1e9 - p.escT : (p.seals || 0)); else if (G.ms) by(p => p.ms); else by(p => p.score);
   G.winner = failed ? null : arr[0]; G.ranking = arr; sfx(failed ? 'die' : 'win'); return true;
 }
 function endGame() {
