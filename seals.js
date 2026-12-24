@@ -69,7 +69,7 @@ const Seals = {
   // while the key turns: every warrior needs the same two seconds, awakened or not
   turning(p) { const q = G.seals && G.seals.pillars[p.opening.c.seal]; if (!q || q.on || p.key !== 'mystic' || Math.hypot(q.x * TS + 8 - p.x, q.y * TS + 8 - p.y) > SEALS.reach + 5) p.opening = null; },
   turned(p, i) {
-    const S = G.seals, q = S.pillars[i]; if (!q || q.on || p.key !== 'mystic') return; q.on = true; addScore(p, 400, true); p.seals = (p.seals || 0) + 1; sfx('unlock'); G.shake = .25;
+    const S = G.seals, q = S.pillars[i]; if (!q || q.on || p.key !== 'mystic') return; q.on = true; q.at = G.time; addScore(p, 400, true); p.seals = (p.seals || 0) + 1; sfx('unlock'); G.shake = .25;
     G.fx.push({ k: 'boom', x: q.x * TS + 8, y: q.y * TS + 8, t: .3 }, { k: 'ring', x: q.x * TS + 8, y: q.y * TS + 8, t: .35 }); const n = Seals.left().length; if (n) announce(n === 2 ? 'THE FIRST SEAL BREAKS!' : 'THE SECOND SEAL BREAKS!', 2.2); else Seals.open(p);
   },
   // act three: the gate appears far away, the maze wakes, and the clock is the same for everyone
@@ -77,11 +77,11 @@ const Seals = {
     const S = G.seals, R = bfs(tx(p), ty(p), (x, y) => !solidT(x, y)), pool = dropPool(false).map(([x, y]) => [x, y, R.dist[idx(x, y)]]).filter(q => q[2] >= 14).sort((a, b) => b[2] - a[2]);
     const pick = pool.length ? mrand.pick(pool.slice(0, Math.max(1, Math.ceil(pool.length * .3)))) : [23, 29]; S.act = 3; S.exit = { x: pick[0], y: pick[1] }; G.W.exit = S.exit; setTile(pick[0], pick[1], T.EXIT); G.exitOpen = true; if (G.redrawAll) G.redrawAll();
     G.items = G.items.filter(i => Math.floor(i.x / TS) !== pick[0] || Math.floor(i.y / TS) !== pick[1] || i.type === 'key');
-    G.bonusTime += SEALS.escape - (G.dur + G.bonusTime - G.time); G.sched = G.sched.filter(e => e[1] !== 'final'); G.frenzy = true; G.budget += Seals.depth() >= 9 ? 30 : 12; G.shake = .6; sfx('collapse'); sfx('door');
+    G.bonusTime += SEALS.escape + (G.stage ? 10 : 0) - (G.dur + G.bonusTime - G.time); G.sched = G.sched.filter(e => e[1] !== 'final'); G.frenzy = true; G.budget += Seals.depth() >= 9 ? 30 : G.stage ? 4 : 12; G.shake = .6; sfx('collapse'); sfx('door');
     for (const q of S.pillars) for (let k = 0; k < 3; k++) G.fx.push({ k: 'boom', x: q.x * TS + 8 + (k - 1) * 10, y: q.y * TS + 8 - k * 6, t: .3 + k * .1 }, { k: 'ring', x: q.x * TS + 8, y: q.y * TS + 8, t: .35 });
     G.fx.push({ k: 'ring', x: pick[0] * TS + 8, y: pick[1] * TS + 8, t: .35 }); S.wave = { x: tx(p), y: ty(p), t: G.time };
     G.W.traps.forEach((t, i) => { if (i % 2) t.hot = true; }); for (const e of G.enemies) if (e.lurk) { e.lurk = false; e.aware = true; e.spd *= 1.15; }
-    for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant') s.t = Math.random() * 3; announce('THE GATE IS OPEN: ESCAPE!', 3.5);
+    for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant') s.t = Math.random() * 3; Realms.begin(); announce('THE GATE IS OPEN: ESCAPE!', 2.8);
   },
   // stand in the gate with the key for a moment and it opens. Stepping off lets the lock turn back
   gate(p, dt) {
@@ -90,7 +90,7 @@ const Seals = {
     if (!p.gateT) sfx('gate'); p.gateT = (p.gateT || 0) + dt; if (p.gateT >= SEALS.gate) tryEscape(p);
   },
   tick(dt) {
-    const S = G.seals, c = Seals.carrier(), it = Seals.loose(); G.sealWait -= dt; if (G.sealWait <= 0) { G.sealWait = SEALS.echo; S.echo = c ? [c.x, c.y] : it ? [it.x, it.y] : S.echo; if (c) wakeAround(c, G.coop ? 4 : 8); }
+    if (G.seals.act === 3) Realms.tick(dt); const S = G.seals, c = Seals.carrier(), it = Seals.loose(); G.sealWait -= dt; if (G.sealWait <= 0) { G.sealWait = SEALS.echo; S.echo = c ? [c.x, c.y] : it ? [it.x, it.y] : S.echo; if (c) wakeAround(c, G.coop ? 4 : 8); }
     if (c) G.sealAt = [c.x, c.y]; else if (it) G.sealAt = [it.x, it.y];
     if (S.act === 1 && !S.free) { const e = G.enemies.find(m => m.mk); if (e) { G.sealAt = [e.x, e.y]; if (!S.shine && G.time > (G.dur + G.bonusTime) * SEALS.reveal) { S.shine = true; e.shine = true; announce('ONE GUARDIAN SHINES WITH THE KEY!', 3); sfx('secret'); } } }
     if (!c && !it && !(S.act === 1 && G.enemies.some(m => m.mk)) && !G.winner && !G.players.some(p => p.escaped)) Seals.drop(...(G.sealAt || [23 * TS + 8, 27 * TS + 8]));   // whatever happened to it, the key comes back
@@ -103,9 +103,9 @@ const Seals = {
   },
   line(me) {
     const S = G.seals, c = Seals.carrier(); if (S.act === 1) return S.free ? 'THE KEY LIES OPEN: TAKE IT' : S.shine ? 'HUNT THE SHINING GUARDIAN' : 'HUNT THE GUARDIANS  ' + S.down + '/' + S.need;
-    const who = !c ? 'THE KEY HAS FALLEN' : c === me ? (S.act === 2 ? 'TURN THE KEY IN EACH PILLAR' : 'GET TO THE GATE') : G.coop ? (S.act === 2 ? 'BRING THE KEY TO THE PILLARS' : 'GET TO THE GATE') : PNAME(c) + ' HAS THE KEY'; return who;
+    const who = !c ? 'THE KEY HAS FALLEN' : c === me ? (S.act === 2 ? 'TURN THE KEY IN EACH SEAL' : 'GET TO THE GATE') : G.coop ? (S.act === 2 ? 'BRING THE KEY TO THE SEALS' : 'GET TO THE GATE') : PNAME(c) + ' HAS THE KEY'; return who;
   },
-  tip(me) { const S = G.seals; return S.act === 1 ? 'ONE OF ' + S.need + ' GUARDIANS HOLDS THE KEY. ' + S.down + ' DOWN SO FAR' : S.act === 2 ? 'USE THE KEY AT THREE PILLARS. ' + (3 - Seals.left().length) + ' OF 3 SEALS BROKEN' : 'CARRY THE KEY TO THE GATE BEFORE TIME RUNS OUT'; },
+  tip(me) { const S = G.seals; return S.act === 1 ? 'ONE OF ' + S.need + ' GUARDIANS HOLDS THE KEY. ' + S.down + ' DOWN SO FAR' : S.act === 2 ? 'USE THE KEY ON THREE SEALS OF THE ' + Realms.of().seal + '. ' + (3 - Seals.left().length) + ' BROKEN' : 'CARRY THE KEY TO THE GATE BEFORE TIME RUNS OUT'; },
 
   // ---------- how computer rivals play each act ----------
   beside(q, B) { let best = null, bd = 1e9; for (let d = 0; d < 4; d++) { const x = q.x + DX[d], y = q.y + DY[d], v = B ? B.dist[idx(x, y)] : 0; if (!solidT(x, y) && v >= 0 && v < bd) { bd = v; best = [x, y]; } } return best; },
@@ -131,19 +131,19 @@ const Seals = {
     const S = G.seals, pal = G.pal, on = Math.floor(G.time * 4) % 2, c = Seals.carrier(), me = G.players[G.follow !== undefined ? G.follow : G.me || 0], sq = (x, y, r, col) => { rectF(col, x - r, y - r, r * 2, 2); rectF(col, x - r, y + r - 2, r * 2, 2); rectF(col, x - r, y - r, 2, r * 2); rectF(col, x + r - 2, y - r, 2, r * 2); };
     if (S.wave && G.time - S.wave.t < 1.6) { const r = (G.time - S.wave.t) * 30; for (let k = 0; k < 90; k++) { const a = k * Math.PI / 45, x = Math.round(S.wave.x + Math.cos(a) * r), y = Math.round(S.wave.y + Math.sin(a) * r); if (x > 0 && y > 0 && x < MW && y < MH && !solidT(x, y)) rectF(pal[2], x * TS + 4, y * TS + 4, 8, 8); } }   // the shockwave
     S.pillars.forEach(q => { const x = q.x * TS + 8, y = q.y * TS + 8, live = S.act > 1 && !q.on; if (live) sq(x, y, on ? 20 : 17, pal[2]); else sq(x, y, 17, pal[1]); if (live && (c === me || G.coop)) beacon(x, y - 6); });
-    if (S.act === 3) { const x = S.exit.x * TS + 8, y = S.exit.y * TS + 8; sq(x, y, on ? 18 : 15, pal[2]); sq(x, y, on ? 24 : 21, pal[1]); beacon(x, y); }
+    if (S.act === 3) { const x = S.exit.x * TS + 8, y = S.exit.y * TS + 8; sq(x, y, on ? 18 : 15, pal[2]); sq(x, y, on ? 24 : 21, pal[1]); Realms.ground(); Realms.gate(S.exit.x, S.exit.y, !!c && Math.hypot(c.x - x, c.y - y) < 40); beacon(x, y - 14); }
     const it = Seals.loose(); if (it) { sq(Math.round(it.x), Math.round(it.y), on ? 14 : 12, pal[2]); beacon(Math.round(it.x), Math.round(it.y)); } if (c) sq(Math.round(c.x), Math.round(c.y), 14, pal[on ? 2 : 1]);
   },
   // drawn among the warriors, but never over one: whoever turns the key stays in sight
   pillar(i) {
     const q = G.seals.pillars[i], pal = G.pal, x = q.x * TS + 8, y = q.y * TS + 8, live = G.seals.act > 1 && !q.on, on = Math.floor(G.time * 4) % 2;
-      rectF(pal[0], x - 10, y - 21, 20, 30); rectF(pal[1], x - 9, y + 3, 18, 5); rectF(pal[q.on || live ? 2 : 1], x - 7, y - 16, 14, 19); rectF(pal[1], x - 9, y - 20, 18, 4); rectF(pal[0], x - 5, y - 14, 10, 15);
-      if (q.on) { rectF(pal[2], x - 3, y - 11, 6, 9); rectF(pal[on ? 2 : 1], x - 1, y - 28 - (Math.floor(G.time * 8 + i) % 3) * 2, 2, 6); rectF(pal[2], x - 4, y - 23, 8, 2); }   // the seal is broken: light pours out
-      else { rectF(pal[live ? 2 : 1], x - 3, y - 12, 6, 5); rectF(pal[live ? 2 : 1], x - 1, y - 8, 3, 6); }   // a keyhole
+    rectF(pal[0], x - 10, y - 11, 20, 20); rectF(pal[1], x - 9, y + 4, 18, 4); rectF(pal[q.on || live ? 2 : 1], x - 7, y - 8, 14, 13); rectF(pal[1], x - 9, y - 10, 18, 3); rectF(pal[0], x - 4, y - 6, 8, 10);
+    if (q.on) rectF(pal[on || Realms.still() ? 2 : 1], x - 2, y - 5, 4, 8); else { rectF(pal[live ? 2 : 1], x - 2, y - 5, 4, 4); rectF(pal[live ? 2 : 1], x - 1, y - 2, 2, 5); }   // the keyhole; light pours out of a broken one
+    Realms.emblem(i, x, y); if (q.on) Realms.loose(q, x, y);
   },
   // the hunted wear a pointed mark, the same for all; only a shining one is different
   mark(e, Y) { const pal = G.pal, x = Math.round(e.x), y = Math.round(Y) - 10 + Math.floor(G.time * 3) % 2; for (let k = 0; k < 6; k++) rectF(pal[0], x - 7 + k, y - 1 + k, 14 - k * 2, 3); for (let k = 0; k < 5; k++) rectF(pal[2], x - 5 + k, y + k, 10 - k * 2, 1); if (e.shine && Math.floor(G.time * 5) % 2) { const r = 16; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + G.time * 2; rectF(pal[2], x + Math.cos(a) * r - 1, e.y + Math.sin(a) * r - 1, 3, 3); } } },
-  // three diamonds: broken seals are filled
-  gems(x, y, col, dim, bg) { G.seals.pillars.forEach((q, i) => { const X = x + i * 18; for (let k = 0; k < 6; k++) { rectF(q.on ? col : dim, X + 5 - k, y + k, k * 2 + 2, 1); rectF(q.on ? col : dim, X + 5 - k, y + 11 - k, k * 2 + 2, 1); } if (!q.on) for (let k = 0; k < 4; k++) { rectF(bg, X + 5 - k, y + 2 + k, k * 2 + 2, 1); rectF(bg, X + 5 - k, y + 9 - k, k * 2 + 2, 1); } }); },
-  hud(me) { const pal = G.pal, s = Seals.line(me), g = G.seals.act === 2 ? 62 : 0, w = textW(s, 2) + 12 + g, x = (VW - w) / 2; rectF(pal[0], x, HUDH, w, 19); T2(s, x + 6, HUDH + 3, 2, 2, pal); if (g) Seals.gems(x + w - 58, HUDH + 3, pal[2], pal[1], pal[0]); }
+  // the world's own seal, three times: dark, waiting, broken
+  gems(x, y) { G.seals.pillars.forEach((q, i) => { ctx.drawImage(Spr.get('emblem', G.pal, { w: G.worldIdx, s: q.on ? 2 : 0, f: 0 }), x + i * 20, y - 2); if (q.on) rectF(G.pal[2], x + i * 20 + 1, y + 14, 14, 1); }); },
+  hud(me) { const pal = G.pal, s = Seals.line(me), g = G.seals.act === 2 ? 68 : 0, w = textW(s, 2) + 12 + g, x = (VW - w) / 2; rectF(pal[0], x, HUDH, w, 19); T2(s, x + 6, HUDH + 3, 2, 2, pal); if (g) Seals.gems(x + w - 64, HUDH + 3); }
 };

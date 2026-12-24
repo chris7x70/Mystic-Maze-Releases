@@ -316,6 +316,7 @@ function drawShot(q) {
     rectF(pal[2], Math.round(q.x + sx * 1) - 1, Math.round(q.y + sy * 1) - 1, 3, 3); return;
   }
   if (q.kind === 'swordbeam' || q.kind === 'wave') { const L = q.kind === 'wave' ? 13 : 9, hz = Math.abs(q.vx) > Math.abs(q.vy); const col = q.kind === 'wave' ? pal[1] : pal[2]; if (hz) { rectF(col, q.x - 2, q.y - L / 2, 3, L); rectF(pal[2], q.x + Math.sign(q.vx) * 2, q.y - 2, 2, 5); } else { rectF(col, q.x - L / 2, q.y - 2, L, 3); rectF(pal[2], q.x - 2, q.y + Math.sign(q.vy) * 2, 5, 2); } return; }
+  if (q.kind === 'cart') { glyph('cart', q.x, q.y, 2, pal[2], pal[1]); return; }
   if (q.kind === 'cannon') { rectF(pal[2], q.x - 4, q.y - 4, 8, 8); rectF(pal[0], q.x - 3, q.y - 3, 6, 6); rectF(pal[2], q.x - 2, q.y - 2, 2, 2); return; }
   if (q.kind === 'quake') { for (let k = 0; k < 4; k++) { const j = (Math.floor(G.time * 20) + k) % 3; rectF(k % 2 ? pal[2] : pal[1], q.x - 7 + k * 4, q.y + 3 - j * 3, 3, 3 + j * 2); } return; }
   if (q.big) { rectF(pal[1], q.x - 5, q.y - 5, 10, 10); }

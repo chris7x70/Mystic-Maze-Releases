@@ -206,7 +206,7 @@ function drawModeGround() {
   if (type === 'relic') { if (W.shrine) { shrine(...W.shrine); if (G.players.some(p => p.relic)) beacon(W.shrine[0] * TS + 8, W.shrine[1] * TS + 8); }
     for (const it of G.items) if (it.type === 'artifact') { const x = Math.round(it.x), y = Math.round(it.y); ring(x, y, on ? 14 : 12, pal[2]); ring(x, y, 9, pal[1]); beacon(x, y); } }
   if (type === 'rush' && W.shrines) for (const s of W.shrines) shrine(...s);
-  if (G.seals) Seals.ground(); else if (type === 'escape') { const x = W.exit.x * TS + 8, y = W.exit.y * TS + 8; ring(x, y, on ? 18 : 15, pal[2]); beacon(x, y);
+  if (G.seals) Seals.ground(); else if (type === 'escape') { const x = W.exit.x * TS + 8, y = W.exit.y * TS + 8; ring(x, y, on ? 18 : 15, pal[2]); Realms.gate(W.exit.x, W.exit.y, true); beacon(x, y - 14);
     for (const it of G.items) if (it.type === 'key' && it.k === 'mystic') { ring(Math.round(it.x), Math.round(it.y), 13, pal[2]); beacon(Math.round(it.x), Math.round(it.y)); }
     for (const p of G.players) if (p.alive && p.key === 'mystic') ring(Math.round(p.x), Math.round(p.y), 14, pal[on ? 2 : 1]); }
   if (G.mode === 'last' && !G.stage && G.time / G.dur >= .72) { const [zx, zy] = arenaZone(), x0 = (23 - zx) * TS, y0 = (16 - zy) * TS, w = (zx * 2 + 1) * TS, h = (zy * 2 + 1) * TS, c = pal[on ? 2 : 1]; rectF(c, x0, y0, w, 3); rectF(c, x0, y0 + h - 3, w, 3); rectF(c, x0, y0, 3, h); rectF(c, x0 + w - 3, y0, 3, h); }

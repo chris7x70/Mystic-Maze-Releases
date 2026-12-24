@@ -3,7 +3,7 @@
 // Devices never stream video. A tiny relay (PC: launcher/lan-relay.js, Android: LanServer.java) passes text between them.
 const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player' };
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net6' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net7' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 

@@ -437,6 +437,7 @@ function updateTraps(dt) {
   }
   for (const f of G.fires) G.haz[idx(f.tx, f.ty)] = 1;
   for (const o of G.orbs) for (let d = -2; d <= 2; d++) { if (tx_ok(o.tx + d, o.ty)) G.haz[idx(o.tx + d, o.ty)] = 1; if (tx_ok(o.tx, o.ty + d)) G.haz[idx(o.tx, o.ty + d)] = 1; }
+  if (G.seals) Realms.danger();
 }
 const tx_ok = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
 
