@@ -125,7 +125,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
 }
 function addScore(p, n, label) { if (!p || !p.isPlayer) return; p.score += n; if (label) floatText(p.x, p.y - 14, '+' + n, 2); }
 function killPlayer(p, owner, kind) {
-  p.alive = false; p.hp = 0; p.stats.deaths++; { const k = owner && owner.isPlayer ? "warrior" : kind || "other"; (G.causes || (G.causes = {}))[k] = (G.causes[k] || 0) + 1; } endAwaken(p, true); for (; p.stones > 0; p.stones--) placeStone(p.x, p.y, p); sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
+  p.alive = false; p.hp = 0; p.stats.deaths++; if (G.runes) clearGuard(p); { const k = owner && owner.isPlayer ? "warrior" : kind || "other"; (G.causes || (G.causes = {}))[k] = (G.causes[k] || 0) + 1; } endAwaken(p, true); for (; p.stones > 0; p.stones--) placeStone(p.x, p.y, p); sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
   G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 });
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (p.key) { spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
@@ -144,7 +144,7 @@ function losePower(p) {
 // arrows nobody wants turn into runes; every 20 seconds the maze grows back towards four runes within reach
 function updateRunes(dt) {
   const W = CFG.power;
-  for (const it of G.items) if (it.type === 'arrows') { it.age = (it.age || 0) + dt; if (it.age >= W.arrowT && looseRunes(it.x / TS, it.y / TS) < W.loose) { it.type = 'power'; G.fx.push({ k: 'ring', x: it.x, y: it.y, t: .35 }); } }
+  for (const it of G.items) if (it.type === 'arrows') { if (!it.due) it.due = G.time + W.arrowT; if (G.time >= it.due && looseRunes(it.x / TS, it.y / TS) < W.loose) { it.type = 'power'; G.fx.push({ k: 'ring', x: it.x, y: it.y, t: .35 }); } }
   if (G.lab || G.bossFight || G.frenzy) return;
   G.runeT = (G.runeT === undefined ? W.checkT : G.runeT) - dt; if (G.runeT > 0) return; G.runeT = W.checkT;
   const here = G.players.filter(p => p.alive && !p.escaped && !p.out); if (!here.some(p => powerOf(p) < W.max)) return;
@@ -255,7 +255,7 @@ function humanControl() {
 function lockFoes(p) {
   const foes = [];
   for (const e of G.enemies) if (e.hp > 0 && e.st !== 'dormant' && !e.hidden && !e.portalClosed) foes.push(e);
-  for (const q of G.players) if (q !== p && q.alive && !q.escaped && !q.aw && !allied(p, q) && !(q.out)) foes.push(q);
+  for (const q of G.players) if (q !== p && q.alive && !q.escaped && !q.aw && !allied(p, q) && !(q.out) && !unseen(q)) foes.push(q);
   return foes.filter(e => { const d = Math.hypot(e.x - p.x, e.y - p.y); return d <= 7 * TS && d >= 1 && sightClear(tx(p), ty(p), tx(e), ty(e)); }).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
 }
 function cycleTarget(p) {   // RT tap: pin the next foe in reach, nearest first
@@ -289,13 +289,13 @@ function updatePlayer(p, dt) {
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt); }
   const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
   if (!p.ai) useHand(p, ctl);
-  const canAct = p.frozen <= 0;
+  const canAct = p.frozen <= 0 && !(p.ultT > 0);
   p.noParry = Math.max(0, p.noParry - dt); p.parryW = Math.max(0, p.parryW - dt);
   // Guard Stance: a pinned (locked-on) foe + defend held = a stronger, wider guard that always faces the foe
   { const pin = G.lockPin, was = p.stance; p.stance = !!(!p.ai && ctl.block && canAct && pin && (pin.hp > 0 || pin.alive) && p.shieldBreak <= 0 && p.shieldE > 0 && Math.hypot(pin.x - p.x, pin.y - p.y) <= 7 * TS);
     if (p.stance) { const d = lockAim(p); if (d >= 0) { p.dir = d < 4 ? d : (DCOMP[d].includes(p.dir) ? p.dir : DCOMP[d][1]); p.aim = d; p.aimLock = true; } if (!was) { floatText(p.x, p.y - 16, 'GUARD STANCE', 2); sfx('block'); } } }
-  p.blocking = defendPress(p, ctl);
-  if (ctl.block && !HOLD_DEF[kitOf(p).def.t]) { p.chLock = true; p.sLock = true; p.charge = 0; p.sCharge = 0; }
+  p.blocking = defendPress(p, ctl, dt);
+  if (ctl.block && !heldDef(p)) { p.chLock = true; p.sLock = true; p.charge = 0; p.sCharge = 0; }
   // hold attack to lock aim: strafe and back-pedal without turning
   if (ctl.attack && canAct && !p.blocking && !p.ai) p.holdT = (p.holdT || 0) + dt; else p.holdT = 0;
   p.aimLock = p.holdT > .18;
@@ -311,6 +311,7 @@ function updatePlayer(p, dt) {
   // 8-way aim: the stick or keys, snapped to the nearest of eight directions, point attacks and spells (frozen while aim-lock or block is held)
   if ((mx || my) && canAct && !p.blocking && !p.aimLock && !p.ai) p.aim = octOf(mx, my);
   if (!canAct || p.root > 0) { if (canAct && !p.blocking && (mx || my)) p.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0); mx = my = 0; }
+  if (p.blocking && G.runes && defOf(p).still) mx = my = 0;   // solid stone does not walk
   if (mx || my) {
     let nd = p.dir;
     const ax = Math.abs(mx), ay = Math.abs(my);
@@ -328,7 +329,7 @@ function updatePlayer(p, dt) {
     mx = Math.sign(mx); my = Math.sign(my);
     if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
     if (!p.blocking && !p.aimLock) p.dir = nd;
-    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.aw ? CFG.awaken.speed : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
+    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
     const ox = p.x, oy = p.y;
     moveEnt(p, mx * sp * dt, my * sp * dt, 5);
     // lane assist: in a corridor, ease onto the lane centre so you never snag on a wall edge
@@ -438,7 +439,7 @@ const tx_ok = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
 function updateProjs(dt) {
   for (let i = G.projs.length - 1; i >= 0; i--) {
     const q = G.projs[i];
-    if (q.home) { let best = null, bd = 80; const pick = o => { const d = Math.hypot(o.x - q.x, o.y - q.y); if (d < bd) { bd = d; best = o; } }; for (const e of G.enemies) pick(e); for (const o of G.players) if (o !== q.own && o.alive && !o.escaped) pick(o);
+    if (q.home) { let best = null, bd = 80; const pick = o => { const d = Math.hypot(o.x - q.x, o.y - q.y); if (d < bd) { bd = d; best = o; } }; for (const e of G.enemies) pick(e); for (const o of G.players) if (o !== q.own && o.alive && !o.escaped && !unseen(o) && !(G.runes && allied(q.own, o))) pick(o);
       if (best) { const sp = Math.hypot(q.vx, q.vy), a = Math.atan2(best.y - q.y, best.x - q.x), ca = Math.atan2(q.vy, q.vx); let da = ((a - ca + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; da = Math.max(-q.home * dt, Math.min(q.home * dt, da)); q.vx = Math.cos(ca + da) * sp; q.vy = Math.sin(ca + da) * sp; } }
     if (q.a) { if (!stepAbilityProj(q, dt)) G.projs.splice(i, 1); continue; }
     const sx = q.vx * dt, sy = q.vy * dt;
@@ -454,7 +455,8 @@ function updateProjs(dt) {
       if (!dead) for (const p of G.players) {
         if (p === q.own || !p.alive || p.escaped || allied(q.own, p)) continue;
         if (Math.abs(p.x - q.x) < 7 && Math.abs(p.y - q.y) < 7) {
-          if (p.blocking && p.parryW > 0 && q.kind !== 'fire' && kitOf(p).def.t === 'mirror' && isFront(p, q.x, q.y)) { q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p'; q.dmg += 1; p.parryW = 0; sfx('block'); floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 }); break; }
+          if (G.runes && !p.aw) { const g = guardShot(p, q); if (g === 1) break; if (g) { dead = true; break; } }
+          if (!G.runes && p.blocking && p.parryW > 0 && q.kind !== 'fire' && kitOf(p).def.t === 'mirror' && isFront(p, q.x, q.y)) { q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p'; q.dmg += 1; p.parryW = 0; sfx('block'); floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 }); break; }
           hurt(p, q.dmg, q.x - q.vx, q.y - q.vy, q.own, q.kind, q.frz); dead = true; break; }
       }
     }
@@ -640,7 +642,7 @@ function aiControl(p, dt) {
     const crew = p.aggr !== undefined && G.stage && p.team === 0;   // companions: finish weak foes and back up the leader's target
     const look = e => { const d = Math.abs(tx(e) - px) + Math.abs(ty(e) - py) - (e.isPlayer ? 1 : 0) - (crew ? (e.hp < 15 ? 2 : 0) + (e === G.lockT ? 2 : 0) : 0); if (d < td && d <= 12 && !(e.isPlayer && e.aw)) { td = d; tgt = e; } };   // nobody can hurt an awakened warrior
     for (const e of G.enemies) look(e);
-    for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q)) look(q);
+    for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q) && !unseen(q)) look(q);
     if (p.aiGoal && p.aiGoal.kind === 'flee' && td > 2) tgt = null;   // running: only swat what is in the way
     if (crew && tgt && td > 3 && p.aiPath && p.aiPath.length && [T.CRATE, T.BARREL, T.CRACK].includes(tileAt(p.aiPath[0][0], p.aiPath[0][1]))) tgt = null;   // something stands in the way: clear it before minding a foe who is not here yet
     if (tgt) { const c = aiChoose(p, tgt); if (c && (p.aw || Math.random() < (.35 + .5 * p.aiSkill) * (p.aggr || 1))) p.plan = c; else p.planGap = .2 / (p.aggr || 1); }
@@ -657,7 +659,8 @@ function aiControl(p, dt) {
     const free = opts.filter(d => !solidT(px + DX[d], py + DY[d]) && !G.haz[idx(px + DX[d], py + DY[d])]);
     if (free.length) { p.dodge = free[Math.floor(Math.random() * free.length)]; p.dodgeT = .6; p.dodgeFor = .22; }
   }
-  if (threat && p.shieldE > 25 && Math.random() < (p.blockP !== undefined && G.coop && p.team === 0 ? p.blockP : .03 * p.aiSkill + .01)) { p.aiBlockT = .35; p.plan = null; const dx = threat.x - p.x, dy = threat.y - p.y; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); }
+  if (threat && p.shieldE > (G.runes ? Math.max(25, DEFENSES[p.cls].cost || 0) : 25) && !(G.runes && p.gCd > 0) && Math.random() < (p.blockP !== undefined && G.coop && p.team === 0 ? p.blockP : .03 * p.aiSkill + .01)) { p.aiBlockT = .35; p.plan = null; const dx = threat.x - p.x, dy = threat.y - p.y; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); }
+  if (unseen(p) && p.gd.t > 1) { ctl.attack = false; ctl.spec = false; p.plan = null; }   // use the smoke to get somewhere
   if (p.aiBlockT > 0) { p.aiBlockT -= dt; ctl.block = true; ctl.attack = false; ctl.spec = false; }
   // navigation
   if (p.aiPath && p.aiPath.length) {
@@ -704,7 +707,7 @@ function newGame(o) {
     seed, W, runes, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: (o.lab || o.quest) ? 'rush' : o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
     banner: null, exitOpen: false, over: false, winner: null, df: [null, null, null, null], dfT: 0, haz: new Uint8Array(MW * MH), frenzy: false, burn: 0, burnT: 0, extraDropT: 30, popT: 3,
     shake: 0, pcolors: o.pcolors !== false, paused: false, endT: 0, auto: !!o.auto, lab: !!o.lab,
-    minions: [], fields: [], mines: [], acts: [], warns: [], stoneT: CFG.stones.dropMin, stats: { stones: 0, stolen: 0, awakenings: 0, ults: 0 }
+    minions: [], fields: [], mines: [], acts: [], warns: [], wards: [], stoneT: CFG.stones.dropMin, stats: { stones: 0, stolen: 0, awakenings: 0, ults: 0 }
   };
   G.exitOpen = G.mode === 'key';
   // players

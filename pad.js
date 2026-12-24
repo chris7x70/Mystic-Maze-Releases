@@ -121,7 +121,7 @@
     const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic');
     set('swap', magic.n, true);
     paint('swap', pal, { cls, q: sq, level: sq > 0 ? undefined : p.mana / CFG.mana, dim: !!(magic.mp && p.mana < magic.mp) }, rc('swap'));
-    set('block', p.shieldBreak > 0 ? 'BROKEN' : kitOf(p).def.n, true);
+    set('block', p.shieldBreak > 0 ? 'BROKEN' : defOf(p).n, true);
     paint('block', pal, { cls, level: p.shieldBreak > 0 ? 0 : p.shieldE / p.shieldMax, broken: p.shieldBreak > 0 }, rc('block'));
     set('interact', near ? 'OPEN' : door ? 'SEAL' : 'USE', true);
     paint('interact', pal, { cls, q: near || door ? 1 : 0 }, rc('interact'));

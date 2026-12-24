@@ -47,7 +47,7 @@ function spawnBoss(w, x, y, quick) {
   e.maxhp = e.hp = Math.round(e.hp * (quick ? .5 : 1));
   G.budget += 16; announce(B.name + ' HAS AWOKEN!', 3.5); G.shake = .3; return e;
 }
-const bossFoes = () => G.players.filter(p => p.alive && !p.escaped && !p.aw);
+const bossFoes = () => G.players.filter(p => p.alive && !p.escaped && !p.aw && !unseen(p));
 function bossLine(x, y, d, n) { const out = []; for (let i = 1; i <= n; i++) { const a = x + DX[d] * i, b = y + DY[d] * i; if (solidT(a, b)) break; out.push([a, b]); } return out; }
 function bossBlock(x, y, r) { const out = []; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!solidT(x + i, y + j) && tileAt(x + i, y + j) !== T.PIT) out.push([x + i, y + j]); return out; }
 // can this move reach someone from here? returns { tiles, dir, target } or null

@@ -201,7 +201,7 @@ function drawSelect() {
   warrior(w, U.sel, U.stage ? U.cos : 0, X + 86, 70, 120);
   T2(cl.name, X + 118, 208, s.l, textW(cl.name, 3) > 216 ? 2 : 3, s.pal, 'c');
   if (U.stage === 0) {
-    [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 242 + i * 44; T2(k, X + 118, y - 2, s.gold, textW(k, 2) > 216 ? 1 : 2, s.pal, 'c'); T2(v, X + 118, y + 17, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
+    [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', DISP.runes !== 0 ? DEFENSES[KITS.indexOf(kit)].n : kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 242 + i * 44 + (i === 3 && DISP.runes !== 0 ? 9 : 0); T2(k, X + 118, y - 2, s.gold, textW(k, 2) > 216 ? 1 : 2, s.pal, 'c'); if (k === 'GUARD' && DISP.runes !== 0) T2(DEFENSES[U.sel].say, X + 118, y + 35, s.l, 1, s.pal, 'c'); T2(v, X + 118, y + 17, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
   } else {
     T2('COSTUME', X + 118, 250, s.gold, 2, s.pal, 'c');
     for (let k = 0; k < 4; k++) { const x = X + 12 + k * 54, on = U.cos === k; plate(x, 278, 50, 56, on ? s.l : s.stone, on ? s.red : s.lo); warrior(w, U.sel, k, x + 25, 284, 44); hit(x, 278, 50, 56, () => { U.cos = k; sfx('menu'); }); }

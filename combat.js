@@ -103,12 +103,15 @@ function strike(atk, e, sx, sy, amount) {
   const own = atk.own, ab = atk.ab;
   if (e === own || atk.hit.has(e)) return false;
   atk.hit.add(e);
-  const d = amount === undefined ? damageTo(atk, e) : amount;
+  let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
+  if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
   const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {};
-  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: atk.mul, cap: atk.left === undefined ? ab.cap[e.isPlayer ? 1 : 0] : atk.left } : { hp: true, cat: ab.cat, ab });
+  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: atk.mul, cap: left === undefined ? ab.cap[e.isPlayer ? 1 : 0] : left } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
   G.lastHit = { dmg: d, id: ab.id, t: G.time };
+  if (atk.U) atk.U.out.set(e, (atk.U.out.get(e) || 0) + Math.min(left, Math.max(1, Math.round(d * (atk.mul || 1)))));
+  if (ab.rank >= 3 && ab.kit !== undefined && !atk.U) G.fx.push({ k: 'el', x: e.x, y: e.y, c: ab.kit, r: ab.rank, t: .35, d: .35 });   // its element, from rank 3
   if ((typeof DISP === 'undefined' || DISP.dnum !== 0) && d >= 1) G.fx.push({ k: 'text', x: e.x + (Math.random() - .5) * 8, y: e.y - 16, str: String(Math.round(d)), col: 2, t: .7 });   // damage numbers
   const dead = e.isPlayer ? (wasAlive && !e.alive) : G.enemies.indexOf(e) < 0;
   if (!dead) { applyStatus(e, st); const kb = (ab.kb || 0) + (ab.kbM && ordinary(e) ? ab.kbM : 0); if (kb) knockback(e, sx, sy, kb); if (ab.aside && ordinary(e)) knockAside(atk, e); }
@@ -146,7 +149,7 @@ function knockAside(atk, e) {   // out of the way of the shot, to whichever side
 function knockback(e, sx, sy, tiles) {
   const dx = e.x - sx, dy = e.y - sy, hx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0, hy = hx ? 0 : Math.sign(dy);
   if (e.isPlayer) {
-    if (e.aw || e.stance || (e.blocking && kitOf(e).def.noKb)) return;
+    if (e.aw || e.stance || (e.blocking && defOf(e).noKb)) return;
     for (let i = 0; i < tiles * 4; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
   } else if (e.b && e.sz < 2) {
     for (let i = 0; i < tiles; i++) { const x = e.ttx + hx, y = e.tty + hy; if (!monsterCanEnter(e, x, y)) break; e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; }
@@ -243,6 +246,7 @@ function explodeAt(atk, x, y, rad, dir) {
   for (const [a, b] of tiles) G.fx.push({ k: 'boom', x: a * TS + 8, y: b * TS + 8, t: .3 });
   for (const [a, b] of walls) strikeTile(a, b, atk.ab, atk.own);
   hitArea(atk, tiles, x * TS + 8, y * TS + 8); sfx('boom'); G.shake = Math.max(G.shake, .12);
+  if (isLegend(atk.ab)) legend(atk, x, y, dir === undefined ? atk.dir : dir);
 }
 function addField(p, ab, tiles, total, dur, st, atk) {   // with atk: a field of its own, as strong as its caster was. Without: what a fire leaves behind, the same at every rank
   const interval = .5, ticks = Math.max(1, Math.round(dur / interval));
@@ -357,17 +361,20 @@ function useAbility(p, slot) {
     if (p.aw.used) return reject(p, 'ULTIMATE USED');
     p.aw.used = true;   // once per transformation; it never shortens the timer
   }
+  if (unseen(p)) { p.gd = null; floatText(p.x, p.y - 14, 'SEEN', 2); }   // striking gives you away
   const use = G.runes ? ab : legacyAttack(p, ab, slot);
   p.mana -= use.mp || 0;
   p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1);
   p.atkDur = Math.min(.26, Math.max(.14, use.cd * .5)); p.atkT = p.atkDur; p.atkW = p.weapons[p.wi]; p.flip ^= 1; p.stats.attacks++;
   if (use.g === 'melee' && p.blocking === false) assistFace(p, 22);
   const atk = newAtk(p, use);
+  if (use.cat === 'ult' && G.runes) { castUlt(p, use, atk); return true; }
   if (use.cat === 'ult') {
     sfx('ult'); floatText(p.x, p.y - 18, use.n, 2); G.stop = Math.max(G.stop || 0, .12); G.shake = Math.max(G.shake, .25);
     if (!p.ai) Input.rumble(400, 1, 1); G.stats.ults++;
   } else if (use.cat === 'magic' || use.cat === 'charged') { if (slot !== 'magic') floatText(p.x, p.y - 16, use.n, 2); if (!p.ai) Input.rumble(90, .4, .5); }
   COMP[use.g](p, use, atk);
+  if (isLegend(use) && use.g !== 'proj' && use.g !== 'throw') { const [a, b] = legendSpot(p, use); legend(atk, a, b, atk.dir); }
   if (eq) { p.uses -= slot === 'charged' ? 2 : 1; if (p.uses <= 0) dropEquip(p, true); }
   return true;
 }
@@ -382,7 +389,8 @@ function giveEquip(p, w) {
 
 // ---------- defense ----------
 const HOLD_DEF = { block: 1, brace: 1, barrier: 1, mirror: 1 };
-function defendPress(p, ctl) { // returns true while a held guard is up
+function defendPress(p, ctl, dt) { // returns true while a held guard is up
+  if (G.runes) return guardPress(p, ctl, dt);
   const def = kitOf(p).def, cost = def.cost;
   const down = ctl.block && p.frozen <= 0 && p.shieldBreak <= 0 && p.shieldE > 0, fresh = down && !p.blockWas;
   p.blockWas = !!ctl.block;
@@ -406,6 +414,7 @@ function defendPress(p, ctl) { // returns true while a held guard is up
 }
 // called from hurt(): returns the damage that gets through (0 = fully stopped)
 function defend(t, dmg, sx, sy, owner, cat) {
+  if (G.runes) return guardAgainst(t, dmg, sx, sy, owner, cat);
   const def = kitOf(t).def, mul = CFG.guardMul[cat] || 1, perfect = t.parryW > 0;
   if (t.armor > 0) { t.armor = 0; sfx('block'); floatText(t.x, t.y - 14, 'ABSORBED', 2); return 0; }
   if (t.bark > 0 && !t.stance) return Math.ceil(dmg * (1 - def.red));
@@ -486,6 +495,7 @@ function rescue(p) {
 
 // ---------- per-warrior timers ----------
 function combatTimers(p, dt) {
+  if (G.runes) guardTimers(p, dt);
   for (const k of ['dodge', 'armor', 'bark', 'root', 'chill', 'ccRes', 'stoneCd']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
   if (p.aw) {
     cleanse(p);
@@ -517,6 +527,7 @@ function interruptCharge(p) { if (p.charge > 0 || p.sCharge > 0) { p.charge = 0;
 // ---------- world update: delayed blasts, fields, mines, summons ----------
 function updateCombat(dt) {
   for (let i = G.acts.length - 1; i >= 0; i--) { const a = G.acts[i]; a.t -= dt; if (a.t <= 0) { G.acts.splice(i, 1); a.fn(); } }
+  if (G.runes) updateGuards(dt);
   for (let i = G.warns.length - 1; i >= 0; i--) if ((G.warns[i].t -= dt) <= 0) G.warns.splice(i, 1);
   for (let i = G.fields.length - 1; i >= 0; i--) {
     const f = G.fields[i]; f.t -= dt; f.next -= dt;
@@ -525,7 +536,7 @@ function updateCombat(dt) {
       for (const e of hostiles(f.own)) {
         if (!f.tiles.some(([x, y]) => overTile(e, x, y))) continue;
         const all = e.isPlayer || e.minion ? f.dr : f.dm, had = f.done.get(e) || 0, amt = Math.min(Math.max(1, Math.ceil(all / f.ticks)), all - had); if (amt <= 0) continue;
-        const tick = { n: ++atkSerial, own: f.own, ab: f.ab, d: amt, dm: amt, dr: amt, mul: f.mul, dir: 0, hit: new Set(), healed: 0 };
+        const tick = { n: ++atkSerial, own: f.own, ab: f.ab, d: amt, dm: amt, dr: amt, mul: f.mul, dir: 0, hit: new Set(), healed: 0, U: f.U };
         if (f.mul) { const cap = f.ab.cap[e.isPlayer ? 1 : 0], out = f.out.get(e) || 0; tick.left = cap - out; if (tick.left <= 0) continue; if (strike(tick, e, e.x, e.y)) { f.done.set(e, had + amt); f.out.set(e, out + Math.min(tick.left, Math.round(amt * f.mul))); } }   // the limit is for the whole field, not for each tick
         else if (strike(tick, e, e.x, e.y)) f.done.set(e, had + amt);
       }
@@ -556,7 +567,7 @@ function updateMinion(m, dt) {
     m.think = .2;
     const pass = (a, b) => !solidT(a, b) && tileAt(a, b) !== T.PIT, R = bfs(m.ttx, m.tty, pass, 14);
     let best = null, bd = 99;
-    for (const e of hostiles(m.own)) { const a = Math.floor(e.x / TS), b = Math.floor(e.y / TS), d = R.dist[idx(a, b)]; if (d >= 0 && d < bd) { bd = d; best = idx(a, b); } }
+    for (const e of hostiles(m.own)) { if (unseen(e)) continue; const a = Math.floor(e.x / TS), b = Math.floor(e.y / TS), d = R.dist[idx(a, b)]; if (d >= 0 && d < bd) { bd = d; best = idx(a, b); } }
     if (best === null) { const o = m.own; if (o.alive && Math.abs(o.x - m.x) + Math.abs(o.y - m.y) > 40) { const d = R.dist[idx(tx(o), ty(o))]; if (d > 0) best = idx(tx(o), ty(o)); } }
     if (best !== null && bd > 0) { let c = best; while (R.par[c] >= 0 && R.par[c] !== idx(m.ttx, m.tty)) c = R.par[c]; m.ttx = c % MW; m.tty = (c / MW) | 0; }
   }
@@ -582,20 +593,23 @@ function stepAbilityProj(q, dt) {
   for (let i = 0; i < n; i++) {
     const sx = q.vx * dt / n, sy = q.vy * dt / n; q.x += sx; q.y += sy; q.rng -= Math.abs(sx) + Math.abs(sy);
     const x = Math.floor(q.x / TS), y = Math.floor(q.y / TS);
-    if (solidT(x, y)) { strikeTile(x, y, ab, q.own); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
+    if (solidT(x, y)) { strikeTile(x, y, ab, q.own); if (isLegend(ab) && !ab.rad) legend(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
     for (const e of q.mon ? G.enemies.slice() : hostiles(q.own)) {
       const near = Math.max(Math.abs(e.x - q.x), Math.abs(e.y - q.y)) - hwOf(e) - 3; if (atk.hit.has(e) || near >= (q.fat || 0)) continue;
       if (near >= 0 && !sightClear(x, y, Math.floor(e.x / TS), Math.floor(e.y / TS))) continue;   // the wide edge of a shot does not reach around a wall
-      if (e.isPlayer && !q.reflected && e.blocking && e.parryW > 0 && kitOf(e).def.t === 'mirror' && isFront(e, q.x, q.y)) { // Mirror Ward: one reflection only
+      if (G.runes && e.isPlayer && !e.aw) { const g = guardShot(e, q); if (g) return g === 1; }
+      if (!G.runes && e.isPlayer && !q.reflected && e.blocking && e.parryW > 0 && kitOf(e).def.t === 'mirror' && isFront(e, q.x, q.y)) { // Mirror Ward: one reflection only
         q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = e; q.a = Object.assign({}, atk, { own: e, hit: new Set(), ab: ab.rank ? Object.assign({}, ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0 }) : ab }); q.a.dir = (atk.dir + 2) % 4 + (atk.dir & 4);   // as strong as it was fired, never more
          e.parryW = 0; sfx('perfect_block'); floatText(e.x, e.y - 14, 'REFLECT!', 2); return true;
       }
       if (ab.rad) { explodeAt(atk, Math.floor(e.x / TS), Math.floor(e.y / TS), ab.rad, dirOfShot(q)); return false; }
       const hit = strike(atk, e, q.x - q.vx * .1, q.y - q.vy * .1); if (hit && !q.sprung && (ab.arc || ab.ric || ab.chips || ab.thorns)) { q.sprung = 1; onShotHit(q, atk, e); }
+      if (hit && q.pierce <= 1 && isLegend(ab)) legend(atk, tx(e), ty(e), dirOfShot(q));
       if (ab.chain) { let c = ab.chain; for (const o of hostiles(q.own)) if (c > 0 && !atk.hit.has(o) && Math.hypot(o.x - e.x, o.y - e.y) < 3 * TS && sightClear(tx(e), ty(e), tx(o), ty(o))) { strike(atk, o, e.x, e.y, Math.ceil(damageTo(atk, o) * .6)); G.fx.push({ k: 'arc', x0: e.x, y0: e.y, x1: o.x, y1: o.y, t: .15 }); c--; } }
       if (--q.pierce <= 0) return false;
     }
     if (q.rng <= 0) {
+      if (isLegend(ab) && !ab.rad) legend(atk, x, y, dirOfShot(q));
       if (ab.rad) explodeAt(atk, x, y, ab.rad, dirOfShot(q));
       if (ab.echo) { const L = lineTiles(x, y, dirOfShot(q), 2).tiles; if (L.length) { hitArea(childAtk(atk, .5), L, q.x, q.y, true); G.fx.push({ k: 'zone', tiles: L, t: .3 }); } }   // a second front, one tile beyond where the first could still touch
       return false;

@@ -109,6 +109,9 @@ const FX = (() => {
       if (f.k === 'hit') { burst(f.x, f.y, 5, { v0: 20, v1: 60, l0: .12, l1: .3, c: 2 }); }
       else if (f.k === 'boom') { burst(f.x, f.y, 11, { v0: 20, v1: 80, l0: .25, l1: .6, c: 2, g: 50 }); burst(f.x, f.y, 6, { v0: 8, v1: 30, l0: .5, l1: 1, c: 1, up: -10 }); }
       else if (f.k === 'dust') burst(f.x, f.y, 4, { v0: 6, v1: 20, l0: .3, l1: .6, c: 1, drag: 2 });
+      else if (f.k === 'wv') { ring(f.x, f.y, 10 + f.r * 7, 30 + f.r * 32, { c: 2, l: .55, drag: 1.4 }); burst(f.x, f.y, 6 + f.r * 5, { v0: 25, v1: 60 + f.r * 25, l0: .4, l1: 1, c: 1, up: -10 }); addPulse(f.x, f.y, 40 + f.r * 34, .55); }
+      else if (f.k === 'splat') { burst(f.x, f.y, 12, { v0: 20, v1: 90, l0: .25, l1: .7, c: 2, g: 60 }); burst(f.x, f.y, 5, { v0: 6, v1: 20, l0: .6, l1: 1.2, c: 1, up: -14 }); addPulse(f.x, f.y, 52, .4); }
+      else if (f.k === 'el') burst(f.x, f.y, f.r * 2, { v0: 15, v1: 40 + f.r * 8, l0: .15, l1: .45, c: 2 });
       else if (f.k === 'spark') burst(f.x, f.y, 4, { v0: 20, v1: 70, l0: .1, l1: .25, c: 2 });
       else if (f.k === 'ring') ring(f.x, f.y, 10, 55, { c: 2, l: .4, drag: 1.5 });
       else if (f.k === 'slash') { const d = f.d; if (f.pw >= 2) burst(f.x + DX[d] * 16 * (f.len || 1), f.y + DY[d] * 16 * (f.len || 1), Math.min(4, f.pw), { v0: 10, v1: 35, l0: .1, l1: .25, c: 2 }); burst(f.x + DX[d] * 15, f.y + DY[d] * 15, f.w === 'hammer' || f.w === 'axe' || f.w === 'pick' ? 7 : 3, { v0: 15, v1: 50, l0: .1, l1: .3, c: 2, g: f.w === 'hammer' ? 40 : 0 }); }
@@ -161,7 +164,7 @@ const FX = (() => {
     }
     for (const p of G.players) if (p.alive && !p.escaped) {
       if (p.aw) { const pu = .85 + .15 * Math.sin(tm * 9); addL(p.x, p.y, 100 * pu, pal[2], 1 * flash + .2, V.S ? visPoly(p.x, p.y, 100) : null); }
-      else addL(p.x, p.y, 46, pal[2], .5, V.S ? visPoly(p.x, p.y, 46) : null);
+      else if (!unseen(p) || p === G.players[G.me || 0]) { const r = powerOf(p), R = 46 + r * 5; addL(p.x, p.y, R, pal[2], .5 + r * .05, V.S ? visPoly(p.x, p.y, R) : null); }   // brighter with every rank
     }
     for (const q of G.projs) if (inView(q.x, q.y, 50)) { const big = q.kind === 'fire' || q.kind === 'ball' || q.kind === 'bolt' || q.kind === 'cannon' ? 1 : 0; addL(q.x, q.y, big ? 52 : 34, pal[2], .85); }
     for (const f of G.fx) {
@@ -170,6 +173,12 @@ const FX = (() => {
       else if (f.k === 'hit') addL(f.x, f.y, 30, pal[2], Math.min(1, f.t / .12) * .9 * flash);
       else if (f.k === 'flame') { let i = 0; for (const [a, b] of f.tiles) if (i++ % 2 === 0) addL(a * TS + 8, b * TS + 8, 34, pal[2], .75); }
       else if (f.k === 'ring') addL(f.x, f.y, 24 + (.35 - f.t) * 150, pal[2], Math.min(1, f.t / .2) * .7 * flash);
+      else if (f.k === 'wv') addL(f.x, f.y, 40 + f.r * 26, pal[2], Math.min(1, f.t / .2) * flash);
+      else if (f.k === 'dk') addL(f.x, f.y, 96 + 14 * Math.sin(tm * 8), pal[2], Math.min(1, f.t / .4) * .8 * flash);
+      else if (f.k === 'splat') addL(f.x, f.y, 54, pal[2], Math.min(1, f.t / .25) * flash);
+      else if (f.k === 'drop') addL(f.x, f.y, 26, pal[2], .4);
+      else if (f.k === 'el') addL(f.x, f.y, 20 + f.r * 5, pal[2], f.t / f.d * .8 * flash);
+      else if (f.k === 'crk') { let i = 0; for (const [a, b] of f.tiles) if (i++ % 2 === 0) addL(a * TS + 8, b * TS + 8, 36, pal[2], Math.min(1, f.t / .3) * .85 * flash); }
       else if (f.k === 'arc') addL((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 28, pal[2], .7 * flash);
     }
     for (let i = pulses.length - 1; i >= 0; i--) { const p = pulses[i]; if (p.t >= p.life) { pulses.splice(i, 1); continue; } addL(p.x, p.y, p.r * (.6 + .4 * p.t / p.life), pal[2], (1 - p.t / p.life) * .9 * flash); }

@@ -215,14 +215,14 @@ const Skin = (function () {
     const door = !near && G.W.spawners.some(s => !s.sealed && s.x === tx(p) + DX[p.dir] && s.y === ty(p) + DY[p.dir]);
     const other = p.weapons.length > 1 && !p.aw ? p.weapons[1] : null, hand = p.wi > 0 && other ? 'alt' : 'attack';
     const part = (v, b) => p[v] > .12 ? Math.round(Math.min(1, p[v] / chargeTime(p, b)) * 8) / 8 : 0, q = part('charge', 'attack'), sq = part('sCharge', 'spec');
-    const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic'), broken = p.shieldBreak > 0, def = kitOf(p).def;
+    const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic'), broken = p.shieldBreak > 0, def = defOf(p), wait = G.runes && p.gCd > 0;
     const move = p.aw ? abilityFor(p, hand === 'attack' && p.charge > .12 ? 'charged' : 'normal') : kitOf(p)[hand === 'attack' && p.charge > .12 ? 'charged' : 'normal'];
     const rank = powerOf(p), show = G.runes ? 1 : 0;
     const spent = p.aw && magic === kitOf(p).ult && p.aw.used;
     return {
       main: { sig: p.weapons[0] + (p.aw ? 'A' : ''), text: move.n, q: hand === 'attack' ? q : 0, pw: rank * show, icon: show && hand === 'attack' ? armed(pal, p.weapons[0], rank) : wicon(pal, p.weapons[0]) },
       special: { sig: (p.aw ? 'A' : 'N') + p.cls, text: spent ? 'ULTIMATE USED' : magic.n, q: sq, level: Math.round(p.mana / CFG.mana * 20) / 20, dim: spent || !!(magic.mp && p.mana < magic.mp), icon: (g, r) => magicIcon(g, magic, r, pal) },
-      defend: { sig: def.n, text: broken ? 'BROKEN' : def.n, level: broken ? 0 : Math.round(p.shieldE / p.shieldMax * 20) / 20, dim: broken, icon: (g, r) => def.t === 'evade' ? sprite(g, Spr.get('boots', pal), ...r) : art(g, GUARD, ...r, pal) },
+      defend: { sig: def.n, text: broken ? 'BROKEN' : def.n, wait, level: broken || wait ? 0 : Math.round(p.shieldE / p.shieldMax * 20) / 20, dim: broken || wait, icon: (g, r) => def.t === 'evade' || ['wind', 'quick', 'smoke', 'keg'].includes(def.k) ? sprite(g, Spr.get('boots', pal), ...r) : art(g, GUARD, ...r, pal) },
       alt: { sig: other || 'none', text: other ? WEAPONS[other].name + ' ' + p.uses : 'EMPTY', q: hand === 'alt' ? q : 0, pw: hand === 'alt' ? 1 + rank * show : 0, icon: other ? (show && hand === 'alt' ? armed(pal, other, rank) : wicon(pal, other)) : null, w: other },
       use: { text: near ? 'OPEN' : door ? 'SEAL' : 'USE', dim: !near && !door, icon: (g, r) => sprite(g, door ? Spr.get('sealmark', pal) : Spr.get('chest', pal, { s: 0 }), ...r) }
     };

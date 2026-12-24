@@ -409,7 +409,7 @@ function drawSelectQuest() {
   glow(X + 118, 120, 80, s.m, .45); rectF(s.stone, X + 58, 150, 120, 8); rectF(s.gold, X + 70, 146, 96, 4);
   warrior(w, Q.cur, 0, X + 118, 52, 96);
   T2(cl.name, X + 118, 168, s.l, textW(cl.name, 3) > 216 ? 2 : 3, s.pal, 'c');
-  [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 198 + i * 38; T2(k, X + 118, y, s.gold, 1, s.pal, 'c'); T2(v, X + 118, y + 14, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
+  [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', DISP.runes !== 0 ? DEFENSES[KITS.indexOf(kit)].n : kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 198 + i * 38; T2(k, X + 118, y, s.gold, 1, s.pal, 'c'); T2(v, X + 118, y + 14, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
   Belt.preview(ctx, Q.cur, X + 176, 52, s.pal);
   const nm = Q.focus === 'name'; plate(X + 14, 356, 208, 44, nm ? s.l : s.stone, nm ? s.red : s.lo);
   T2('YOUR FELLOWSHIP  (A: ANOTHER)', X + 118, 362, s.gold, 1, s.pal, 'c'); T2(FNAMES[Q.name], X + 118, 380, s.l, textW(FNAMES[Q.name], 2) > 196 ? 1 : 2, s.pal, 'c');

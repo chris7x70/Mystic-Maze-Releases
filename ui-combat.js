@@ -20,7 +20,8 @@ function drawCombatGround() {
     if (f.fire) ctx.drawImage(Spr.get('fireT', pal, { f: Math.floor(G.time * 10 + a) % 2 }), a * TS, b * TS);
     else { const s = (a * 3 + b * 5 + Math.floor(G.time * 8)) % 4; rectF(pal[1], a * TS + 2 + s, b * TS + 3, 2, 2); rectF(pal[2], a * TS + 11 - s, b * TS + 10, 2, 2); rectF(pal[1], a * TS + 7, b * TS + 6 + s, 2, 2); }
   }
-  for (const w of G.warns) for (const [a, b] of w.tiles) { rectF(pal[1], a * TS, b * TS, TS, 1); rectF(pal[1], a * TS, b * TS + 15, TS, 1); rectF(pal[1], a * TS, b * TS, 1, TS); rectF(pal[1], a * TS + 15, b * TS, 1, TS); if (fl) rectF(pal[1], a * TS + 5, b * TS + 5, 6, 6); }
+  if (G.runes) drawAscGround();
+  for (const w of G.warns) if (!w.u) for (const [a, b] of w.tiles) { rectF(pal[1], a * TS, b * TS, TS, 1); rectF(pal[1], a * TS, b * TS + 15, TS, 1); rectF(pal[1], a * TS, b * TS, 1, TS); rectF(pal[1], a * TS + 15, b * TS, 1, TS); if (fl) rectF(pal[1], a * TS + 5, b * TS + 5, 6, 6); }
   for (const m of G.mines) { const X = m.tx * TS, Y = m.ty * TS, armed = m.arm <= 0; rectF(pal[0], X + 4, Y + 8, 9, 6); rectF(pal[2], X + 5, Y + 9, 7, 4); rectF(pal[1], X + 7, Y + 6, 3, 3); if (armed && fl) rectF(pal[2], X + 8, Y + 4, 1, 2); }
 }
 function drawMinion(m) {
@@ -127,7 +128,7 @@ function drawLab() {
   const a = abilityFor(p, 'normal'), b = abilityFor(p, 'charged'), m = abilityFor(p, 'magic'), n = abilityFor(p, 'cmagic');
   const row = (key, ab) => key + ' ' + ab.n + '  DMG ' + ab.d + (ab.r ? ' R' + ab.r : '') + (ab.mp ? ' MP' + ab.mp : '') + (ab.ch ? ' CHG' + ab.ch : '') + ' CD' + ab.cd;
   box(8, VH - 112, 420, 104, pal);
-  const lines = ['COMBAT LAB - ' + k.name + (p.aw ? ' / ' + k.form : ''), row('A ', a), row('A+', b), row('X ', m), row('X+', n), 'B  ' + k.def.n + ' GUARD ' + k.def.cost, 'HP ' + Math.round(p.hp) + ' MP ' + Math.round(p.mana) + ' GUARD ' + Math.round(p.shieldE) + (p.aw ? ' TIME ' + p.aw.t.toFixed(1) : ' STONES ' + p.stones) + (G.lastHit ? '  LAST HIT ' + G.lastHit.dmg : ''), 'L/R WARRIOR  Y STONE  START QUIT'];
+  const lines = ['COMBAT LAB - ' + k.name + (p.aw ? ' / ' + k.form : ''), row('A ', a), row('A+', b), row('X ', m), row('X+', n), 'B  ' + defOf(p).n + ' GUARD ' + (defOf(p).shown || defOf(p).cost) + (defOf(p).hold ? '/S' : ''), 'HP ' + Math.round(p.hp) + ' MP ' + Math.round(p.mana) + ' GUARD ' + Math.round(p.shieldE) + (p.aw ? ' TIME ' + p.aw.t.toFixed(1) : ' STONES ' + p.stones) + (G.lastHit ? '  LAST HIT ' + G.lastHit.dmg : ''), 'L/R WARRIOR  Y STONE  START QUIT'];
   lines.forEach((s, i) => T2(s, 18, VH - 104 + i * 12, i === 0 ? 2 : 1, 1, pal));
 }
 
