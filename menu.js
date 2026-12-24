@@ -30,6 +30,7 @@ const onWebsite = () => location.protocol === 'https:' && !window.MMNative && !w
 const MENUS = {
   title: { rows: () => [['START GAME', 'QUEST, QUICK MATCH OR PLAY WITH FRIENDS', () => { U.screen = 'start'; sfx('stir'); }],
     ['CONTINUE GAME', 'RETURN TO A SAVED ADVENTURE', () => hasSaves() ? openQuests('title') : goScreen('nosaves')],
+    ['COLLECTION', 'EVERY MYSTIC MONSTER YOU HAVE CAUGHT', () => openMystics('title')],
     ['SETTINGS', 'DISPLAY, SOUND, CONTROLS AND MORE', () => { U.setCur = 0; U.setCat = -1; U.upd.info = null; goScreen('settings'); }],
     ['QUIT GAME', 'LEAVE MYSTIC MAZE', () => goScreen('quit')]] },
   start: { name: 'START GAME', back: 'title', rows: () => [['QUEST MODE', 'EMBARK ON AN ADVENTURE', () => goScreen('questmenu')],
@@ -87,8 +88,8 @@ function scoreRound() { // once, when the results appear
   const s = U.series; if (!s || !G.quick) return;
   // placing counts, not raw score. A failed objective pays nothing; Survival is one team, paid alike
   s.gain = [0, 0, 0, 0];
-  if (!G.failed) (G.ranking || []).forEach((p, i) => { s.gain[p.id] = G.mode === 'survival' ? 3 : [5, 3, 2, 1][i] || 0; });
-  s.gain.forEach((g, i) => s.pts[i] += g);
+  if (!G.failed) (G.ranking || []).forEach((p, i) => { s.gain[p.id] = G.mode === 'survival' ? 3 : G.rush && G.rush.places ? Vaults.points(p.id) : G.hunt && G.hunt.places ? Hunter.points(p.id) : [5, 3, 2, 1][i] || 0; });
+  s.gain.forEach((g, i) => s.pts[i] = Math.round((s.pts[i] + g) * 10) / 10); s.gain = s.gain.map(g => Math.round(g * 10) / 10);
   s.done = s.r >= s.n;
   if (s.done && s.n > 1) s.record = saveRecord(s);
 }

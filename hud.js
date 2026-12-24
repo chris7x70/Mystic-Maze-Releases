@@ -26,6 +26,7 @@ const HUD_ICON = {
   coin: ['..####..', '.######.', '###..###', '##.##.##', '##.##.##', '###..###', '.######.', '..####..'],
   power: ['...##...', '..####..', '.######.', '...##...', '...##...', '...##...', '...##...', '........'],
   range: ['........', '#......#', '##....##', '########', '##....##', '#......#', '........', '........'],
+  crystal: ['...##...', '..####..', '.##..##.', '.#.##.#.', '.#.##.#.', '.##..##.', '..####..', '...##...'],
   speed: ['#..#....', '.#..#...', '..#..#..', '...#..#.', '..#..#..', '.#..#...', '#..#....', '........']
 };
 function hudIcon(name, x, y, col, pal) { const m = HUD_ICON[name]; if (!m) return; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (m[j][i] === '#') rectF(col, x + i, y + j, 1, 1); }
@@ -45,7 +46,7 @@ function hudSprite(p, x, y, k, pal) {
   const sh = Math.min(spr.height, 18); ctx.drawImage(spr, 0, 0, spr.width, sh, x, y, spr.width * k, sh * k);   // head and shoulders
 }
 function hudLevel(p) { try { if (G.stage && Expedition.hero) return Fellow.entry(Expedition.hero, p.cls).level; } catch (e) { } return p.level; }
-const hudScore = p => G.ms ? p.ms : p.score;
+const hudScore = p => G.ms || G.rush ? p.ms : p.score;
 function hudBadge(p, x, y, pal) {
   rectF(G.pcolors ? PCOL[p.id] : pal[2], x, y, 17, 9); T2('P' + (p.id + 1), x + 8.5, y + 1, 0, 1, pal, 'c');
 }
@@ -87,7 +88,7 @@ function drawCard(p, x, y, hi) {
   T2('MAIN', x + 196, y + 3, 1, 1, pal); T2('ALT', x + 233, y + 3, 1, 1, pal);
   hudWeapon(p, 0, x + 194, y + 11, 34, pal, false); hudWeapon(p, 1, x + 231, y + 11, 34, pal, true);
   const stat = (ic, row, v) => { hudIcon(ic, x + 270, y + 5 + row * 10, dead ? pal[1] : pal[2], pal); T2(String(v), x + 281, y + 6 + row * 10, dead ? 1 : 2, 1, pal); };
-  stat('coin', 0, G.stage ? (G.stageGold || 0) : (p.stats.gold || 0)); stat('power', 1, p.power || 0);
+  if (G.hunt) { stat('crystal', 0, p.sec || 0); stat('power', 1, p.power || 0); } else { stat('coin', 0, G.rush ? p.pouch || 0 : G.stage ? (G.stageGold || 0) : (p.stats.gold || 0)); stat('power', 1, p.power || 0); }
   if (G.runes) { stat('speed', 2, p.boots || 0); hudPips(p, x + (p.wi > 0 ? 231 : 194), y + 46, 6, 3, pal); }   // under the weapon in use
   else { stat('range', 2, p.rangeB || 0); stat('speed', 3, p.boots || 0); }
 }
@@ -126,7 +127,7 @@ function drawFullBottom() {
   T2(G.stage && pg === 2 ? (G.online ? 'CO-OP QUEST' : G.adv ? 'ADVENTURE' : 'EXPEDITION') : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
   for (let k = 0; k < 3; k++) rectF(k === pg ? pal[2] : pal[1], 440 + k * 6, by + 6, 4, 4);
   if (pg === 0) {
-    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.seals) txt = Seals.tip(me); else if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.online && !G.adv ? (Q.need > 1 ? 'DEFEAT THE MONSTERS  ' + Q.have + ' OF ' + Q.need : 'DEFEAT THE GRIM REAPER') : G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
+    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.rush) txt = Vaults.tip(me); else if (G.hunt) txt = Hunter.tip(me); else if (G.seals) txt = Seals.tip(me); else if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.online && !G.adv ? (Q.need > 1 ? 'DEFEAT THE MONSTERS  ' + Q.have + ' OF ' + Q.need : 'DEFEAT THE GRIM REAPER') : G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
     hudWrap(txt, 26).slice(0, 4).forEach((l, i) => T2(l, cx, by + 14 + i * 8, 2, 1, pal, 'c'));
   } else if (pg === 1) {
     const rank = party.slice().sort((a, b) => hudScore(b) - hudScore(a));

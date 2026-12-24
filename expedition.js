@@ -2,9 +2,9 @@
 // ===== The Endless Expedition: eight stages, objectives, companion AI, switching warriors =====
 const STAGES = 8;
 const OBJ = {
-  treasure: { family: 'rush', name: 'TREASURE HUNT', tip: 'GRAB TREASURE AND OPEN CHESTS', dur: 200 },
+  treasure: { family: 'rush', name: 'TREASURE RUSH', tip: 'RAID THE VAULTS, BANK IT TOGETHER', dur: 300 },
   key: { family: 'key', name: 'MYSTIC KEY', tip: 'HUNT GUARDIANS, BREAK THREE SEALS, ESCAPE', dur: 330 },
-  hunt: { family: 'hunt', name: 'MONSTER HUNT', tip: 'DESTROY THE MONSTERS', dur: 200 },
+  hunt: { family: 'hunt', name: 'MONSTER HUNTER', tip: 'EARN BOUNTY AND CATCH A MYSTIC MONSTER', dur: 300 },
   survive: { family: 'survival', name: 'SURVIVAL', tip: 'STAY ALIVE UNTIL TIME RUNS OUT', dur: 80 },
   guardian: { family: 'boss', name: 'GUARDIAN BATTLE', tip: 'DEFEAT THE GUARDIAN', dur: 210 },
   relic: { family: 'relic', name: 'RELIC RECOVERY', tip: 'CARRY THREE RELICS TO THE SHRINE', dur: 250 },
@@ -76,8 +76,9 @@ const Expedition = {
     const far = () => { const reach = bfs(STARTS[0].x, STARTS[0].y, (x, y) => !solidT(x, y) || tileAt(x, y) === T.CRATE || tileAt(x, y) === T.BARREL); const pool = dropPool(false).filter(([x, y]) => reach.dist[idx(x, y)] > 18); return pool.length ? mrand.pick(pool) : mrand.pick(dropPool(false)); };
     const Q = G.goal = { have: 0, need: 1 };
     switch (S.type) {
-      case 'treasure': Q.need = 18 + 3 * n; break;
-      case 'hunt': case 'cursed': Q.need = 10 + n + Math.min(8, exp); break;
+      case 'treasure': Q.need = RUSH.goal[n]; Vaults.setup(); break;
+      case 'hunt': Q.need = HUNT.goal[n]; G.rules = RULES.hunt; G.ms = 'BOUNTY'; RULES.hunt.setup(); break;
+      case 'cursed': Q.need = 10 + n + Math.min(8, exp); break;
       case 'horde': Q.need = 18 + 2 * n + Math.min(12, exp * 2); G.frenzy = true; G.budget += 12; break;
       case 'survive': Q.need = O.dur; break;
       case 'relic': Q.need = 3; placeRelics(G, 3); break;
@@ -97,7 +98,7 @@ const Expedition = {
     if (S.mods.includes('burning')) { G.burn = O.dur; G.burnT = 6; }
     G.sched.sort((a, b) => a[0] - b[0]);
     G.stageKill = (e, owner) => {
-      if (G.seals) Seals.fallen(e, owner);
+      if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e);
       G.killed++; if (e.quarry) G.goal.have = 1;
       const xp = QCFG.tierXP[Math.min(5, e.tier)] || 6; G.stageXp = (G.stageXp || 0) + (e.summoned ? 0 : xp);
       if (owner && owner.isPlayer && owner.team === 0 && owner.alive) { if (owner.life) owner.hp = Math.min(owner.maxhp, owner.hp + owner.life); }
@@ -125,13 +126,14 @@ const Expedition = {
     const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
     Expedition.care(dt, party, alive);
     // a companion never walks off with the key: it passes to whoever you control
-    for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
+    if (!G.rush) for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
     // relics pass to whoever you control, just as the key does
     for (const p of party) if (p.relic && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].relic) { G.players[G.me].relic = 1; p.relic = 0; }
     if (S.mods.includes('famine')) G.items = G.items.filter(i => i.type !== 'heart');
     switch (S.type) {
-      case 'treasure': Q.have = G.haul; break;
-      case 'hunt': case 'cursed': case 'horde': Q.have = G.killed; break;
+      case 'treasure': Vaults.tick(dt); Q.have = Vaults.banked(); if (Q.have >= Q.need && !G.rush.met) { G.rush.met = true; sfx('win'); announce('GOAL MET! KEEP LOOTING OR FINISH IN THE MENU', 4); } break;
+      case 'hunt': RULES.hunt.tick(G, dt); Q.have = Hunter.shared(); if (Hunter.caught() && !G.hunt.met) { G.hunt.met = true; announce('A CRYSTAL IS SECURED. KEEP HUNTING, OR FINISH IN THE MENU', 4); } break;
+      case 'cursed': case 'horde': Q.have = G.killed; break;
       case 'survive': Q.have = Math.floor(G.time); G.waveT = (G.waveT || 6) - dt; if (G.waveT <= 0) { G.waveT = 9; G.budget += 4; for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .6) s.t = 0; } break;
       case 'relic': updateRelics(G); Q.have = G.relics; break;
       case 'portals': Q.have = Q.need - G.enemies.filter(e => e.portal).length; break;
@@ -144,7 +146,9 @@ const Expedition = {
       case 'boss': Q.have = G.bossDown ? 1 : 0; break;
     }
     const timeUp = G.dur + G.bonusTime - G.time <= 0;
-    if (Q.have >= Q.need || (S.type === 'survive' && timeUp && alive.length)) Expedition.finish(true);
+    if (G.hunt && alive.length && (timeUp || G.finishNow && G.hunt.met)) { Hunter.rank(); const sum = Hunter.appraised(), ok = Hunter.caught() > 0 && sum >= Q.need; Q.sum = sum; Expedition.finish(ok, ok ? '' : Hunter.caught() ? 'THE APPRAISAL FELL SHORT: ' + sum + ' OF ' + Q.need : 'NO MYSTIC MONSTER WAS CAUGHT'); }
+    else if (G.hunt && alive.length) return;   // what the crystals are worth is not known before the end, so nothing ends early
+    else if (G.rush ? G.rush.met && alive.length && (timeUp || G.finishNow) : Q.have >= Q.need || (S.type === 'survive' && timeUp && alive.length)) Expedition.finish(true);
     else if (!alive.length && !party.some(p => p.escaped)) Expedition.finish(false, 'THE FELLOWSHIP HAS FALLEN');
     else if (timeUp) Expedition.finish(false, 'TIME HAS RUN OUT');
   },
@@ -158,10 +162,10 @@ const Expedition = {
   switchPrev() { for (let k = 1; k < 3; k++) if (Expedition.take((G.me + 3 - k) % 3)) return; },
   order(dir) { G.order = (G.order + (dir || 1) + ORDERS.length) % ORDERS.length; G.orderT = 2.2; for (const p of G.players) if (p.ai && p.team === 0) { p.holdX = tx(p); p.holdY = ty(p); p.aiT = 0; } floatText(G.players[G.me].x, G.players[G.me].y - 20, ORDERS[G.order] + '!', 2); },
   finish(win, why) {
-    if (G.over) return; G.over = true; G.endT = 0; G.stageWin = win; G.why = why || '';
+    if (G.over) return; G.over = true; G.endT = 0; G.stageWin = win; G.why = why || ''; if (G.hunt) { Hunter.rank(); Hunter.keep(); }   // caught is caught, even when the stage is lost
     G.winner = G.players[win ? G.me : 3]; G.ranking = G.players.slice(); sfx(win ? 'win' : 'die');
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
-    const score = party.reduce((a, q) => a + q.score, 0), gold = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), xp = (G.stageXp || 0) + (win ? 40 + 15 * n : 0);
+    const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : 0), xp = (G.stageXp || 0) + (win ? 40 + 15 * n : 0);
     const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false };
     R.score += score; R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
     Fellow.party(p).forEach((cls, i) => {
@@ -173,6 +177,7 @@ const Expedition = {
     const hm = Fellow.entry(p, p.cls); p.level = hm.level; p.xp = hm.xp; p.sp = hm.sp; p.stats.kills += G.killed; p.stats.matches++;
     if (win && (S.type === 'boss' || S.type === 'guardian' || Math.random() < .25)) { const id = Fellow.loot(p, S.type === 'boss'); R.loot.push(id); rep.loot.push(gearById(id).name); }
     if (win) for (let i = 0; i < (G.stageFind || 0); i++) { const id = Fellow.loot(p, false); R.loot.push(id); rep.loot.push(gearById(id).name); }   // carried by a Guardian of the seals
+    if (win && G.rush && G.rush.best >= 0) { const id = Vaults.prize(p, G.rush.best); R.loot.push(id); rep.loot.push(gearById(id).name); }   // from the best chest the Fellowship opened
     if (win) R.stage++;
     if (!win || R.stage >= STAGES) Expedition.close(win, rep);
     SaveManager.save();
@@ -209,6 +214,7 @@ function allyThink(p) {
     const L = G.players[G.me]; if (p.holdAt !== undefined && G.time - p.holdAt > 8 && L && L.alive && L !== p && Math.hypot(L.x - p.x, L.y - p.y) > 5 * TS) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = L.x; p.y = p.py = p.safeY = L.y; p.holdAt = undefined; p.aiPath = []; p.aiT = 0; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); return; }   // wanted on a plate but lost on the way: catch up with the leader
     p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
+  if ((G.rush || G.hunt) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.hunt ? Hunter : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';
   if (p.relic) { p.aiGoal = { x: G.W.shrine[0], y: G.W.shrine[1], kind: 'item' }; p.aiPath = []; let c = idx(G.W.shrine[0], G.W.shrine[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; }

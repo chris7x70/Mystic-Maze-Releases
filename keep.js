@@ -155,7 +155,7 @@ function gatePage() {
   const p = hero(), F = p.fw, R = F.run;
   if (!R) return { title: 'EXPEDITION GATE', info: ['EXPEDITION ' + F.exp + ': EIGHT STAGES, ONE ROAD HOME', 'PARTY: ' + Fellow.party(p).map(cname).join(', ')], rows: [['SET OUT', 'YOU CANNOT SHOP OR CHANGE THE PARTY UNTIL IT IS OVER', () => { Expedition.begin(p); U.camp.cur = 0; openPage(gatePage, () => { U.screen = 'qsheet'; }); }], backRow()] };
   const S = R.route[R.stage], O = OBJ[S.type], party = Fellow.party(p);
-  return { road: R, title: 'STAGE ' + (R.stage + 1) + ' OF 8', info: [WORLDS[S.world].name + '  -  ' + MODES.find(m => m.id === O.family).name + (O.name === MODES.find(m => m.id === O.family).name ? '' : ': ' + O.name), O.tip + (S.mods.length ? '   CURSE: ' + S.mods.map(m => CURSES[m]).join(', ') : ''), party.map((c, i) => cname(c) + ' ' + Math.round(R.hp[i] * 100) + '%').join('    '), 'CARRIED: ' + R.gold + ' GOLD, ' + R.loot.length + ' ITEMS. LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD.'],
+  return { road: R, title: 'STAGE ' + (R.stage + 1) + ' OF 8', info: [WORLDS[S.world].name + '  -  ' + MODES.find(m => m.id === O.family).name + (O.name === MODES.find(m => m.id === O.family).name ? '' : ': ' + O.name), O.tip + (S.type === 'treasure' ? '   BANK ' + RUSH.goal[R.stage] : S.type === 'hunt' ? '   REACH ' + HUNT.goal[R.stage] : '') + (S.mods.length ? '   CURSE: ' + S.mods.map(m => CURSES[m]).join(', ') : ''), party.map((c, i) => cname(c) + ' ' + Math.round(R.hp[i] * 100) + '%').join('    '), 'CARRIED: ' + R.gold + ' GOLD, ' + R.loot.length + ' ITEMS. LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD.'],
     rows: [['BEGIN THE STAGE', 'Q OR PORTRAIT: SWITCH WARRIOR.  MENU: GIVE ORDERS', () => Expedition.play(p)], ['SAVE AND REST', 'RETURN LATER, RIGHT HERE', () => { U.screen = 'title'; sfx('ok'); }],
       [U.abandon ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON THE EXPEDITION', 'COUNTS AS A DEFEAT', () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; const rep = { win: false }; Expedition.close(false, rep); openKeep(U.qSlot); }]] };
 }
@@ -198,7 +198,7 @@ function drawPartyHUD() {
   });
   T2('ORDER', 620, 3, 1, 1, pal); T2(ORDERS[G.order], 620, 13, 2, 2, pal); orderPix(ORDERS[G.order], 706, 8, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h));
   const Q = G.goal, O = OBJ[G.stage.type], line = G.online && !G.adv ? (Q.need > 1 ? 'MONSTERS ' + Q.have + ' OF ' + Q.need : 'THE GRIM REAPER') : G.adv ? Adventure.objective() : G.seals ? '' : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
-  if (G.seals) return Seals.hud(G.players[G.me]); rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
+  if (G.rush) return Vaults.hud(G.players[G.me]); if (G.hunt) return Hunter.hud(G.players[G.me]); if (G.seals) return Seals.hud(G.players[G.me]); rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
 }
 function drawStageGround() {
   if (!G.stage || G.stage.type !== 'king') return; const [x, y] = G.kingAt, pal = G.pal, on = Math.floor(G.time * 4) % 2;

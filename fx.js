@@ -185,13 +185,16 @@ const FX = (() => {
     for (const c of G.W.chests) if (c.state === 0 && (!G.seen || G.seen[idx(c.x, c.y)]) && inView(c.x * TS, c.y * TS, 30)) addL(c.x * TS + 8, c.y * TS + 8, 28, pal[2], .38 + .14 * Math.sin(tm * 3 + c.x));
     for (const it of G.items) if (inView(it.x, it.y, 40)) {
       if (it.type === 'stone') addL(it.x, it.y, 38, pal[2], .55 + .3 * Math.sin(tm * 5 + it.x));
-      else if (it.type === 'key' || it.type === 'artifact') addL(it.x, it.y, 32, pal[2], .6);
-      else if (it.type === 'gold' || it.type === 'gem') addL(it.x, it.y, 18, pal[2], .3 + .1 * Math.sin(tm * 6 + it.y));
+      else if (it.type === 'key' || it.type === 'artifact' || it.type === 'mcrystal') addL(it.x, it.y, 32, pal[2], .6);
+      else if (it.type === 'gold' || it.type === 'gem' || it.type === 'pile' || it.type === 'bag') addL(it.x, it.y, 18, pal[2], .3 + .1 * Math.sin(tm * 6 + it.y));
     }
+    if (G.rush) { for (const [x, y] of G.rush.banks) if (inView(x * TS, y * TS, 70)) addL(x * TS + 8, y * TS + 8, 52, pal[2], .6); for (const v of G.rush.vaults) if (v.open && inView(v.cx * TS, v.cy * TS, 70)) addL(v.cx * TS + 8, v.cy * TS + 4, v.ready && !v.looted ? 62 : 40, pal[2], v.ready && !v.looted ? .85 : .4); }
+    if (G.hunt) { for (const b of G.hunt.binds) if (inView(b.x, b.y, 80)) addL(b.x, b.y, b.t > 0 ? 34 + 30 * (1 - b.t / HUNT.bind) : 64, pal[2], b.t > 0 ? .9 : .9 + b.t); for (const t of G.hunt.throws) { const u = 1 - t.t / HUNT.flight; addL(t.x0 + (t.x - t.x0) * u, t.y0 + (t.y - t.y0) * u - 12, 24, pal[2], .7); } }
     if (G.seals) for (const q of G.seals.pillars) if (inView(q.x * TS, q.y * TS, 60)) addL(q.x * TS + 8, q.y * TS + 4, q.on ? 60 : 40, pal[2], q.on ? .9 : G.seals.act > 1 ? .55 + .2 * Math.sin(tm * 5) : .3);
     if (G.seals && G.seals.exit) addL(G.seals.exit.x * TS + 8, G.seals.exit.y * TS + 8, 70 + 6 * Math.sin(tm * 6), pal[2], .95);
     for (const e of G.enemies) {
       if (e.portal && inView(e.x, e.y, 70)) { addL(e.x, e.y, 54 + 5 * Math.sin(tm * 4), pal[2], .8); if (rnd() < .5 * st.P * 2) { const a = tm * 5 + rnd() * 6.28, r = rr(6, 14); emit(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, -Math.sin(a) * 12, Math.cos(a) * 12, rr(.4, .8), { c: 2 }); } }
+      else if (e.my !== undefined && inView(e.x, e.y, 60)) { const r = SPECIES[e.my].rare; addL(e.x, e.y, 26 + r * 9 + (Hunter.ready(e) ? 4 * Math.sin(tm * 8) : 0), pal[2], Hunter.ready(e) ? .8 : .5); }
       else if ((e.guardian || e.boss) && inView(e.x, e.y, 90)) addL(e.x, e.y, 72 + (e.move ? 14 : 0), pal[2], (e.move ? .95 : .55) * (e.move ? flash : 1));
     }
     for (const tr of G.W.traps) if ((tr.type === 'spike' || tr.type === 'vent') && (tr.s === 'warning' || tr.s === 'active') && inView(tr.x * TS, tr.y * TS, 40)) addL(tr.x * TS + 8, tr.y * TS + 8, tr.s === 'active' ? 38 : 22 + 14 * Math.min(1, (tm * 3) % 1), pal[2], tr.s === 'active' ? .8 : .5);

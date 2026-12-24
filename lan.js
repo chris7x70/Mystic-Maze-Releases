@@ -3,12 +3,12 @@
 // Devices never stream video. A tiny relay (PC: launcher/lan-relay.js, Android: LanServer.java) passes text between them.
 const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player' };
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net7' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net9' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
 // ---------- state <-> text ----------
-const SKIP = { cl: 1, b: 1, a: 1, ab: 1, path: 1, out: 1, aiPath: 1, aiGoal: 1, plan: 1, done: 1, hit: 1, fn: 1, net: 1, trail: 1, home: 0, px: 1, py: 1, nx: 1, ny: 1, U: 1, mk: 1, mood: 1 };
+const SKIP = { cl: 1, b: 1, a: 1, ab: 1, path: 1, out: 1, aiPath: 1, aiGoal: 1, plan: 1, done: 1, hit: 1, fn: 1, net: 1, trail: 1, home: 0, px: 1, py: 1, nx: 1, ny: 1, U: 1, mk: 1, mood: 1, paid: 1, way: 1, hk: 1, cast: 1, kept: 1 };
 function lanPack() {
   for (const list of [G.enemies, G.projs, G.minions]) for (const e of list) if (!e.uid) e.uid = ++LAN.uid;
   const tiles = []; for (let i = 0; i < G.t.length; i++) if (G.t[i] !== LAN.base[i]) tiles.push(i, G.t[i]);
@@ -16,7 +16,7 @@ function lanPack() {
     time: G.time, bonusTime: G.bonusTime, lost: !!G.lost, failed: !!G.failed, overtime: !!G.overtime, wave: G.wave, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
     players: G.players, enemies: G.enemies, items: G.items, projs: G.projs, fx: G.fx, fires: G.fires, orbs: G.orbs, drops: G.drops, minions: G.minions, fields: G.fields, mines: G.mines, warns: G.warns, wards: G.wards,
     traps: G.W.traps, chests: G.W.chests, spawners: G.W.spawners, secrets: G.W.secrets, tiles,
-    seals: G.seals, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
+    seals: G.seals, rush: G.rush, hunt: G.hunt, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
   };
   return JSON.stringify(s, function (k, v) {
     if (SKIP[k] || (k === 'move' && v && v.mv)) return undefined;   // a boss's planned attack stays on the host
@@ -37,10 +37,12 @@ function lanApply(s) {
   for (const k of ['items', 'fx', 'fires', 'orbs', 'drops', 'fields', 'mines', 'warns', 'wards']) { s[k].forEach(link); G[k] = s[k]; }
   G.W.traps = s.traps; G.W.chests = s.chests; G.W.spawners = s.spawners; G.W.secrets = s.secrets;
   const redraw = G.exitOpen !== s.exitOpen; G.exitOpen = s.exitOpen;
+  const was = G.lanTiles || [], now = G.lanTiles = s.tiles.filter((v, i) => i % 2 === 0), still = new Set(now); if (LAN.base) for (const at of was) if (!still.has(at) && G.t[at] !== LAN.base[at]) setTile(at % MW, (at / MW) | 0, LAN.base[at]);   // back to how the maze began, such as a gate that opened again
   for (let i = 0; i < s.tiles.length; i += 2) if (G.t[s.tiles[i]] !== s.tiles[i + 1]) { const at = s.tiles[i]; setTile(at % MW, (at / MW) | 0, s.tiles[i + 1]); }
+  if (s.rush) G.rush = s.rush; if (s.hunt) { const kept = G.hunt && G.hunt.kept; G.hunt = s.hunt; if (kept) G.hunt.kept = kept; }
   if (s.seals) { G.seals = s.seals; if (s.seals.exit) G.W.exit = s.seals.exit; } if (redraw) G.redrawAll();
   for (const k of ['lost', 'failed', 'overtime', 'wave', 'time', 'bonusTime', 'over', 'endT', 'frenzy', 'shake', 'banner', 'paused']) G[k] = s[k];
-  G.winner = s.winner === null ? null : P[s.winner]; G.ranking = s.ranking ? s.ranking.map(i => P[i]) : undefined;
+  G.winner = s.winner === null ? null : P[s.winner]; G.ranking = s.ranking ? s.ranking.map(i => P[i]) : undefined; if (G.hunt && G.hunt.result && !G.hunt.kept) Hunter.keep();   // this device keeps what its own player caught
 }
 function lanSmooth() {
   for (const list of [G.players, G.enemies, G.projs, G.minions]) for (const e of list) {
@@ -158,7 +160,7 @@ function lanControl(p) {
   const n = p.net, c = n.q.length ? (n.last = n.q.shift()) : n.last;
   if (!c) return { mx: 0, my: 0, attack: false, spec: false, block: false, alt: false, swap: 0, interact: false };
   const swap = n.sw === undefined ? 0 : Math.sign(c.sw - n.sw), interact = n.it !== undefined && c.it > n.it; n.sw = c.sw; n.it = c.it;
-  return { mx: clamp(+c.mx || 0, -1, 1), my: clamp(+c.my || 0, -1, 1), attack: !!c.a, spec: !!c.s, block: !!c.b, alt: !!c.l, swap, interact };
+  return { mx: clamp(+c.mx || 0, -1, 1), my: clamp(+c.my || 0, -1, 1), attack: !!c.a, spec: !!c.s, block: !!c.b, alt: !!c.l, swap, interact, use: !!c.u };
 }
 {
   const local = humanControl;
@@ -206,7 +208,7 @@ function lanSendInput() {
   const idle = U.screen !== 'game' || C.quit;
   const [mx, my] = idle ? [0, 0] : Input.vec();
   if (!idle) { if (Input.pressed('nextw')) C.sw++; if (Input.pressed('prevw')) C.sw--; if (Input.pressed('interact')) C.it++; }
-  const c = { mx: Math.round(mx * 100) / 100, my: Math.round(my * 100) / 100, a: !idle && Input.down('attack') ? 1 : 0, b: !idle && Input.down('block') ? 1 : 0, s: !idle && Input.down('swap') ? 1 : 0, l: !idle && Input.down('alt') ? 1 : 0, sw: C.sw, it: C.it };
+  const c = { mx: Math.round(mx * 100) / 100, my: Math.round(my * 100) / 100, a: !idle && Input.down('attack') ? 1 : 0, b: !idle && Input.down('block') ? 1 : 0, s: !idle && Input.down('swap') ? 1 : 0, l: !idle && Input.down('alt') ? 1 : 0, u: !idle && Input.down('interact') ? 1 : 0, sw: C.sw, it: C.it };
   const s = JSON.stringify(c);
   if (s !== C.sent || ++C.since >= 15) { C.sent = s; C.since = 0; lanUp({ t: 'in', c }); }
 }

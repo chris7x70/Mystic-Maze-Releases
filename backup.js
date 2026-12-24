@@ -4,7 +4,7 @@ const Backup = (() => {
   const PREV = 'mm_quest_prev', UNDO = 'mm_quest_undo';
   const read = k => { try { return SaveManager._parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const write = (k, d) => { try { localStorage.setItem(k, SaveManager._pack(d)); } catch (e) { } };
-  const used = d => !!d && d.slots.some(Boolean);
+  const used = d => !!d && (d.slots.some(Boolean) || Collection.used(d.meta.hunt));
   // a copy of the campaign as it was when the game last started: protects against a bad update
   if (used(SaveManager.data)) write(PREV, SaveManager.data);
 
@@ -14,13 +14,14 @@ const Backup = (() => {
     catch (e) { return null; }
   };
   // replace the live campaign; the one being replaced is kept so it can be brought back
-  function adopt(d) {
+  // the Mystic Collection of both is joined: an older copy never takes away a creature that was caught. apart: saves of another account
+  function adopt(d, apart) {
     const cur = SaveManager.data; if (used(cur)) write(UNDO, cur);
-    d = JSON.parse(JSON.stringify(d)); const rev = Math.max(d.rev, cur.rev);
+    d = JSON.parse(JSON.stringify(d)); if (!apart && Collection.used(cur.meta.hunt)) d.meta.hunt = Collection.merge(d.meta.hunt, cur.meta.hunt); const rev = Math.max(d.rev, cur.rev);
     for (const k of Object.keys(cur)) delete cur[k]; Object.assign(cur, d); cur.rev = rev;
     U.keep = null; U.found = null; return SaveManager.save();
   }
-  const describe = d => d.slots.filter(Boolean).map(p => CLASSES[p.cls].name + ' LV ' + p.level + (p.fw ? ', EXPEDITION ' + p.fw.exp : '')).join('  /  ');
+  const describe = d => d.slots.filter(Boolean).map(p => CLASSES[p.cls].name + ' LV ' + p.level + (p.fw ? ', EXPEDITION ' + p.fw.exp : '')).join('  /  ') + (Collection.used(d.meta.hunt) ? (d.slots.some(Boolean) ? '  /  ' : '') + 'COLLECTION ' + Collection.stats(d.meta.hunt).found + '/102' : '');
 
   // the text box is real HTML so that phones can copy, paste and pick files
   let box = null;
@@ -60,8 +61,8 @@ function backupPage() {
   const prev = Backup.prev(), undo = Backup.undo(), rows = [
     ['EXPORT CAMPAIGN', 'GET A CODE OR FILE TO KEEP OR MOVE TO ANOTHER DEVICE', () => { U.restore = ''; Backup.panel('out'); sfx('ok'); }],
     ['IMPORT CAMPAIGN', 'PASTE A CODE OR OPEN A FILE', () => { U.restore = ''; Backup.panel('in'); sfx('ok'); }]];
-  if (prev && prev.slots.some(Boolean)) rows.push(restore('RESTORE: WHEN THE GAME STARTED', prev, 'prev'));
-  if (undo && undo.slots.some(Boolean)) rows.push(restore('RESTORE: BEFORE LAST IMPORT', undo, 'undo'));
+  if (prev) rows.push(restore('RESTORE: WHEN THE GAME STARTED', prev, 'prev'));
+  if (undo) rows.push(restore('RESTORE: BEFORE LAST IMPORT', undo, 'undo'));
   rows.push(backRow());
   return { title: 'SAVE BACKUP', info: ['SAVES LIVE ON THIS DEVICE ONLY. EXPORT NOW AND THEN.'], rows };
 }

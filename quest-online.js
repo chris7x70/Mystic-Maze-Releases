@@ -47,7 +47,7 @@ const QN = (() => {
     else if (m.t === 'baseline') {
       const crypt = m.quest !== 'arena'; Spr.cache.clear(); Q.w = { ch: {}, pl: [] }; Q.sigs = []; Q.next = null; Q.closeAt = 0;
       if (crypt) { if (Q.hero0 === undefined) Q.hero0 = Expedition.hero || null; Expedition.hero = questHero(m.players); }   // a stand-in with standard strength: no campaign is touched
-      newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: 'rush', seed: m.seed, pcolors: true, adv: crypt ? questRun(m.seed, m.quest === 'short' ? 'gate' : 'bell', m.diff) : undefined });
+      newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: 'rush', seed: m.seed, pcolors: true, plain: true, adv: crypt ? questRun(m.seed, m.quest === 'short' ? 'gate' : 'bell', m.diff) : undefined });
       G.players = m.players.map((q, i) => makePlayer(i, q.cls, q.cos, false)); G.enemies.length = 0; G.items.length = 0; G.me = m.you; G.rules = null;
       G.online = true; if (!crypt) G.stage = { type: 'online', mods: [], world: m.world }; G.coop = true; G.order = 0; G.goal = { have: 0, need: 1 }; G.stageGold = 0; G.haul = 0; G.dur = 1e9; initLayer();
       Q.G = G; Q.live = true; Q.seq = 0; Q.sent = ''; Q.fin = null; U.screen = 'game'; Q.say({ t: 'ack', tick: m.tick });

@@ -9,6 +9,7 @@ const DESTS = [
   ['vault', 'VAULT', 'EVERYTHING YOU OWN. EQUIP IT, OR SELL WHAT YOU DO NOT NEED'],
   ['hall', 'HALL OF LEGENDS', 'YOUR RECORDS AND EVERY EXPEDITION YOU HAVE LED'],
   ['bestiary', 'BESTIARY', 'THE MONSTERS AND BOSSES YOU HAVE MET, AND HOW TO BEAT THEM'],
+  ['mystics', 'MYSTIC COLLECTION', 'THE MYSTIC MONSTERS YOU HAVE CAUGHT, IN EVERY MODE'],
   ['gate', 'EXPEDITION GATE', 'LOOK OVER YOUR PARTY AND SET OUT']
 ];
 const hqs = () => U.hq || (U.hq = { dest: null, dash: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
@@ -121,12 +122,12 @@ function itemCard(s, g, y) {   // icon, name, tier and effect of one piece of ge
 }
 
 // ---------- the dashboard ----------
-function openDest(i) { openHQ(DESTS[i][0]); }
+function openDest(i) { if (DESTS[i][0] === 'mystics') return openMystics('keep'); openHQ(DESTS[i][0]); }
 function drawKeep() {
   const s = shades(KEEPPAL), p = hero(), F = p.fw, H = hqs(), c = Math.min(H.dash, DESTS.length - 1), party = partyOf(p);
   hqBack('dash', s); hqHead(s, p);
-  DESTS.forEach((d, i) => { const y = 50 + i * 50; button(12, y, 256, 44, s, c === i, d[1], '', 2); if (d[0] === 'training') { const n = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0); if (n) { plate(239, y + 10, 25, 24, s.l, s.red); T2(String(n), 252, y + 19, s.l, 1, s.pal, 'c'); } } hit(12, y, 256, 44, () => { H.dash = i; openDest(i); }); });
-  wrap(DESTS[c][2], 250).forEach((l, i) => T2(l, 140, 454 + i * 18, s.dim, 2, s.pal, 'c'));
+  DESTS.forEach((d, i) => { const y = 50 + i * 45; button(12, y, 256, 40, s, c === i, d[1], '', 2); if (d[0] === 'training') { const n = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0); if (n) { plate(239, y + 8, 25, 24, s.l, s.red); T2(String(n), 252, y + 17, s.l, 1, s.pal, 'c'); } } hit(12, y, 256, 40, () => { H.dash = i; openDest(i); }); });
+  wrap(DESTS[c][2], 250).forEach((l, i) => T2(l, 140, 460 + i * 18, s.dim, 2, s.pal, 'c'));
   panel(280, 50, 476, 372, s); T2(F.name, 518, 62, s.gold, fitK(F.name, 440, 2), s.pal, 'c');
   glow(518, 200, 150, s.m, .35); rectF(s.red, 490, 84, 56, 92); for (let i = 0; i < 7; i++) rectF(s.red, 490 + i * 4, 176 + i * 3, 56 - i * 8, 3); rectF(s.gold, 488, 80, 60, 5); rectF(s.l, 510, 100, 16, 22); rectF(s.l, 504, 108, 28, 6);
   torch(312, 330, s, 0, 1.3); torch(724, 330, s, 1, 1.3);
@@ -134,7 +135,7 @@ function drawKeep() {
   [[1, 384, 92], [0, 518, 112], [2, 652, 92]].forEach(([i, x, sz]) => { const cl = party[i]; rectF(s.d, x - sz / 2 + 6, 346 - 8, sz - 12, 6); warrior(KEEPPAL, cl, i ? 0 : p.cos, x, 346 - sz + 2, sz, PCOL[i]);
     const nm = cname(cl), w = 146; plate(x - w / 2, 372, w, 40, s.gold, s.d); T2(nm, x, 377, s.l, fitK(nm, w - 12, 2), s.pal, 'c'); T2('LV ' + Fellow.entry(p, cl).level, x, 396, s.gold, 1, s.pal, 'c'); hit(x - w / 2, 372 - sz, w, sz + 40, () => { H.f.slot = i; openHQ('fellowship'); }); });
   panel(280, 430, 296, 78, s); T2('EXPEDITIONS COMPLETED ' + F.total.done, 428, 442, s.l, 1, s.pal, 'c'); T2('BEST SCORE ' + F.total.best, 428, 460, s.gold, 2, s.pal, 'c'); T2('RECRUITED ' + F.recruited.length + ' OF 15', 428, 484, s.dim, 1, s.pal, 'c');
-  actBtn(s, 586, 434, 170, 70, 'EMBARK', true, () => { H.dash = 7; openHQ('gate'); });
+  actBtn(s, 586, 434, 170, 70, 'EMBARK', true, () => { H.dash = DESTS.length - 1; openHQ('gate'); });
   hints('A: OPEN   B: BACK', s, 520);
 }
 function updateKeep() {
@@ -254,7 +255,7 @@ HQD.vault = {
 // HALL OF LEGENDS: the permanent record
 HQD.hall = {
   scene: 'hall', title: 'HALL OF LEGENDS',
-  up(H, p, F, n) { if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
+  up(H, p, F, n, lr, A) { if (A) return openMystics('hq'); if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
   draw(s, p, F, H) {
     const T_ = F.total, ents = Object.entries(F.roster), top = ents.reduce((a, b) => b[1].level > a[1].level ? b : a, ents[0]), used = ents.reduce((a, b) => b[1].stages > a[1].stages ? b : a, ents[0]), bosses = ents.reduce((n, e) => n + (e[1].bosses || 0), 0);
     panel(12, 132, 300, 376, s); T2(F.name, 162, 142, s.gold, fitK(F.name, 280, 2), s.pal, 'c');
@@ -265,7 +266,7 @@ HQD.hall = {
     for (let i = f; i < Math.min(L.length, f + vis); i++) { const h = L[i], y = 166 + (i - f) * 56, sel = i === cur; plate(330, y, 416, 52, sel ? s.l : s.stone, sel ? s.red : s.lo);
       if (h.adv) { const [a, b] = Adventure.hallLine(h); T2(a, 342, y + 7, s.l, fitK(a, 396, 2), s.pal); T2(b, 342, y + 30, s.dim, 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); continue; }
       T2('EXPEDITION ' + h.n + (h.win ? '  RETURNED HOME' : '  LOST AT STAGE ' + (h.stages + 1)), 342, y + 7, s.l, 2, s.pal); T2('SCORE ' + h.score + '   ' + h.stages + '/8 STAGES   ' + h.party.map(cname).join(', '), 342, y + 30, s.dim, fitK('SCORE ' + h.score + '   ' + h.stages + '/8 STAGES   ' + h.party.map(cname).join(', '), 396, 2) > 1 ? 1 : 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); }
-    scrollMarks(s, 736, 166, 492, f, vis, L.length); return 'UP/DOWN: SCROLL   B: BACK';
+    scrollMarks(s, 736, 166, 492, f, vis, L.length); return 'UP/DOWN: SCROLL   A: MYSTIC COLLECTION   B: BACK';
   }
 };
 // BESTIARY: every monster and boss, locked until met
@@ -340,7 +341,7 @@ HQD.road = {
     const R = F.run; if (!R) return 'B: BACK'; const S = R.route[R.stage], O = OBJ[S.type], fam = MODES.find(m => m.id === O.family), party = Fellow.party(p);
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
     panel(12, 170, 360, 170, s); T2(WORLDS[S.world].name, 192, 180, s.gold, fitK(WORLDS[S.world].name, 340, 3), s.pal, 'c');
-    T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip, 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
+    T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip + (S.type === 'treasure' ? '. BANK ' + RUSH.goal[R.stage] + ' IN 5 MINUTES' : ''), 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
     if (S.mods.length) { plate(40, 306, 304, 24, s.gold, s.red); T2('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 192, 312, s.l, fitK('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 290, 1), s.pal, 'c'); }
     panel(380, 170, 376, 170, s);
     party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[i]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');

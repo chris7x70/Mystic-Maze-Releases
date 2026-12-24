@@ -107,6 +107,8 @@ function drawArrows(z, cx, cy) {
   const me = G.players[G.follow !== undefined ? G.follow : G.me || 0];
   if (G.adv) for (const [x, y] of Adventure.marks()) targets.push([x * TS + 8, y * TS + 8, pal[2], fl]);
   for (const p of G.players) if (p !== me && p.alive && !p.escaped && !(G.seals && p.key === 'mystic' && !G.coop)) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
+  if (G.hunt) for (const q of Hunter.marks()) targets.push([q[0], q[1], pal[2], fl]);
+  if (G.rush) for (const q of Vaults.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.seals) for (const q of Seals.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
   if (G.stage && G.stage.type === 'escape') targets.push([G.W.exit.x * TS + 8, G.W.exit.y * TS + 8, pal[2], fl]);
@@ -183,13 +185,14 @@ function drawGame() {
   // entities sorted by y
   const ents = [];
   for (const e of G.enemies) if (see(tx(e), ty(e))) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
+  if (G.rush) G.rush.vaults.forEach((v, i) => { if (v.open) ents.push({ hoard: i + 1, y: v.cy * TS + 8 }); });
   if (G.seals) G.seals.pillars.forEach((q, i) => ents.push({ pillar: i + 1, y: q.y * TS - 9 })); for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
-  for (const e of ents) e.pillar ? Seals.pillar(e.pillar - 1) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
+  for (const e of ents) e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
   for (const q of G.projs) drawProj(q);
   // Battle Lock reticle: four small corners around the foe you are facing
   if ((DISP.lock || G.lockPin) && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hx = X + sx * r - (sx > 0 ? 4 : 0), vy = Y + sy * r - (sy > 0 ? 4 : 0); rectF(pal[0], hx - 1, Y + sy * r - 1 + (sy > 0 ? 0 : 0), 7, 4); rectF(pal[0], X + sx * r - 1, vy - 1, 4, 7); rectF(col, hx, Y + sy * r - (sy > 0 ? 1 : 0), 5, 2); rectF(col, X + sx * r - (sx > 0 ? 1 : 0), vy, 2, 5); } }
-  for (const f of G.fx) drawFx(f);
+  for (const f of G.fx) if (f.k === 'mirage') Hunter.mirage(f); else drawFx(f); if (G.hunt) Hunter.air();
   if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: VW / z, h: AH * TS / z });
   c.restore();
   if (z > 1 || big) drawArrows(z, cx0, cy0);
@@ -289,6 +292,7 @@ function drawPlayer(p) {
   if (p.powT > 0) { const k = Math.round((.8 - p.powT) * 24); for (const s of [0, 6]) for (let i = 0; i < 3; i++) for (const e of [1, -1]) rectF(G.pal[2], Math.round(p.x) + e * i - (e < 0 ? 0 : 0), Math.round(p.y) + 4 - k + s + i, 1, 2); }   // rising arrowheads
   if (p.key === 'mystic' && G.seals) c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) - 8, Math.round(p.y) - 36 + Math.round(Math.sin(G.time * 5) * 2), 16, 16);
   else if (p.key) { c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) + 3, Math.round(p.y) - 22, 10, 10); }
+  if (G.rush) Vaults.wear(p);
   if (p.gateT > 0) { rectF(G.pal[0], p.x - 12, p.y + 10, 25, 5); rectF(G.pal[2], p.x - 11, p.y + 11, Math.round(23 * Math.min(1, p.gateT / SEALS.gate)), 3); }
   if (p.relic) c.drawImage(Spr.get('relic', G.pal), Math.round(p.x) - 6, Math.round(p.y) - 24, 12, 12);
   if (p.opening) { const w = 14; rectF(G.pal[0], p.x - 8, p.y - 15, w + 2, 4); rectF(G.pal[2], p.x - 7, p.y - 14, Math.round(w * (1 - p.opening.t / (p.opening.d || p.chestT))), 2); }
@@ -618,19 +622,22 @@ function drawControls() {
 }
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
 const stagePauseRows = () => G.adv ? Adventure.pauseRows().map(r => r[0]) : stagePauseRows_();
-const stagePauseRows_ = () => ['RESUME', 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'HUD: ' + hudName(), 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION'];
+const stageDone = () => Vaults.menu() || !!(G.hunt && G.stage && G.hunt.met && !G.over);
+const stagePauseRows_ = () => ['RESUME'].concat(stageDone() ? ['FINISH STAGE'] : [], 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'HUD: ' + hudName(), 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION');
 function updateStagePause() {
   if (G.adv) return Adventure.updatePause();
-  const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 7) % 7; U.quitAll = 0; sfx('menu'); }
+  const more = stageDone() ? 1 : 0, d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 7 + more) % (7 + more); U.quitAll = 0; sfx('menu'); }
   if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; return; }
-  if (U.pauseCur === 4 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
+  const row = more && U.pauseCur ? U.pauseCur === 1 ? -1 : U.pauseCur - 1 : U.pauseCur;   // FINISH STAGE slips in second
+  if (row === 4 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
   if (!Input.pressed('attack')) return;
-  if (U.pauseCur === 0) U.screen = 'game';
-  else if (U.pauseCur === 1) { Expedition.switchNext(); U.screen = 'game'; }
-  else if (U.pauseCur === 2) Expedition.order();
-  else if (U.pauseCur === 3) { openPauseSettings(); return; }
-  else if (U.pauseCur === 4) { toggleHud(); return; }
-  else if (U.pauseCur === 5) openRoad();
+  if (row === 0) U.screen = 'game';
+  else if (row === -1) { G.finishNow = true; U.screen = 'game'; }
+  else if (row === 1) { Expedition.switchNext(); U.screen = 'game'; }
+  else if (row === 2) Expedition.order();
+  else if (row === 3) { openPauseSettings(); return; }
+  else if (row === 4) { toggleHud(); return; }
+  else if (row === 5) openRoad();
   else if (!U.quitAll) U.quitAll = 1;
   else { U.quitAll = 0; G.over = true; Expedition.close(false, {}); U.keep = null; openKeep(U.qSlot); }
   sfx('ok');
@@ -640,7 +647,7 @@ function drawPause() {
   const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
 }
 function drawPauseBox(pal) {
-  if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); const gap = G.adv ? 29 : 34; stagePauseRows().forEach((s, i) => { const y = 158 + i * gap, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
+  if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); const gap = G.adv ? 29 : 34; if (G.hunt && stageDone()) T2('THE APPRAISAL MAY STILL FALL SHORT OF ' + G.goal.need, VW / 2, 141, 2, 1, pal, 'c'); else if (Vaults.menu()) T2('IF ALL FALL BEFORE YOU FINISH, THE STAGE IS LOST', VW / 2, 141, 2, 1, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 158 + i * gap, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
   ['RESUME', 'SETTINGS', 'HUD: ' + hudName(), 'QUIT MATCH'].forEach((s, i) => { const y = 216 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
 }
 // championship standings between rounds, and the podium at the end
@@ -658,23 +665,24 @@ function drawSeries(s) {
     T2('PRESS A', VW / 2, 488, 2, 2, pal, 'c'); return;
   }
   T2('ROUND ' + s.r + ' OF ' + s.n + '  -  ' + MODES.find(m => m.id === G.mode).name, VW / 2, 40, 2, 2, pal, 'c');
-  T2(G.failed ? 'OBJECTIVE FAILED: NO POINTS THIS ROUND' : G.mode === 'survival' ? 'THE TEAM SURVIVED: 3 POINTS EACH' : tag(G.ranking[0].id) + ' TAKES THE ROUND', VW / 2, 66, 1, 2, pal, 'c');
+  T2(G.failed ? 'OBJECTIVE FAILED: NO POINTS THIS ROUND' : G.mode === 'survival' ? 'THE TEAM SURVIVED: 3 POINTS EACH' : (G.rush || G.hunt) && !G.winner ? 'THE ROUND IS SHARED' : tag(G.ranking[0].id) + ' TAKES THE ROUND', VW / 2, 66, 1, 2, pal, 'c');
   order.forEach((i, n) => { const y = 100 + n * 70; rectF(pal[1], 48, y, 672, 62); rectF(pal[0], 51, y + 3, 666, 56); rectF(PCOL[i], 58, y + 10, 8, 42); face(i, 100, y + 7, 48); T2((n + 1) + '. ' + tag(i), 136, y + 10, 2, 2, pal); T2((s.pts[i] === top ? 'LEADER' : (top - s.pts[i]) + ' BEHIND') + '   THIS ROUND +' + s.gain[i], 136, y + 36, 1, 2, pal); T2(String(s.pts[i]), 700, y + 18, 2, 4, pal, 'r'); });
   if (s.order) { T2('NEXT: ' + MODES.find(m => m.id === s.order[s.r]).name, VW / 2, 398, 2, 3, pal, 'c'); T2(WORLDS[s.worlds[s.r]].name, VW / 2, 428, 1, 2, pal, 'c'); }
   T2('PRESS A FOR ROUND ' + (s.r + 1), VW / 2, 488, 2, 2, pal, 'c');
 }
 function drawResults() {
+  if (G.hunt && G.hunt.result && Hunter.showing()) return Hunter.appraisal();
   if (G.quick && U.series && U.series.n > 1) return drawSeries(U.series);
   const pal = G.pal; box(114, 90, 540, 380, pal);
   T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
   const w = G.winner; const up = G.players.filter(p => p.alive).length;
-  T2((G.failed ? (G.mode === 'key' ? 'NOBODY ESCAPED' : G.mode === 'portal' ? 'SIEGE FAILED: ' + G.enemies.filter(e => e.portal).length + ' PORTALS STAND' : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
+  T2((G.failed ? (G.mode === 'key' ? 'NOBODY ESCAPED' : G.mode === 'portal' ? 'SIEGE FAILED: ' + G.enemies.filter(e => e.portal).length + ' PORTALS STAND' : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
     rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? PCOL[p.id] : pal[2], 144, y, 16, 16);
-    T2((i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
-    T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
+    T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
+    if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
   });
   if (G.quest && QuestSession.cur) { const S = QuestSession.cur; T2('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 418, 2, 1, pal, 'c'); }
   else if (U.post) T2(U.post, VW / 2, 418, 2, 1, pal, 'c');
@@ -697,7 +705,7 @@ function musicTick(dt) {
   let st = 'menu';
   const s = U.screen;
   if (s === 'select') st = 'select';
-  else if (s === 'board') st = 'hall';
+  else if (s === 'board' || s === 'mystics') st = 'hall';
   else if (s === 'versus') { MSE.setWorld('w' + G.worldIdx); st = 'intro'; }
   else if (s === 'game' && !G.over && G.players.some(p => p.aw && p.alive && !p.escaped)) { MSE.setWorld('w' + G.worldIdx); st = 'awaken'; }   // one theme however many are awake
   else if (s === 'game' || s === 'pause' || s === 'results' || Adventure.paging()) {
@@ -738,6 +746,7 @@ function updateUI(dt) {
   } else if (U.screen === 'online') { updateOnline();
   } else if (U.screen === 'lobby') { updateLobby();
   } else if (U.screen === 'board') { updateBoard();
+  } else if (U.screen === 'mystics') { Mystics.update();
   } else if (U.screen === 'controls') { if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select') || Input.pressed('attack')) { U.screen = U.guideBack || 'title'; U.guideBack = null; sfx('menu'); } }
   else if (U.screen === 'select') {
     if (U.stage === 0 && U.qNew !== null && U.qNew !== undefined) updateSelectQuest();
@@ -759,6 +768,7 @@ function updateUI(dt) {
     if (Input.pressed('select')) { U.zoom = (U.zoom + 1) % ZOOMS.length; U.zoomMsg = 1.2; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
     if (Input.pressed('start')) { U.screen = 'pause'; U.pauseCur = 0; sfx('menu'); return; }
     updateGame(dt);
+    if (G.over && G.endT > 1.6 && G.stage && G.hunt) { U.screen = 'results'; return; }
     if (G.over && G.endT > 2.2 && G.stage) return stageOver();
     if (G.over && G.endT > 2.2) { U.screen = 'results'; if (G.quest) QuestSession.finish(G); scoreRound(); postResult(); }
   } else if (U.screen === 'pause') {
@@ -768,6 +778,7 @@ function updateUI(dt) {
     if (U.pauseCur === 2 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
     if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else if (U.pauseCur === 1) { openPauseSettings(); return; } else if (U.pauseCur === 2) { toggleHud(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
   } else if (U.screen === 'results') {
+    if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block') && !G.stage && Hunter.beat().done) return openMystics('results'); if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }
     if (Input.pressed('attack') || Input.pressed('start')) leaveResults();
   }
 }
@@ -776,7 +787,7 @@ function render() {
   applyHudLayout(); ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
-    case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'select': drawSelect(); break;
+    case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
     case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
   for (const h of HITS) h.scr = U.screen;

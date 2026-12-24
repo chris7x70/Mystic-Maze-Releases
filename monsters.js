@@ -70,7 +70,7 @@ D.m_golem = (g, o) => { const f = o.f; g.r(1, 2, 4, 12, 10); g.r(2, 3, 5, 10, 2)
 D.m_reaper = (g, o) => { const f = o.f; g.r(1, 4, 1, 8, 6); g.r(0, 5, 3, 6, 3); g.p(2, 6, 4); g.p(2, 9, 4); g.r(1, 3, 7, 10, 7); for (let i = 0; i < 5; i++) g.p(0, 3 + i * 2 + f, 14); g.r(2, 14, 0, 1, 14); g.r(2, 10, 0, 5, 1); g.r(2, 10, 1, 2, 2); g.r(2, 5, 8, 6, 1); };
 
 // ---------- spawning / populations ----------
-function monsterThreat() { let t = 0; for (const e of G.enemies) t += TIERTHREAT[e.tier]; return t; }
+function monsterThreat() { let t = 0; for (const e of G.enemies) if (e.my === undefined) t += TIERTHREAT[e.tier]; return t; }   // Mystic Monsters are nobody's threat
 // big monsters fit any corridor, so they only need an open tile to appear on
 function nearestOpen(x, y) {
   for (let r = 0; r < 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = x + i, b = y + j; if (!solidT(a, b) && tileAt(a, b) !== T.PIT) return [a, b]; }
@@ -108,7 +108,7 @@ function spawnFromSpawner(s) {
   for (let i = 0; i < c.length; i++) { r -= w[i]; if (r <= 0) { pick = c[i]; break; } }
   return !!spawnEnemy(pick, s.x + DX[s.dir], s.y + DY[s.dir], false);
 }
-function canSpawnMore() { return G.enemies.length < (G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
+function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.enemies.length) < (G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
 function populate() {
   G.budget = 36; const wp = worldPop();
   for (const s of G.W.spawners) { const id = mrand.pick(wp.p.concat(wp.e)); s.style = BEST[id].spawn; }
@@ -135,7 +135,7 @@ const voiceOf = e => VOICE[e.id] || 'mon_default';
 
 // ---------- damage and death ----------
 function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
-  const B = e.b;
+  const B = e.b; if (e.gone || e.my !== undefined && !(owner && owner.isPlayer)) return false;   // taken by a crystal; or a Mystic, which only a warrior can harm
   const many = opt && opt.many;   // the blows of one Ultimate share an allowance of their own, so the pause between burns does not swallow them
   if (e.hc[kind] > 0 && !many) return false;
   if (opt && opt.cap) { dmg = Math.round(dmg * (opt.mul || 1)); if (owner && owner.isPlayer && owner.cl.undead && UNDEAD[e.id]) dmg = Math.round(dmg * 1.25); dmg = Math.min(opt.cap, dmg); }   // gear and calling first, then the limit, then whatever the monster is made of
@@ -154,14 +154,14 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   if (B.frontArmor && sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) > 0) dmg = Math.max(0, dmg - 8);
   const oc = owner && owner.isPlayer ? owner.cl : null;
   if (oc && oc.undead && UNDEAD[e.id] && !(opt && opt.cap)) dmg = Math.round(dmg * 1.25);
-  if (dmg <= 0) { sfx('block'); return false; }
+  if (dmg <= 0) { sfx('block'); return false; } if (e.my !== undefined) dmg = Hunter.soften(e, dmg);
   if (stunT) e.stun = Math.max(e.stun, stunT);
   if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }
   G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); if (dmg >= 24 || e.hp <= dmg) { G.stop = e.hp <= dmg ? .06 : .035; }
   e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx(kind === 'heavy' ? 'hammer' : kind === 'melee' && owner && owner.isPlayer ? 'sword_hit' : 'hit');
   if (freeze && !B.freezeImm && !B.slowImm) e.frz = Math.max(e.frz, freeze);
   if (B.fleeHurt && !e.fled && e.hp <= e.maxhp / 2 && e.hp > 0) { e.fled = 1; e.fleeT = 3; }
-  if (e.hp <= 0) killEnemy(e, owner);
+  if (e.hp <= 0) killEnemy(e, owner); else if (e.my !== undefined) Hunter.struck(e, owner);
   return true;
 }
 function killEnemy(e, owner) {
@@ -173,7 +173,7 @@ function killEnemy(e, owner) {
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
   if (e.decoy) return;
   if (e.boss) { announce(B.name + ' HAS FALLEN!', 3); G.bossDown = e.boss; for (const m of G.enemies) if (m.decoy) m.hp = 0; G.enemies = G.enemies.filter(m => !m.decoy); if (canStone()) placeStone(e.x, e.y); }
-  if (G.stageKill) G.stageKill(e, owner);
+  if (G.stageKill) G.stageKill(e, owner); if (e.vg !== undefined) return;   // the guards of a vault carry nothing of their own
   for (const it of e.loot) spawnItem(it, e.x + (Math.random() - .5) * 8, e.y + (Math.random() - .5) * 8);
   if (B.loot === 'hoard') { for (let k = 0; k < 6; k++) tileItem('gold', tX, tY, true); for (let k = 0; k < 4; k++) tileItem('gem', tX, tY, true); tileItem('heart', tX, tY, true); }
   else if (mrand.chance(LOOTCH[e.tier])) {
@@ -262,6 +262,7 @@ function updateEnemy(e, dt) {
   if (B.shieldCycle) { e.shT -= dt; if (e.shT <= 0) { e.shield = e.shield > 0 ? 0 : 2; e.shT = e.shield > 0 ? 2 : 4.5; } }
   if (B.phase) { e.phT -= dt; if (e.phT <= 0 && !(e.phasing && solidT(e.ttx, e.tty))) { e.phasing = !e.phasing; e.phT = e.phasing ? 2.5 : 4; } }
   if (e.phasing && !solidT(e.ttx, e.tty) && e.phT < 0) e.phasing = false;
+  if (e.my !== undefined) return Hunter.live(e, dt);
   e.fleeT = Math.max(0, e.fleeT - dt);
   // contact monsters (blob, ghost): touching hurts
   if (B.contact && e.cdC <= 0) for (const p of G.players) if (p.alive && !p.escaped && Math.abs(p.x - e.x) < e.hw + 5 && Math.abs(p.y - e.y) < e.hw + 5) { if (hurt(p, e.dmg, e.x, e.y, null, 'melee')) e.cdC = 1; else e.cdC = .5; break; }
@@ -305,7 +306,7 @@ function chooseStep(e) {
   if (e.aware && tg && tryStartAttack(e, tg)) return;
   const opts = []; for (let d = 0; d < 4; d++) if (monsterCanEnter(e, x + DX[d], y + DY[d])) opts.push(d);
   if (!opts.length) return;
-  let mode = e.aware ? B.act : e.lurk ? 'guard' : B.idle; if (e.fleeT > 0) mode = 'flee';
+  let mode = e.aware ? B.act : e.lurk || e.vg !== undefined ? 'guard' : B.idle; if (e.fleeT > 0) mode = 'flee';
   else if (e.guardian && tg && mode === 'intercept') mode = 'chase';
   // the shared paths only reach 24 tiles from a warrior; a Guardian maps the whole maze
   const cur = tg && e.guardian && !e.lurk ? bfs(tx(tg.p), ty(tg.p), (a, b) => monsterCanEnter(e, a, b)).dist : tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
@@ -320,7 +321,7 @@ function chooseStep(e) {
         const loot = ['gold', 'gem', 'heart', 'arrows', 'crystal'];
         const pass = (a, b) => monsterCanEnter(e, a, b); const R = bfs(x, y, pass, 14); let bd = 99, bi = null;
         for (const it of G.items) { if (!loot.includes(it.type)) continue; const a = Math.floor(it.x / TS), b = Math.floor(it.y / TS), dd = R.dist[idx(a, b)]; if (dd >= 0 && dd < bd) { bd = dd; bi = [a, b, it]; } }
-        if (bi) { if (bd === 0 && e.loot.length < 3) { const k = G.items.indexOf(bi[2]); if (k >= 0) { G.items.splice(k, 1); e.loot.push(bi[2].type); } } else { let c = idx(bi[0], bi[1]); while (R.par[c] >= 0 && R.par[c] !== idx(x, y)) c = R.par[c]; const nx = c % MW, ny = (c / MW) | 0; d = dirOf(nx - x, ny - y); } }
+        if (bi) { if (bd === 0 && e.loot.length < 3) { const k = G.items.indexOf(bi[2]); if (k >= 0) { G.items.splice(k, 1); e.loot.push(bi[2].type); Vaults.robbed(bi[2].type); } } else { let c = idx(bi[0], bi[1]); while (R.par[c] >= 0 && R.par[c] !== idx(x, y)) c = R.par[c]; const nx = c % MW, ny = (c / MW) | 0; d = dirOf(nx - x, ny - y); } }
       }
       if (d < 0) d = wander(); break;
     }
@@ -342,7 +343,7 @@ function chooseStep(e) {
     }
     case 'intercept': case 'chase': default: {
       if (B.erratic && Math.random() < B.erratic * .6) { d = wander(); break; }
-      let choices = opts; if (e.lurk || B.leash && !e.guardian) { const ok = opts.filter(o => farFromHome(o) <= (e.lurk ? SEALS.leash : B.leash)); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
+      let choices = opts; if (e.lurk || e.vg !== undefined || B.leash && !e.guardian) { const ok = opts.filter(o => farFromHome(o) <= (e.lurk ? SEALS.leash : e.vg !== undefined ? RUSH.leash : B.leash)); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
       if (mode === 'intercept' && tg) { const pdx = DX[tg.p.dir] * 2, pdy = DY[tg.p.dir] * 2; const gx = tx(tg.p) + pdx, gy = ty(tg.p) + pdy; const good = choices.filter(o => val(o) <= val(choices.reduce((a, b) => val(b) < val(a) ? b : a)) + 1); d = good.reduce((a, b) => (Math.abs(x + DX[b] - gx) + Math.abs(y + DY[b] - gy)) < (Math.abs(x + DX[a] - gx) + Math.abs(y + DY[a] - gy)) ? b : a); }
       else d = choices.reduce((a, b) => val(b) < val(a) ? b : a);
     }
@@ -354,7 +355,7 @@ function chooseStep(e) {
 // ---------- drawing ----------
 function drawEnemy(e) {
   if (e.portal) return drawPortal(e);
-  if (e.boss) return drawBossEnemy(e);
+  if (e.boss) return drawBossEnemy(e); if (e.my !== undefined) return Hunter.drawPrey(e);
   const B = e.b, pal0 = G.pal, c = ctx; let pal = pal0;
   if (e.flash > 0) pal = [pal0[2], pal0[0], pal0[1]]; else if (e.frz > 0) pal = [pal0[0], pal0[2], pal0[2]]; else if (e.st === 'dormant' && B.dormantRes) pal = [pal0[0], pal0[1], pal0[1]];
   else if (e.shield > 0 && Math.floor(G.time * 12) % 2) pal = [pal0[0], pal0[2], pal0[2]];

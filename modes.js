@@ -27,6 +27,7 @@ function shapeWorld(W, mode, seed) {
   switch (mode) {
     case 'key': open(.08, T.CRACK); open(.04, T.FLOOR); for (const [x, y] of sealSpots(r)) chamber(x, y, 1); break;   // shortcuts, many routes, a pillar in three chambers
     case 'last': open(.14, T.FLOOR); W.items = W.items.filter(it => it.type !== 'gold' || r.next() < .4); break;   // open combat lanes, lean loot
+    case 'vaults': Vaults.shape(W, r); break;   // Treasure Rush: three rooms, two banks
     case 'rush': open(.05, T.CRACK); loot('gold', 35); loot('gem', 10);
       { const f = floors(); for (let i = 0; i < 4 && i < f.length; i++) W.chests.push({ x: f[i][0], y: f[i][1], state: 0, kind: 'normal' }); }
       W.shrines = [[12, 9], [34, 9], [12, 23], [34, 23]]; for (const [x, y] of W.shrines) chamber(x, y, 1); break;
@@ -89,13 +90,7 @@ const noEvents = kinds => { G.sched = G.sched.filter(e => !kinds.includes(e[1]))
 const bossOfMode = () => G.enemies.find(e => e.boss && !e.decoy);
 const tileNear = (x, y, min) => { const reach = bfs(STARTS[0].x, STARTS[0].y, (a, b) => !solidT(a, b) || tileAt(a, b) === T.CRATE || tileAt(a, b) === T.BARREL); const pool = dropPool(false).filter(([a, b]) => reach.dist[idx(a, b)] >= 0 && Math.abs(a - x) + Math.abs(b - y) <= min); return pool.length ? mrand.pick(pool) : mrand.pick(dropPool(false)); };
 const RULES = {
-  rush: {
-    setup() { for (let i = 0; i < 3; i++) { const [x, y] = mrand.pick(dropPool(false)); spawnEnemy('gremlin', x, y, false); } for (const p of G.players) p.banked = 0; },
-    tick() { for (const p of G.players) if (p.alive && p.score > p.banked && G.W.shrines.some(([x, y]) => tx(p) === x && ty(p) === y)) { p.banked = p.score; sfx('unlock'); floatText(p.x, p.y - 14, 'BANKED', 2); } },
-    death(p) { const lost = Math.floor(Math.max(0, p.score - (p.banked || 0)) * .3); if (lost) { p.score -= lost; floatText(p.x, p.y - 24, '-' + lost, 1); } },
-    ai(p, consider) { if (p.score - (p.banked || 0) > 600) for (const [x, y] of G.W.shrines) consider(x, y, 140, 'item'); },
-    hud: () => { const p = me(); return 'SCORE ' + p.score + '   BANKED ' + (p.banked || 0); }
-  },
+  rush: { ms: 'BANKED', setup() { Vaults.setup(); }, kill(e) { Vaults.slain(e); }, tick(g, dt) { Vaults.tick(dt); return false; } },
   key: { setup() { noEvents(['guardian']); Seals.setup(); }, kill(e, owner) { Seals.fallen(e, owner); }, hurt(e) { Seals.hurt(e); }, tick(g, dt) { Seals.tick(dt); return false; }, hud: () => Seals.line(me()) },
   last: {
     setup() { noEvents(['guardian']); G.phase = 0; G.zoneT = 1; },
@@ -113,18 +108,18 @@ const RULES = {
   },
   hunt: {
     ms: 'BOUNTY',
-    setup() { noEvents(['guardian']); G.budget += 24; G.players.forEach(p => { p.ms = 0; p.streak = 0; p.streakT = 0; }); G.waveT = 5; },
+    setup() { noEvents(['guardian']); G.budget = G.stage ? Math.round(G.budget * .7) : G.budget + 24; G.players.forEach(p => { p.ms = 0; p.streak = 0; p.streakT = 0; }); G.waveT = 5; Hunter.setup(); },
     tick(g, dt) {
       for (const p of G.players) if (p.streakT > 0) { p.streakT -= dt; if (p.streakT <= 0) p.streak = 0; }
-      G.waveT -= dt; if (G.waveT <= 0) { G.waveT = 7; G.budget = Math.min(84, G.budget + 2); for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .5) s.t = 0; }
-      return false;
+      G.waveT -= dt; if (G.waveT <= 0 && !G.stage) { G.waveT = 7; G.budget = Math.min(84, G.budget + 2); for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .5) s.t = 0; }   // an expedition keeps the pressure of its own stage
+      Hunter.tick(dt); return false;
     },
     kill(e, owner) {
-      const value = e.boss ? 1000 : (BOUNTY[e.id] || [10, 10, 20, 50, 80, 200][Math.min(5, e.tier)]) * (e.elite ? 2 : 1);
+      Hunter.slain(e, owner); const value = e.my !== undefined ? Hunter.bounty(e) : e.boss ? 1000 : (BOUNTY[e.id] || [10, 10, 20, 50, 80, 200][Math.min(5, e.tier)]) * (e.elite ? 2 : 1) * HUNT.pay;   // twice the old price: fighting has to weigh as much as catching
       if (owner && owner.isPlayer) { owner.streak++; owner.streakT = 5; }
       share(e, value, p => p === owner ? (p.streak >= 10 ? 2 : p.streak >= 5 ? 1.5 : p.streak >= 3 ? 1.25 : 1) : 1, owner);
     },
-    ai(p, consider) { for (const e of G.enemies) consider(tx(e), ty(e), 60, 'fight'); },
+    ai(p, consider) { Hunter.wish(p, consider); },
     hud: () => { const p = me(); return 'BOUNTY ' + p.ms + '   STREAK ' + p.streak + '   X' + (p.streak >= 10 ? 2 : p.streak >= 5 ? 1.5 : p.streak >= 3 ? 1.25 : 1); }
   },
   boss: {
@@ -205,7 +200,7 @@ function drawModeGround() {
   const shrine = (tx_, ty_) => { const x = tx_ * TS + 8, y = ty_ * TS + 8; rectF(pal[1], x - 20, y - 20, 40, 40); rectF(pal[0], x - 16, y - 16, 32, 32); ring(x, y, 24, pal[on ? 2 : 1]); rectF(pal[2], x - 3, y - 11, 6, 22); rectF(pal[2], x - 11, y - 3, 22, 6); };
   if (type === 'relic') { if (W.shrine) { shrine(...W.shrine); if (G.players.some(p => p.relic)) beacon(W.shrine[0] * TS + 8, W.shrine[1] * TS + 8); }
     for (const it of G.items) if (it.type === 'artifact') { const x = Math.round(it.x), y = Math.round(it.y); ring(x, y, on ? 14 : 12, pal[2]); ring(x, y, 9, pal[1]); beacon(x, y); } }
-  if (type === 'rush' && W.shrines) for (const s of W.shrines) shrine(...s);
+  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground();
   if (G.seals) Seals.ground(); else if (type === 'escape') { const x = W.exit.x * TS + 8, y = W.exit.y * TS + 8; ring(x, y, on ? 18 : 15, pal[2]); Realms.gate(W.exit.x, W.exit.y, true); beacon(x, y - 14);
     for (const it of G.items) if (it.type === 'key' && it.k === 'mystic') { ring(Math.round(it.x), Math.round(it.y), 13, pal[2]); beacon(Math.round(it.x), Math.round(it.y)); }
     for (const p of G.players) if (p.alive && p.key === 'mystic') ring(Math.round(p.x), Math.round(p.y), 14, pal[on ? 2 : 1]); }
@@ -213,6 +208,8 @@ function drawModeGround() {
 }
 function drawModeHUD() {
   if (G.seals) { if (!G.stage || hudFull()) Seals.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
+  if (G.hunt) { if (!G.stage || hudFull()) Hunter.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
+  if (G.rush) { if (!G.stage || hudFull()) Vaults.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.stage || !G.rules || !G.rules.hud) return;
   const s = G.rules.hud(), w = textW(s, 2) + 12; rectF(G.pal[0], (VW - w) / 2, HUDH, w, 19); T2(s, VW / 2, HUDH + 3, 2, 2, G.pal, 'c');
 }

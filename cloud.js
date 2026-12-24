@@ -8,11 +8,15 @@ const Cloud = (() => {
   const SAFE = ['title', 'start', 'questmenu', 'quest', 'nosaves', 'play', 'settings'];   // screens where saves may be replaced
   let busy = null, backed = false, timer = null;
   const mem = () => { try { return JSON.parse(localStorage.getItem(STATE)) || null; } catch (e) { return null; } };
-  const mark = (stamp, hash) => { try { localStorage.setItem(STATE, JSON.stringify({ uid: ONLINE.account().uid, stamp, hash })); } catch (e) { } C.status = 'synced'; C.conflict = null; C.at = Date.now(); };
+  const mark = (stamp, hash, core) => { try { localStorage.setItem(STATE, JSON.stringify({ uid: ONLINE.account().uid, stamp, hash, core: core || coreOf(SaveManager.data) })); } catch (e) { } C.status = 'synced'; C.conflict = null; C.at = Date.now(); };
   // the database reorders object keys, so compare with sorted keys; "rev" counts local writes and is not content
   const stable = v => Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}' : JSON.stringify(v);
   const hashOf = d => SaveManager._hash(stable({ slots: d.slots, meta: d.meta }));
-  const used = d => !!d && d.slots.some(Boolean);
+  // the campaign without the Mystic Collection: collections are always joined, so only the rest can be in conflict
+  const coreOf = d => { const m = Object.assign({}, d.meta); delete m.hunt; return SaveManager._hash(stable({ slots: d.slots, meta: m })); };
+  const used = d => !!d && d.slots.some(Boolean), any = d => used(d) || !!d && Collection.used(d.meta.hunt);
+  // what the other copy has caught is added to this one. True if this one now knows more
+  function fold(d) { const m = SaveManager.data.meta, h = d && d.meta.hunt; if (!Collection.used(h) || U.screen === 'game') return false; const all = Collection.merge(m.hunt, h); if (m.hunt && Collection.same(all, m.hunt)) return false; m.hunt = all; write(); return true; }
   const safe = () => SAFE.includes(U.screen) || (U.screen === 'camp' && U.camp && U.camp.make === cloudPage);
   const where = slot => 'saves?user_id=eq.' + ONLINE.account().uid + '&slot=eq.' + slot;
   const fetchRow = async slot => (await ONLINE.db(where(slot) + '&select=data,updated_at'))[0] || null;
@@ -26,33 +30,36 @@ const Cloud = (() => {
 
   // replace the cloud campaign, but only if it is still the one we looked at
   async function upload(row) {
-    const data = JSON.parse(JSON.stringify(SaveManager.data)), hash = hashOf(data);
+    const data = JSON.parse(JSON.stringify(SaveManager.data)), hash = hashOf(data), core = coreOf(data);
     if (!row) {
       const made = await ONLINE.db('saves', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { user_id: ONLINE.account().uid, slot: 1, data, updated_at: new Date().toISOString() } });
-      return mark(made[0].updated_at, hash);
+      return mark(made[0].updated_at, hash, core);
     }
     if (!backed) { await upsert(2, row.data); backed = true; }
     const done = await ONLINE.db(where(1) + '&updated_at=eq.' + encodeURIComponent(row.updated_at), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { data, updated_at: new Date().toISOString() } });
     if (!done.length) throw new Error('THE CLOUD SAVE CHANGED. TRY AGAIN');
-    mark(done[0].updated_at, hash);
+    mark(done[0].updated_at, hash, core);
   }
-  function take(d, stamp) {
+  function take(d, row, apart) {
     if (!safe()) { C.status = 'waiting'; return; }
-    if (!Backup.adopt(d)) throw new Error('THE DEVICE COULD NOT STORE IT');
-    mark(stamp, hashOf(SaveManager.data));
+    const was = hashOf(d), stamp = row.updated_at; if (!Backup.adopt(d, apart)) throw new Error('THE DEVICE COULD NOT STORE IT');
+    if (hashOf(SaveManager.data) !== was) return upload(row);   // creatures only this device knew about go back up
+    mark(stamp, was);
   }
   async function run() {
     const row = await fetchRow(1), st = mem(), local = SaveManager.data, lh = hashOf(local), same = !!st && st.uid === ONLINE.account().uid;
     if (!row) {
       // saves that belong to another account are never sent to this one without asking
-      if (st && !same && used(local)) { C.status = 'conflict'; C.conflict = { cloud: null }; return; }
-      if (!used(local) && !same) { C.status = 'synced'; C.at = Date.now(); return; }
+      if (st && !same && any(local)) { C.status = 'conflict'; C.conflict = { cloud: null }; return; }
+      if (!any(local) && !same) { C.status = 'synced'; C.at = Date.now(); return; }
       return upload(null);
     }
     const cloud = open(row);
     if (hashOf(cloud) === lh) return mark(row.updated_at, lh);
-    const changedHere = same ? lh !== st.hash : used(local), changedThere = !same || row.updated_at !== st.stamp;
-    if (!changedHere) return take(cloud, row.updated_at);
+    if (st && !same && any(local)) { C.status = 'conflict'; C.conflict = { cloud, apart: true }; return; }
+    fold(cloud); const here = coreOf(SaveManager.data), there = coreOf(cloud); if (here === there) return hashOf(SaveManager.data) === hashOf(cloud) ? mark(row.updated_at, hashOf(SaveManager.data)) : upload(row);
+    const changedHere = same ? st.core ? here !== st.core : lh !== st.hash : used(local), changedThere = !same || (st.core ? there !== st.core : row.updated_at !== st.stamp);
+    if (!changedHere) return take(cloud, row);
     if (!changedThere) return upload(row);
     C.status = 'conflict'; C.conflict = { cloud };
   }
@@ -71,8 +78,8 @@ const Cloud = (() => {
   // the player settles a conflict: 'device' sends this device's saves, 'cloud' replaces them
   C.choose = which => job(async () => {
     const row = await fetchRow(1);
-    if (which === 'cloud') { if (!row) return mark('', hashOf(SaveManager.data)); return take(open(row), row.updated_at); }
-    if (row) backed = false;
+    if (which === 'cloud') { if (!row) return mark('', hashOf(SaveManager.data)); return take(open(row), row, C.conflict && C.conflict.apart); }
+    if (row) { backed = false; if (!(C.conflict && C.conflict.apart)) fold(open(row)); }
     await upload(row);
   });
   C.earlier = async () => { const row = await fetchRow(2); return row ? open(row) : null; };

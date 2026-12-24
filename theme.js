@@ -118,9 +118,9 @@ function drawTitle() {
   ctx.drawImage(backdrop(U.world), 0, 0);
   ctx.globalAlpha = fade(.45); gate(U.world, s, fade(.45)); ctx.globalAlpha = fade(1.1); logo(28, 40, s); ctx.globalAlpha = fade(1.8);
   const rows = MENUS.title.rows(), c = Math.min(U.menuCur.title || 0, rows.length - 1);
-  rows.forEach((r, i) => { const y = 188 + i * 66; button(36, y, 304, 52, s, i === c, r[0], '', 3); hit(36, y, 304, 52, () => { U.menuCur.title = i; r[2](); }); });
-  wrap(rows[c][1], 320).forEach((l, i) => T2(l, 188, 454 + i * 20, s.dim, 2, s.pal, 'c'));
-  T2('A: SELECT', 188, 500, s.gold, 2, s.pal, 'c');
+  rows.forEach((r, i) => { const y = 184 + i * 54; button(36, y, 304, 46, s, i === c, r[0], '', 3); hit(36, y, 304, 46, () => { U.menuCur.title = i; r[2](); }); });
+  wrap(rows[c][1], 320).forEach((l, i) => T2(l, 188, 460 + i * 20, s.dim, 2, s.pal, 'c'));
+  T2('A: SELECT', 188, 510, s.gold, 2, s.pal, 'c');
   if (Cloud.badge()) T2(Cloud.badge(), 754, 12, s.l, 2, s.pal, 'r');
   ctx.globalAlpha = 1; particles(U.world, s);
   if (t < .45) { rectF('#000', 0, 0, VW, VH); torch(384, 290, s, 0, 2.4 * clamp(t / .4, .2, 1)); }
