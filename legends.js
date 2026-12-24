@@ -122,7 +122,7 @@ const Legends = {
     if (p.comboN > 0) for (const q of Legends.K(p, 'combo')) if (Legends.fits(q.on, atk.ab)) k += q.v * Math.min(5, p.comboN);
     if (p.ripT > 0 || p.ripN === atk.n) for (const q of Legends.K(p, 'riposte')) if (Legends.fits(q.on, atk.ab)) { k += q.v; p.ripT = 0; p.ripN = atk.n; }
     if (!atk.ab.skill) for (const q of Legends.K(p, 'crit')) if (Math.random() < q.v) { k += .5; floatText(e.x, e.y - 24, 'CRITICAL', 2); }
-    if (p.team === 0) { k += Legends.lent(p, 'rally', 4); if (e.markT > G.time && e.markBy !== p) k += e.markV; let f = 0; for (const g of G.flags || []) if (Math.hypot(g.x - p.x, g.y - p.y) <= 4 * TS) f = Math.max(f, g.b); k += f; }
+    if (p.team === 0) { k += Legends.lent(p, 'rally', 4); if (e.markT > G.time && e.markBy !== p && (!e.markR || Math.hypot(e.x - p.x, e.y - p.y) <= e.markR * TS)) k += e.markV; let f = 0; for (const g of G.flags || []) if (Math.hypot(g.x - p.x, g.y - p.y) <= 4 * TS) f = Math.max(f, g.b); k += f; }
     return Math.min(LEGENDS.most, k);
   },
   // the best a companion close by lends this warrior
@@ -141,7 +141,9 @@ const Legends = {
     const ab = atk.ab, K = k => Legends.K(p, k).filter(q => Legends.fits(q.on, ab)), alive = G.enemies.includes(e), whole = atk.left === undefined;
     if (K('combo').length) { p.comboT = 3; if (Legends.first(p, 'combo', atk)) p.comboN = Math.min(5, (p.comboN || 0) + 1); }
     for (const q of Legends.K(p, 'stride')) { p.strideT = 2; p.strideV = q.v; }
-    for (const q of K('mark')) if (alive) { e.markT = G.time + 5; e.markV = q.v; e.markBy = p; }
+    for (const q of K('mark')) if (alive) { e.markT = G.time + 5; e.markV = q.v; e.markBy = p; e.markR = 0; }
+    for (const q of K('quarry')) if (Legends.first(p, q.id, atk) && alive) { for (const o of G.enemies) if (o.markBy === p) o.markT = 0; e.markT = G.time + 4; e.markV = q.v; e.markBy = p; e.markR = 6; }   // one quarry at a time
+    for (const q of K('crown')) if (Legends.first(p, q.id, atk)) { p.crownN = p.crownT > 0 ? p.crownN + 1 : 1; p.crownT = 3; if (p.crownN >= 3) { p.crownN = 0; const L = areaTiles(tx(p), ty(p), q.v.rad); hitArea(Legends.extra(atk, q.v.part), L, p.x, p.y, true); G.fx.push({ k: 'blades', x: p.x, y: p.y, r: q.v.rad, t: .45, d: .45 }, { k: 'zone', tiles: L, t: .15 }); sfx('swing'); } }
     for (const q of K('dot')) if (alive) e.wound = { t: 3, n: 1, d: Math.max(q.v, e.wound ? e.wound.d : 0), own: p };
     for (const q of K('manahit')) if (Legends.first(p, q.id, atk)) p.mana = Math.min(100, p.mana + q.v);
     for (const q of K('lifehit')) if (Legends.first(p, q.id, atk)) Legends.mend(p, q.v, 1);
@@ -180,6 +182,7 @@ const Legends = {
     for (const q of K('field')) { const a = Legends.extra(atk, q.v.part, { g: 'field', st: q.v.st }), L = areaTiles(x, y, q.v.rad); addField(p, a.ab, L, a.dm, q.v.dur, q.v.st, a); }
     for (const q of K('aid')) for (const o of Legends.near(p, 5)) Legends.mend(o, q.v, 1);
     for (const q of K('flag')) { G.flags = (G.flags || []).filter(f => f.own !== p); G.flags.push({ x: x * TS + 8, y: y * TS + 8, t: q.v.t, d: q.v.t, b: q.v.b, own: p }); sfx('warn'); }
+    for (const q of K('standards')) { const a = Legends.extra(atk, q.v.part), L = Legends.near(p, 8); if (L.length) later(.16, () => { for (const o of L) if (o.alive && !o.escaped) { const u = tx(o), v = ty(o), all = [[u, v]]; for (const w of [0, 1, 2, 3]) { const T_ = lineTiles(u, v, w, q.v.r).tiles; all.push(...T_); if (T_.length) G.fx.push({ k: 'bolt', tiles: T_, d: w, ox: u, oy: v, t: .3 }); } hitArea(a, all, o.x, o.y, true); G.fx.push({ k: 'el', x: o.x, y: o.y, c: p.cls, r: 4, t: .35, d: .35 }); } sfx('lightning'); }); }   // one blow for all of them: no foe is struck twice
     for (const q of K('summon')) Legends.call(p, q.v);
   },
   // friends that fight on their own: gone after a while, or a wolf that stays
@@ -196,7 +199,7 @@ const Legends = {
     if (w.K && ab.slot !== 'equip' && ab.cat !== 'ult') Legends.follow(p, slot, ab, atk, later);
     if (ab.g === 'melee' && ab.slot !== 'equip' && (ab.cat === 'normal' || ab.cat === 'charged')) {
       const f = frontTiles(p, ab.r, false).tiles, tip = f[f.length - 1];
-      if (w.reach >= 3 && f.length > 1) { const L = [1, -1].map(s => [tip[0] - DY[d] * s, tip[1] + DX[d] * s]).filter(([a, b]) => !solidT(a, b)); hitArea(atk, L, p.x, p.y); if (L.length) G.fx.push({ k: 'zone', tiles: L, t: .12 }); }
+      if ((w.reach >= 3 || ab.tip) && f.length > 1) { const L = [1, -1].map(s => [tip[0] - DY[d] * s, tip[1] + DX[d] * s]).filter(([a, b]) => !solidT(a, b)); hitArea(atk, L, p.x, p.y); if (L.length) G.fx.push({ k: 'zone', tiles: L, t: .12 }); }
       if (ab.cat === 'charged') {
         if (w.wave) { const L = lineTiles(tip[0], tip[1], d, w.wave[0]).tiles; if (L.length) later(.12, () => { const a = childAtk(atk, w.wave[1], { skill: 1 }); hitArea(a, L, tip[0] * TS + 8, tip[1] * TS + 8, true); G.fx.push({ k: 'crk', tiles: L, d, c: 5, w: 'bolt', t: .6, d_: .6 }); sfx('slam'); }); }
         if (w.echo) { const X = p.x, Y = p.y; later(.38, () => { hitArea(Legends.extra(atk, w.echo), f, X, Y, true); G.fx.push({ k: 'slash', x: X, y: Y, d, t: .24, dur: .24, w: 'hammer', flip: 1, pw: 5, len: ab.r, cls: 5 }, { k: 'zone', tiles: f.slice(1), t: .2 }); sfx('swing'); }); }
@@ -221,7 +224,7 @@ const Legends = {
       for (const q of Legends.K(t, 'armor')) if (SAFER[q.on](t)) k *= 1 - q.v;
       for (const q of Legends.K(t, 'manashield')) { const n = Math.min(t.mana, Math.round(d * q.v)); if (n > 0) { t.mana -= n; d -= n; if (d <= 0) return 0; } }
     } if (t.tl && t.tl.stand && t.hp < t.maxhp * .35) k *= 1 - t.tl.stand;
-    if (t.team === 0) { let a = 0; for (const q of G.players) if (q !== t && q.tl && q.tl.aura && q.alive && !q.escaped && allied(q, t) && Math.hypot(q.x - t.x, q.y - t.y) <= 2.5 * TS) a = Math.max(a, q.tl.aura); k *= 1 - a; }
+    if (t.team === 0) { let a = 0; for (const q of G.players) if (q !== t && q.tl && q.tl.aura && q.alive && !q.escaped && allied(q, t) && Math.hypot(q.x - t.x, q.y - t.y) <= 2.5 * TS) a = Math.max(a, q.tl.aura); for (const q of G.players) if (q !== t && q.alive && !q.escaped && allied(q, t)) for (const o of Legends.K(q, 'order')) if (Math.hypot(q.x - t.x, q.y - t.y) <= o.v.r * TS) a = Math.max(a, o.v.b); k *= 1 - a; }
     return k < 1 ? Math.max(1, Math.round(d * Math.max(LEGENDS.least, k))) : d;
   },
   // after a blow that hurt
@@ -235,6 +238,7 @@ const Legends = {
   // the guard took a blow
   blocked(t, by, sx, sy) {
     t.blk = (t.blk || 0) + 1; if (!t.tl.K) return; if (Legends.K(t, 'riposte').length) t.ripT = 3;
+    for (const q of Legends.K(t, 'castle')) if ((t.castN = (t.castN || 0) + 1) >= 3) { t.castN = 0; const L = areaTiles(tx(t), ty(t), q.v.rad); hitArea(guardBlow(t, q.v.d, { skill: 1, kb: 1 }), L, t.x, t.y); G.fx.push({ k: 'keep', x: t.x, y: t.y, r: q.v.rad, t: .55, d: .55 }, { k: 'wv', x: t.x, y: t.y, r: q.v.rad, c: t.cls, t: .4, d: .4 }, { k: 'zone', tiles: L, t: .2 }); G.shake = Math.max(G.shake, .12); sfx('slam'); }
     for (const q of Legends.K(t, 'afterguard')) if (Legends.ready(t, q.id, 1.2)) Legends.after(t, q.v, t.x, t.y);
   },
   // a defense that is thrown rather than held
@@ -282,7 +286,7 @@ const Legends = {
 
   // --- as time passes, once per warrior and once for the maze ---
   timers(p, dt) {
-    for (const k of ['furyT', 'wrathT', 'bashT', 'mercyT', 'comboT', 'strideT', 'ripT', 'hideT', 'richT']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
+    for (const k of ['furyT', 'wrathT', 'bashT', 'mercyT', 'comboT', 'strideT', 'ripT', 'hideT', 'richT', 'crownT']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
     if (p.tl.rest && p.alive) { p.calmT = p.hp < (p.calmHp || 0) || G.enemies.some(e => e.aware && Math.hypot(e.x - p.x, e.y - p.y) < 6 * TS) ? 0 : (p.calmT || 0) + dt; if (p.calmT > 4 && p.hp < p.maxhp * p.tl.rest[1]) p.hp = Math.min(p.maxhp * p.tl.rest[1], p.hp + p.tl.rest[0] * dt); p.calmHp = p.hp; }
     if (p.tl.K) Legends.tick(p, dt);
     // a companion with Healing Pulse looks after the others

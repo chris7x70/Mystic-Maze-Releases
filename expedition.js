@@ -201,7 +201,10 @@ function allyThink(p) {
     const base = pass; pass = (a, b) => base(a, b) && !bad.has(idx(a, b)) || (a === x && b === y);
   }
   const B = bfs(x, y, pass, G.adv ? 60 : 2000);
-  if (G.adv) { const g = Adventure.allyGoal(p, B); if (g) { p.aiGoal = { x: g[0], y: g[1], kind: 'hold' }; p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
+  if (G.adv) { const g = Adventure.allyGoal(p, B); if (g) { p.aiGoal = { x: g[0], y: g[1], kind: 'hold' };
+    if (B.dist[idx(g[0], g[1])] <= 4) p.holdAt = undefined; else if (p.holdAt === undefined || G.time - p.holdSeen > 2) p.holdAt = G.time; p.holdSeen = G.time;
+    const L = G.players[G.me]; if (p.holdAt !== undefined && G.time - p.holdAt > 8 && L && L.alive && L !== p && Math.hypot(L.x - p.x, L.y - p.y) > 5 * TS) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = L.x; p.y = p.py = p.safeY = L.y; p.holdAt = undefined; p.aiPath = []; p.aiT = 0; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); return; }   // wanted on a plate but lost on the way: catch up with the leader
+    p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';

@@ -9,40 +9,40 @@ const LESS = [.03, .06, .1], SOME = [.05, .1, .15], WEAK = [.12, .22, .35], HEAR
 
 TREES[0] = [ // ---------- KNIGHT ----------
   { n: 'SWORDMASTER', skills: [
-    F_('keen', 'KEEN EDGE', 'A SWORD LIKE NO OTHER', 'melee', SOME, '+{%} WEAPON DAMAGE', 'sword+up'),
+    F_('keen', 'HONED EDGE', 'PUT AN EDGE ON EVERY SWING', 'melee', SOME, '+{%} WEAPON DAMAGE', 'sword+up'),
     S_('flow', 'FLOWING STRIKES', 'NEVER LET THE BLADE REST', 'combo', 'blow', [.03, .04, .05], '+{%} FOR EACH HIT IN A ROW, UP TO 5', 'swords+plus'),
-    S_('long', 'LONGSWORD', 'STEEL WITH A FAR REACH', 'mod', '', [[['charged', { r: 1 }]], [['blow', { r: 1 }]], [['blow', { r: 1 }], ['charged', { kb: 1 }]]], ['POWER SLASH REACHES 1 TILE FARTHER', 'SWORD SLASH REACHES 1 TILE FARTHER TOO', 'POWER SLASH ALSO PUSHES FARTHER'], 'steel'),
+    S_('point', 'LONG POINT', 'CATCH FOES ACROSS A GAP', 'mod', '', [[['normal', { r: 1 }]], [['normal', { r: 1, tip: 1 }]], [['normal', { r: 2, tip: 1 }]]], ['SWORD SLASH REACHES 1 TILE FARTHER', 'AND STRIKES BESIDE ITS TIP', 'SWORD SLASH REACHES 2 TILES FARTHER'], 'steel'),
     S_('hands', 'QUICK HANDS', 'THE NEXT CUT IS ALREADY COMING', 'cd', 'normal', [.06, .12, .18], 'SWORD SLASH IS {%} FASTER', 'gloves+clock'),
     S_('draw', 'FAST DRAW', 'STRENGTH WITHOUT THE WAIT', 'draw', 'attack', WEAK, 'POWER SLASH CHARGES {%} FASTER', 'sword+clock'),
-    S_('wind', 'CUTTING WIND', 'THE AIR ITSELF IS SLICED', 'wave', 'charged', [[2, .3], [3, .35], [4, .45]], 'POWER SLASH SENDS A WAVE: {0} TILES, {1%}', 'sword+wind'),
-    F_('finish', 'FINISHER', 'END IT CLEANLY', 'low', WEAK, '+{%} DAMAGE BELOW 35% HEALTH', 'exec'),
-    S_('twin', 'TWIN BEAMS', 'LIGHT ON EITHER SIDE', 'spread', 'magic', [{ part: .3 }, { part: .4 }, { part: .5 }], 'SWORD BEAM ADDS 2 SIDE BEAMS OF {part%}', 'swords+star'),
+    S_('wind', 'RIFT CUT', 'SEND A CUT ALONG THE FLOOR', 'wave', 'charged', [[2, .3], [3, .35], [4, .45]], 'POWER SLASH SENDS A WAVE: {0} TILES, {1%}', 'sword+wind'),
+    F_('finish', 'FINAL INCH', 'FINISH WOUNDED FOES WITH A TAP', 'low', WEAK, '+{%} DAMAGE BELOW 35% HEALTH', 'exec'),
+    S_('stroke', 'RETURN STROKE', 'A GHOST BLADE RETRACES THE CUT', 'echo', 'charged', [{ n: 1, part: .25 }, { n: 1, part: .35 }, { n: 1, part: .45 }], 'A GHOST SWORD REPEATS POWER SLASH, {part%}', 'swords+star'),
     S_('rip', 'RIPOSTE', 'BLOCK, THEN ANSWER', 'riposte', 'blow', [.15, .25, .35], '+{%} ON YOUR BLOW AFTER A BLOCK', 'shield+sword'),
-    S_('ghosts', 'BLADES OF THE ANCESTORS', 'OLD KINGS SWING WITH YOU', 'echo', 'charged', [{ n: 1, part: .35 }, { n: 2, part: .25 }, { n: 3, part: .25 }], '{n} GHOST SWORDS REPEAT POWER SLASH, {part%}', 'swords+crown')
+    S_('crown', 'CROWN OF BLADES', 'A THIRD CUT STRIKES ALL AROUND', 'crown', 'normal', [{ rad: 2, part: .3 }, { rad: 3, part: .4 }, { rad: 4, part: .5 }], 'EVERY 3RD SLASH HITS ALL IN {rad} TILES, {part%}', 'bladecrown')
   ] },
   { n: 'ROYAL DEFENDER', skills: [
     F_('kplate', 'ROYAL PLATE', 'FORGED FOR A KING', 'dr', LESS, '{%} LESS HARM', 'armor+crown'),
-    F_('kwall', 'SHIELD WALL', 'A SHIELD THAT DOES NOT TIRE', 'block', [.12, .24, .36], 'BLOCKING COSTS {%} LESS GUARD', 'tower'),
-    F_('kguard', 'ENDURANCE', 'HOLD A LITTLE LONGER', 'guard', [15, 30, 45], '+{} GUARD', 'shield+plus'),
-    F_('kfirm', 'STAND FIRM', 'NOT ONE STEP BACK', 'steady', [.4, .7, 1], ['PUSHED 40% LESS', 'PUSHED 70% LESS', 'YOU CANNOT BE PUSHED'], 'steady'),
-    F_('kslam', 'SHIELD SLAM', 'LET GO OF GUARD TO STRIKE', 'bash', [10, 16, 22], '{} DAMAGE WHEN YOU LOWER THE SHIELD', 'bash'),
+    F_('kwall', 'LIGHT GRIP', 'HOLD THE LINE FOR LONGER', 'block', [.12, .24, .36], 'BLOCKING COSTS {%} LESS GUARD', 'tower'),
+    F_('rim', 'POLISHED RIM', 'TURN LATE BLOCKS INTO REFLECTIONS', 'reflect', [.2, .4, .6], '{%} OF LATE SHOT BLOCKS FLY BACK', 'mirror'),
+    F_('kfirm', 'GATE SPIKES', 'KEEP YOUR FOOTING IN A DOORWAY', 'steady', [.4, .7, 1], ['PUSHED 40% LESS', 'PUSHED 70% LESS', 'YOU CANNOT BE PUSHED'], 'steady'),
+    F_('kslam', 'IRON REPLY', 'LOWER YOUR SHIELD WITH A THUMP', 'bash', [10, 16, 22], '{} DAMAGE WHEN YOU LOWER THE SHIELD', 'bash'),
     S_('kcrowd', 'STEEL RESOLVE', 'THE MORE, THE BETTER', 'armor', 'crowd', [.1, .18, .25], '{%} LESS HARM WITH 3 FOES NEAR', 'armor+skull'),
-    F_('kcover', 'KINGS COVER', 'STAND BEHIND ME', 'aura', [.08, .14, .2], 'COMPANIONS NEAR YOU TAKE {%} LESS', 'sanct'),
+    F_('file', 'RANK AND FILE', 'COVER FRIENDS IN THE FRONT LINE', 'dome', [1, 2, 3], ['YOUR GUARD COVERS FRIENDS WITHIN 1 TILE', 'YOUR GUARD COVERS FRIENDS WITHIN 2 TILES', 'YOUR GUARD COVERS FRIENDS WITHIN 3 TILES'], 'dome'),
     S_('kwind', 'SECOND WIND', 'ONE MORE BREATH', 'wind', '', [15, 25, 40], 'HEALS {} BELOW 35%, EVERY 30 SEC', 'heart+wind'),
     S_('kspike', 'SPIKED SHIELD', 'STRIKE ME AND BLEED', 'thorns', '', [4, 7, 10], 'FOES WHO STRIKE YOU TAKE {}', 'shield+fang'),
-    S_('kward', 'UNBREAKABLE', 'THE BLOW THAT NEVER LANDED', 'ward', '', [14, 10, 7], 'EVERY {} SEC, ONE BLOW DOES NOTHING', 'shield+star')
+    S_('castle', 'CASTLE OF ONE', 'BLOCK THREE BLOWS TO RING THE KEEP', 'castle', '', [{ rad: 2, d: 14 }, { rad: 3, d: 22 }, { rad: 4, d: 30 }], 'EVERY 3RD BLOCK: {d} DAMAGE WITHIN {rad} TILES', 'castle')
   ] },
   { n: 'COMMANDER', skills: [
     S_('cry', 'WAR CRY', 'THEY FIGHT HARDER NEAR YOU', 'rally', '', SOME, 'COMPANIONS NEAR YOU DEAL +{%}', 'horn'),
-    S_('mark', 'TACTICS', 'THAT ONE. NOW.', 'mark', 'blow', [.06, .1, .15], 'FOES YOU HIT TAKE +{%} FROM COMPANIONS', 'target'),
-    F_('medic', 'FIELD MEDIC', 'NOBODY IS LEFT BEHIND', 'revive', [.25, .45, .6], 'REVIVE COMPANIONS {%} FASTER', 'redeem'),
-    S_('march', 'MARCHING ORDERS', 'KEEP UP', 'lead', '', SOME, 'COMPANIONS NEAR YOU MOVE {%} FASTER', 'boot+crown'),
+    S_('quarry', 'KINGS QUARRY', 'MARK A TARGET FOR YOUR FELLOWSHIP', 'quarry', 'magic', [.1, .18, .25], 'SWORD BEAM MARKS 1 FOE: FRIENDS DEAL +{%}', 'target'),
+    F_('medic', 'SOUND THE HORN', 'BRING FRIENDS BACK INTO THE FIGHT', 'revive', [.25, .45, .6], 'REVIVE COMPANIONS {%} FASTER', 'redeem'),
+    S_('order', 'CLOSE ORDER', 'STAY TOGETHER TO SOFTEN BLOWS', 'order', '', [{ r: 2, b: .06 }, { r: 3, b: .1 }, { r: 4, b: .15 }], 'FRIENDS WITHIN {r} TILES TAKE {b%} LESS', 'shield+crown'),
     S_('cheer', 'ENCOURAGE', 'A LIGHT TO FOLLOW', 'aid', 'magic', [6, 10, 14], 'SWORD BEAM HEALS NEAR COMPANIONS {}', 'horn+heart'),
     S_('drill', 'DRILLED RANKS', 'STRIKE AS ONE', 'tempo', '', [.06, .12, .18], 'COMPANIONS NEAR YOU STRIKE {%} FASTER', 'swords+clock'),
     S_('flag', 'BATTLE STANDARD', 'RALLY TO THE FLAG', 'flag', 'cmagic', [{ t: 6, b: .1 }, { t: 8, b: .15 }, { t: 10, b: .2 }], 'ROYAL CROSS PLANTS A FLAG: +{b%}, {t} SEC', 'flag'),
     S_('spoils', 'SHARED VICTORY', 'YOUR WIN IS THEIR WIN', 'spoils', '', [2, 4, 6], 'YOUR KILLS HEAL THE WHOLE PARTY {}', 'crown+heart'),
-    S_('avenge', 'LAST ORDER', 'FOR THE FALLEN', 'dmg', 'all', [{ when: 'avenge', v: .15 }, { when: 'avenge', v: .25 }, { when: 'avenge', v: .35 }], '+{v%} WHILE A COMPANION IS DOWN', 'flag+skull'),
-    S_('knights', 'THE KINGS CALL', 'GHOSTS OF THE ROYAL GUARD', 'summon', 'cmagic', [{ n: 1, d: 8, life: 10, look: 'knight' }, { n: 2, d: 8, life: 10, look: 'knight' }, { n: 3, d: 8, life: 10, look: 'knight' }], 'ROYAL CROSS CALLS {n} GHOST KNIGHT, {life} SEC', 'crown+sword')
+    S_('knights', 'THE KINGS CALL', 'GHOSTS OF THE ROYAL GUARD', 'summon', 'cmagic', [{ n: 1, d: 8, life: 8, look: 'knight' }, { n: 1, d: 8, life: 14, look: 'knight' }, { n: 2, d: 8, life: 12, look: 'knight' }], ['ROYAL CROSS CALLS A GHOST KNIGHT, 8 SEC', 'ROYAL CROSS CALLS A GHOST KNIGHT, 14 SEC', 'ROYAL CROSS CALLS 2 GHOST KNIGHTS, 12 SEC'], 'crown+sword'),
+    S_('three', 'THREE STANDARDS', 'YOUR FRIENDS ECHO THE ROYAL CROSS', 'standards', 'cmagic', [{ r: 2, part: .25 }, { r: 3, part: .35 }, { r: 4, part: .5 }], 'FRIENDS SEND A CROSS TOO: {r} TILES, {part%}', 'banners')
   ] }
 ];
 

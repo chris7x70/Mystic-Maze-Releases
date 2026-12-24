@@ -96,12 +96,12 @@ function payGuard(t, n, by) {
 const strikerAt = (owner, sx, sy) => owner || G.enemies.find(e => Math.abs(e.x - sx) < 5 && Math.abs(e.y - sy) < 5) || null;
 // a Paladin between you and the blow takes it on the shield
 function shelter(t, sx, sy) {
-  return G.players.find(p => p !== t && allied(p, t) && p.alive && !p.escaped && holds(p, 'fort') && (Legends.covers(p, t) || Math.hypot(p.x - t.x, p.y - t.y) <= 2.3 * TS && DX[p.dir] * (t.x - p.x) + DY[p.dir] * (t.y - p.y) < 0 && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) > 0));
+  return G.players.find(p => p !== t && allied(p, t) && p.alive && !p.escaped && (holds(p, 'fort') || holds(p, 'royal') && p.tl) && (Legends.covers(p, t) || holds(p, 'fort') && Math.hypot(p.x - t.x, p.y - t.y) <= 2.3 * TS && DX[p.dir] * (t.x - p.x) + DY[p.dir] * (t.y - p.y) < 0 && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) > 0));
 }
 // called from hurt() by way of defend(): the damage that gets through
 function guardAgainst(t, dmg, sx, sy, owner, cat) {
   const mul = CFG.guardMul[cat] || 1, r = powerOf(t), cover = G.coop || G.friendly ? shelter(t, sx, sy) : null;
-  if (cover) { payGuard(cover, DEFENSES[5].hit * mul * thrift(cover), owner); sfx('block'); G.fx.push({ k: 'spark', x: t.x, y: t.y, t: .15 }); return 0; }
+  if (cover) { payGuard(cover, DEFENSES[cover.cls].hit * mul * thrift(cover), owner); sfx('block'); G.fx.push({ k: 'spark', x: t.x, y: t.y, t: .15 }); return 0; }
   const g = t.gd;
   if (g && g.k === 'bone') { g.n--; sfx('block'); G.fx.push({ k: 'el', x: t.x, y: t.y, c: 6, r: 3, t: .35, d: .35 }); floatText(t.x, t.y - 14, g.n ? 'BONE LOST' : 'BONES GONE', 2); if (g.n <= 0) t.gd = null; return 0; }
   if (g && g.k === 'ice') {
@@ -133,7 +133,7 @@ function guardShot(p, q) {
   if (!p.blocking || p.shieldE <= 0) return 0;
   const D = DEFENSES[p.cls], perfect = p.parryW > 0, cost = m => payGuard(p, D.hit * m * thrift(p) * (perfect ? CFG.perfectMul : 1), q.own);
   if (D.k === 'flame') { cost(1); sfx('fire'); burst(); return 2; }
-  if (!isFront(p, q.x, q.y) || !(D.k === 'mirror' || D.k === 'royal' && perfect)) return 0;
+  if (!isFront(p, q.x, q.y) || !(D.k === 'mirror' || D.k === 'royal' && (perfect || p.tl && p.tl.reflect && !q.reflected && Math.random() < p.tl.reflect))) return 0;
   cost(1); sfx(perfect ? 'perfect_block' : 'block'); if (q.reflected) { burst(); return 2; }   // one reflection only
   sendBack(p, q, D.k === 'mirror' && perfect); return 1;
 }
