@@ -841,7 +841,9 @@ let announceUpdate = false;
 window.__G = () => G; window.__U = U;
 if (params.get('auto')) { U.world = +params.get('world') || 0; U.mode = +params.get('mode') || 0; U.sel = 0; U.cos = 0; startMatch({ auto: true, seed: +params.get('seed') || 0 }); }
 U.tseed = Math.floor(Math.random() * 99999) + 1;
-requestAnimationFrame(frame);
+// the first picture waits for every script: on a slow tablet a frame can come before keep.js and the rest have loaded
+const startLoop = () => { last = lastR = performance.now(); requestAnimationFrame(frame); };
+if (document.readyState === 'loading') addEventListener('DOMContentLoaded', startLoop, { once: true }); else startLoop();
 
 function drawBossBar() {
   const e = G.enemies.find(m => m.boss && !m.decoy); if (!e) return;
