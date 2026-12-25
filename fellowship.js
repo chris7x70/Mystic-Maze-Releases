@@ -13,10 +13,11 @@ const SKILLFX = [
   [{ speed: .05 }, { dmg: .15 }, { speed: .05 }, { life: 4 }, { dmg: .15 }], [{ guard: 25 }, { hp: 20 }, { dr: .1 }, { dmg: .1 }, { dmg: .15 }],
   [{ regen: 1.5 }, { dmg: .1 }, { regen: 1.5 }, { uses: 6 }, { aw: 5 }], [{ dmg: .1 }, { life: 5 }, { hp: 20 }, { dmg: .1 }, { life: 5 }]
 ];
-const FXNAME = { dmg: v => '+' + Math.round(v * 100) + '% DAMAGE', dr: v => Math.round(v * 100) + '% LESS HARM', hp: v => '+' + v / 20 + ' HEART', regen: v => 'FASTER MANA', speed: v => '+' + Math.round(v * 100) + '% SPEED', guard: v => 'STRONGER GUARD', aw: v => '+' + v + 'S AWAKENING', life: v => 'KILLS HEAL ' + v, chest: v => 'FASTER CHESTS', uses: v => '+' + v + ' PICKUP USES' };
+const FXR = v => Math.round(v * 10) / 10, FXP = v => FXR(v * 100) + '%';
+const FXNAME = { dmg: v => '+' + FXP(v) + ' DAMAGE', dr: v => FXP(v) + ' LESS HARM', hp: v => v % 20 ? (v > 0 ? '+' : '') + v + ' HEALTH' : '+' + v / 20 + (v > 20 ? ' HEARTS' : ' HEART'), regen: v => '+' + FXR(v) + ' MANA A SECOND', speed: v => '+' + FXP(v) + ' SPEED', guard: v => '+' + v + ' GUARD', aw: v => '+' + FXR(v) + 'S AWAKENING', life: v => 'KILLS HEAL ' + FXR(v), env: v => FXP(v) + ' LESS HARM FROM TRAPS AND FIRE', res: v => FXP(v) + ' SHORTER ICE, ROOTS AND POISON', chest: v => 'FASTER CHESTS', uses: v => '+' + v + ' PICKUP USES' };
 const fxText = fx => Object.entries(fx).map(([k, v]) => FXNAME[k](v)).join(', ');
 // equipment: three slots. tier I..VI (common .. mystic)
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 const GEAR = [];
 const gear = (id, name, slot, tier, price, fx) => GEAR.push({ id, name, slot, tier, price, fx });
 gear('w1', 'IRON EDGE', 'weapon', 1, 120, { dmg: .06 }); gear('w2', 'REINFORCED EDGE', 'weapon', 2, 300, { dmg: .12 }); gear('w3', "GUARDIAN'S BANE", 'weapon', 3, 650, { dmg: .18 });
@@ -25,7 +26,7 @@ gear('a1', 'LEATHER COAT', 'armor', 1, 120, { dr: .05 }); gear('a2', 'CHAIN MAIL
 gear('a4', 'SWIFT BOOTS PLATE', 'armor', 4, 1100, { dr: .1, speed: .1 }); gear('a5', 'CELESTIAL PLATE', 'armor', 5, 2400, { dr: .22, hp: 20 });
 gear('m1', 'MANA BEAD', 'amulet', 1, 150, { regen: 1.5 }); gear('m2', 'HEART CHARM', 'amulet', 2, 340, { hp: 20 }); gear('m3', 'THIEF RING', 'amulet', 2, 340, { chest: .35 });
 gear('m4', 'MOON AMULET', 'amulet', 3, 700, { aw: 3, regen: 1 }); gear('m5', 'QUIVER STONE', 'amulet', 3, 600, { uses: 10 }); gear('m6', 'MYSTIC EYE', 'amulet', 5, 2200, { aw: 5, dmg: .1 });
-// once found only in the large Haunted Crypt: never sold, now carried home from the final boss
+// once found in the large Haunted Crypt (taken out in 8.6): kept so that saves which hold them still work
 const realmGear = (id, name, slot, tier, fx) => GEAR.push({ id, name, slot, tier, price: 0, fx, realm: 3 });
 realmGear('c1', 'GRAVEWARDEN BLADE', 'weapon', 4, { dmg: .22, guard: 25 }); realmGear('c2', 'REAPERS EDGE', 'weapon', 5, { dmg: .3, life: 5 }); realmGear('c3', 'BONE MAIL', 'armor', 4, { dr: .18, regen: 1 });
 realmGear('c4', 'SHROUD OF THE PALE', 'armor', 5, { dr: .16, speed: .12 }); realmGear('c5', 'CORPSE CANDLE', 'amulet', 4, { life: 5, regen: 2 }); realmGear('c6', 'MOURNERS RING', 'amulet', 5, { dmg: .12, aw: 4, hp: 20 });
@@ -41,7 +42,7 @@ const GOALS = [
   ['SORCERESS', 'THE BROKEN SPELL: CLEAR 10 STAGES', 'stages', 10, 'STAR CIRCLET', 'amulet', { aw: 5, regen: 2 }], ['DARK KNIGHT', 'THE CURSE: DEFEAT 2 BOSSES', 'bosses', 2, 'CURSEBREAKER', 'weapon', { dmg: .3, life: 8 }]
 ];
 GOALS.forEach((g, i) => GEAR.push({ id: 'L' + i, name: g[4], slot: g[5], tier: 6, price: 0, fx: g[6], only: i }));
-const gearById = id => GEAR.find(g => g.id === id);
+const OLDGEAR = new Map(GEAR.map(g => [g.id, g])), gearById = id => OLDGEAR.get(id) || Equip.read(id);
 
 const Fellow = {
   member: () => ({ level: 1, xp: 0, sp: 0, rank: 0, gear: {}, kills: 0, bosses: 0, stages: 0, gold: 0, goal: 0 }),
@@ -54,21 +55,27 @@ const Fellow = {
   entry(p, cls) { return p.fw.roster[cls] || (p.fw.roster[cls] = Fellow.member()); },
   party: p => [p.cls, ...(p.fw.run ? p.fw.run.comps : p.fw.comps)],
   // every bonus a warrior carries into a stage
-  bonus(p, cls) {
-    const m = Fellow.entry(p, cls), out = { dmg: 0, dr: 0, hp: 0, regen: 0, speed: 0, guard: 0, aw: 0, life: 0, chest: 0, uses: 0 };
+  bonus(p, cls, slot, item) {   // with slot and item: as if that were worn there
+    const m = Fellow.entry(p, cls), out = Mods.blank();
     const add = fx => { for (const k in fx) out[k] += fx[k]; };
     if (Legends.has(cls)) Legends.bonus(m, cls, out); else for (let i = 0; i < m.rank; i++) add(SKILLFX[cls][i]);   // three branches, or the single one of before
-    for (const slot in m.gear) { const g = gearById(m.gear[slot]); if (g) add(g.fx); }
-    out.dr = Math.min(.5, out.dr); return out;
+    return Mods.limit(Equip.lasting(Equip.worn(m, slot, item), out));
   },
   maxhp(p, cls) { return Math.max(60, Math.min(200, Experience.maxhp(Fellow.entry(p, cls).level) * 10) + Fellow.bonus(p, cls).hp); },
   train(p, cls) { const m = Fellow.entry(p, cls); if (Legends.has(cls) || m.rank >= 5 || m.sp < 1) return false; m.sp--; m.rank++; SaveManager.save(); return true; },
   buy(p, id) { const g = gearById(id), F = p.fw; if (!g || F.bank < g.price) return false; F.bank -= g.price; F.inv.push(id); if (g.tier >= 5) F.total.legend++; SaveManager.save(); return true; },
-  sell(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!g) return; F.bank += Math.floor((g.price || 1000) / 3); F.inv.splice(i, 1); SaveManager.save(); },
+  sell(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!g) return; F.bank += Fellow.value(g); F.inv.splice(i, 1); SaveManager.save(); },
   // move an item from the vault onto a warrior; whatever was in that slot goes back
-  equip(p, cls, i) { const F = p.fw, g = gearById(F.inv[i]), m = Fellow.entry(p, cls); if (!g || (g.only !== undefined && g.only !== cls)) return false; F.inv.splice(i, 1); if (m.gear[g.slot]) F.inv.push(m.gear[g.slot]); m.gear[g.slot] = g.id; SaveManager.save(); return true; },
+  equip(p, cls, i) { const F = p.fw, g = gearById(F.inv[i]), m = Fellow.entry(p, cls); if (!g || !Fellow.fits(g, cls)) return false; F.inv.splice(i, 1); if (m.gear[g.slot]) F.inv.push(m.gear[g.slot]); m.gear[g.slot] = g.id; SaveManager.save(); return true; },
+  value: g => Math.floor((g.price || 1000) / (g.fresh ? 4 : 3)),
+  fits: (g, cls) => !!g && (g.only === undefined || g.only === cls),
   unequip(p, cls, slot) { const m = Fellow.entry(p, cls); if (m.gear[slot]) { p.fw.inv.push(m.gear[slot]); delete m.gear[slot]; SaveManager.save(); } },
   // what the merchant has on the shelf changes with every expedition
-  stock(p) { const r = new RNG(1009 * (p.fw.exp + 1) + p.cls), pool = GEAR.filter(g => g.price && g.tier <= 2 + Math.floor(p.fw.exp / 2)); const out = []; while (out.length < 6 && pool.length) out.push(pool.splice(r.int(0, pool.length - 1), 1)[0]); return out.sort((a, b) => a.price - b.price); },
-  loot(p, big) { const r = Math.random(), top = Math.min(5, 1 + Math.floor((p.fw.exp + (big ? 2 : 0)) / 2) + (r < .15 ? 1 : 0)); const pool = GEAR.filter(g => g.only === undefined && (big || g.realm === undefined) && g.tier <= top && g.tier >= (big ? top - 1 : 1)); return pool[Math.floor(Math.random() * pool.length)].id; }
+  stock(p) {
+    const F = p.fw, key = F.exp + ':' + p.cls + ':' + Fellow.party(p).join('-'); if (Fellow.shelf && Fellow.shelf.key === key && Fellow.shelf.F === F) return Fellow.shelf.list;
+    const r = new RNG(1009 * (F.exp + 1) + p.cls), lv = Equip.level(p), most = F.exp >= 5 ? 3 : F.exp >= 2 ? 2 : 1, list = []; for (let i = 0; i < 8; i++) list.push(gearById(Equip.find(r, lv, F.exp, { least: i > 5 ? 1 : 0, most })));
+    list.sort((a, b) => a.price - b.price); Fellow.shelf = { key, F, list }; return list;
+  },
+  // found on the way. big: from a boss or a rich chest, never common
+  loot(p, big) { return Equip.find({ next: Math.random, int: (a, b) => a + Math.floor(Math.random() * (b - a + 1)), pick: L => L[Math.floor(Math.random() * L.length)] }, Equip.level(p), p.fw.exp + (big ? 3 : 0), { least: big ? 1 : 0, party: Fellow.party(p) }); }
 };

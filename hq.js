@@ -3,7 +3,7 @@
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
 const DESTS = [
   ['fellowship', 'FELLOWSHIP', 'CHOOSE YOUR COMPANIONS AND SEE EVERY WARRIOR YOU HAVE MET'],
-  ['armory', 'ARMORY', 'EQUIP WEAPONS, ARMOR AND AMULETS ON ANY OF YOUR THREE'],
+  ['armory', 'ARMORY', 'EIGHT PLACES TO WEAR SOMETHING, FOR ANY OF YOUR THREE'],
   ['merchant', 'MERCHANT', 'BUY NEW GEAR. THE SHELVES CHANGE AFTER EVERY EXPEDITION'],
   ['training', 'TRAINING GROUNDS', 'SPEND SKILL POINTS AND UNLOCK THE NEXT RANK'],
   ['vault', 'VAULT', 'EVERYTHING YOU OWN. EQUIP IT, OR SELL WHAT YOU DO NOT NEED'],
@@ -13,7 +13,7 @@ const DESTS = [
   ['gate', 'EXPEDITION GATE', 'LOOK OVER YOUR PARTY AND SET OUT']
 ];
 const hqs = () => U.hq || (U.hq = { dest: null, dash: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
-const openHQ = id => { const H = hqs(); H.dest = id; H.sell = -1; U.screen = 'hq'; sfx('page'); };
+const openHQ = id => { const H = hqs(); H.dest = id; H.sell = -1; H.slot = null; U.screen = 'hq'; sfx('page'); };
 const backHQ = () => { U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);
@@ -81,17 +81,11 @@ const SCN = {
 function hqBack(kind, s) { ctx.drawImage(backdrop(KEEPPAL), 0, 0); SCN[kind](s); particles(KEEPPAL, s); }
 
 // ---------- shared pieces ----------
-const KEYS = [['dmg', 'DAMAGE', 1], ['dr', 'LESS HARM', 1], ['hp', 'HEARTS', 0], ['regen', 'MANA', 0], ['speed', 'SPEED', 1], ['guard', 'GUARD', 0], ['aw', 'AWAKENING', 0], ['life', 'HEAL ON KILL', 0], ['chest', 'CHEST SPEED', 1], ['uses', 'PICKUP USES', 0]];
-const fval = (k, v) => k === 'dmg' || k === 'dr' || k === 'speed' || k === 'chest' ? Math.round(v * 100) + '%' : k === 'hp' ? String(v / 20) : String(Math.round(v * 10) / 10);
+const KEYS = [['dmg', 'DAMAGE', 1], ['dr', 'LESS HARM', 1], ['hp', 'HEARTS', 0], ['regen', 'MANA', 0], ['speed', 'SPEED', 1], ['guard', 'GUARD', 0], ['aw', 'AWAKENING', 0], ['life', 'HEAL ON KILL', 0], ['chest', 'CHEST SPEED', 1], ['uses', 'PICKUP USES', 0], ['env', 'TRAPS AND FIRE', 1], ['res', 'ICE AND POISON', 1]];
+const fval = (k, v) => k === 'dmg' || k === 'dr' || k === 'speed' || k === 'chest' || k === 'env' || k === 'res' ? FXP(v) : k === 'hp' ? String(Math.round(v / 2) / 10) : String(Math.round(v * 10) / 10);
 function compare(p, c, slot, g) {   // what this item would change for this warrior, against what they wear now
-  const base = Fellow.bonus(p, c), old = gearById(Fellow.entry(p, c).gear[slot]), after = Object.assign({}, base);
-  if (old) for (const k in old.fx) after[k] -= old.fx[k]; for (const k in g.fx) after[k] += g.fx[k]; after.dr = Math.min(.5, after.dr);
-  return KEYS.filter(([k]) => (g.fx[k] !== undefined) || (old && old.fx[k] !== undefined)).map(([k, n]) => [n, fval(k, base[k]), fval(k, after[k]), after[k] - base[k]]);
-}
-function pipsAt(s, x, y, have, of) { for (let i = 0; i < of; i++) plate(x + i * 20, y, 16, 12, i < have ? s.l : s.stone, i < have ? s.red : s.d); }
-function statCol(s, rows, x, y, w, max) {
-  rows.slice(0, max || 6).forEach(([n, a, b, d], i) => { const yy = y + i * 30; T2(n, x, yy, s.dim, 1, s.pal); const up = d > 1e-9, dn = d < -1e-9;
-    T2(a + '  >  ' + b, x, yy + 11, up ? s.gold : dn ? s.dim : s.l, 2, s.pal); T2(up ? 'UP' : dn ? 'DOWN' : 'SAME', x + w, yy + 3, up ? s.gold : s.dim, 1, s.pal, 'r'); });
+  const base = Fellow.bonus(p, c), after = Fellow.bonus(p, c, slot, g), same = gearById(Fellow.entry(p, c).gear[slot]) === g;   // sets and limits included
+  return KEYS.filter(([k]) => same ? g.fx[k] : Math.abs(after[k] - base[k]) > 1e-9).map(([k, n]) => [n, fval(k, base[k]), fval(k, after[k]), after[k] - base[k]]);
 }
 function actBtn(s, x, y, w, h, label, on, fn) { button(x, y, w, h, s, on, label, '', fitK(label, w - 24, 2)); hit(x, y, w, h, fn); }
 function scrollMarks(s, x, y0, y1, f, vis, n) { if (f > 0) T2('^', x, y0, s.l, 2, s.pal, 'c'); if (f + vis < n) T2('v', x, y1, s.l, 2, s.pal, 'c'); }
@@ -101,8 +95,8 @@ function leftWarrior(s, p, H, c) {
   party.forEach((pc, i) => { const x = 20 + i * 62, on = i === H.who; plate(x, 140, 58, 44, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, pc, i ? 0 : p.cos, x + 29, 144, 36, PCOL[i]); hit(x, 140, 58, 44, () => { H.who = i; sfx('menu'); }); });
   glow(114, 236, 70, s.m, .4); rectF(s.stone, 70, 268, 88, 7); rectF(s.gold, 80, 265, 68, 3); warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 114, 190, 78, PCOL[H.who]);
   T2(cname(c), 114, 282, s.l, fitK(cname(c), 190, 2), s.pal, 'c'); T2('LEVEL ' + m.level + '   ' + Fellow.maxhp(p, c) / 20 + ' HEARTS', 114, 302, s.gold, 1, s.pal, 'c');
-  ['weapon', 'armor', 'amulet'].forEach((slot, i) => { const g = gearById(m.gear[slot]), y = 322 + i * 61; plate(20, y, 188, 56, g ? s.gold : s.stone, s.lo);
-    T2(slot.toUpperCase(), 30, y + 6, s.dim, 1, s.pal); const nm = g ? g.name + ' ' + ROMAN[g.tier] : 'EMPTY'; T2(nm, 30, y + 20, g ? s.l : s.dim, fitK(nm, 168, 2), s.pal); if (g) T2(fxText(g.fx).split(',')[0], 30, y + 38, s.dim, 1, s.pal); });
+  SLOTS.forEach((slot, i) => { const g = gearById(m.gear[slot]), x = 18 + (i % 2) * 97, y = 318 + (i >> 1) * 47, on = H.dest === 'armory' && H.slot === slot; plate(x, y, 94, 44, on ? s.l : g ? Equip.rarity(g).c : s.stone, on ? s.red : s.lo); gearIcon(s, slot, x + 18, y + 22, g ? Equip.rarity(g).c : s.stone, .62);
+    T2(slot.toUpperCase(), x + 36, y + 9, g ? s.l : s.dim, 1, s.pal); T2(g ? Equip.rarity(g).n : 'EMPTY', x + 36, y + 25, g ? Equip.rarity(g).c : s.dim, 1, s.pal); hit(x, y, 94, 44, () => { if (H.dest !== 'armory') openHQ('armory'); H.slot = slot; H.c.armory = 0; sfx('menu'); }); });
 }
 // centre list with hit tests; returns the visible slice
 function listPanel(s, H, d, items, rowFn, empty, act) {
@@ -115,12 +109,25 @@ function lrow(s, x, y, w, h, sel, a, b, r) {
   plate(x, y, w, h, sel ? s.l : s.stone, sel ? s.red : s.lo); const rw = r ? textW(r, 2) + 10 : 0;
   T2(a, x + 10, y + (b ? 7 : 16), sel ? s.l : s.gold, fitK(a, w - 20 - rw, 2), s.pal); if (b) T2(b, x + 10, y + 28, s.dim, 1, s.pal); if (r) T2(r, x + w - 10, y + 7, s.gold, 2, s.pal, 'r');
 }
-function itemCard(s, g, y) {   // icon, name, tier and effect of one piece of gear in the right-hand panel
-  glow(644, y + 40, 60, s.m, .45); plate(612, y, 64, 64, s.gold, s.d); gearIcon(s, g.slot, 644, y + 34, s.l, 1.2);
-  wrap(g.name + ' ' + ROMAN[g.tier], 208).slice(0, 2).forEach((l, i) => T2(l, 644, y + 72 + i * 20, s.l, 2, s.pal, 'c')); pipsAt(s, 644 - 58, y + 116, g.tier, 6);
-  return y + 134;
+function gearRow(s, x, y, w, h, sel, g, note, r) {   // one item in a list: its rarity in colour and in words
+  const R = Equip.rarity(g); lrow(s, x, y, w, h, sel, '', '', r); const rw = r ? textW(r, 2) + 10 : 0; rectF(R.c, x + 4, y + 5, 5, h - 10); T2(g.name, x + 16, y + 8, sel ? s.l : R.c, fitK(g.name, w - 26 - rw, 2), s.pal); T2(note === undefined ? R.n + ' ' + g.slot.toUpperCase() + (g.lv ? '  LEVEL ' + g.lv : '') : note, x + 16, y + 29, s.dim, 1, s.pal);
 }
-
+// the right-hand panel: what an item is, everything it does, and what would change. Returns where it ends
+function itemCard(s, g, p, c, worn) {
+  const R = Equip.rarity(g), X = 542, W = 204; let y = 142; plate(X, y, 50, 50, R.c, s.d); gearIcon(s, g.slot, X + 25, y + 25, R.c, .95);
+  wrap(g.name, 144).slice(0, 3).forEach((l, i) => T2(l, X + 58, y + 1 + i * 17, s.l, 2, s.pal)); y += 58;
+  T2(R.n + ' ' + g.slot.toUpperCase() + (g.lv ? '  LEVEL ' + g.lv : ''), X, y, R.c, 1, s.pal); y += 13; if (g.only !== undefined) { T2('ONLY FOR THE ' + CLASSES[g.only].name, X, y, s.gold, 1, s.pal); y += 13; }
+  const line = (t, col) => { for (const l of wrap1(t, W - 8)) { if (y > 424) return; T2(l, X + 8, y, col, 1, s.pal); y += 11; } y += 2; };
+  const own = (g.own || []).length; Equip.lines(g).forEach((t, i) => { if (y <= 424) rectF(i < own ? R.c : s.stone, X, y + 1, 4, 6); line(t, i < own ? s.gold : s.l); });
+  if (g.set) { const S = setById(g.set), n = Equip.worn(Fellow.entry(p, c), worn ? undefined : g.slot, g).filter(o => o.set === g.set).length; T2('SET: ' + n + ' OF 4' + (worn ? '' : ' IF WORN'), X, y, R.c, 1, s.pal); y += 12; line('2: ' + S.two[2], n >= 2 ? s.gold : s.dim); line('4: ' + S.four[2], n >= 4 ? s.gold : s.dim); }
+  if (g.say && y < 414) line(g.say, s.dim);
+  const old = gearById(Fellow.entry(p, c).gear[g.slot]); if (!worn && old && old !== g && Fellow.fits(g, c) && y < 424) line('INSTEAD OF ' + old.name, Equip.rarity(old).c);
+  if (!worn && Fellow.fits(g, c)) { const L = compare(p, c, g.slot, g), n = Math.min(L.length, Math.floor((436 - y) / 12)); if (n > 0) { rectF(s.stone, X, y, W, 1); y += 4; } L.slice(0, n).forEach(([k, a, b, d]) => { T2(k, X, y, s.dim, 1, s.pal); T2(a + ' > ' + b + (d > 0 ? ' UP' : ' DOWN'), X + W, y, d > 0 ? s.gold : s.red, 1, s.pal, 'r'); y += 12; }); }
+  return y;
+}
+const wrap1 = (t, w) => { const out = []; let l = ''; for (const q of t.split(' ')) { const n = l ? l + ' ' + q : q; if (textW(n, 1) > w && l) { out.push(l); l = q; } else l = n; } if (l) out.push(l); return out; };
+// everything in the vault that can be shown, the best first. i is where it lies in the vault
+const vaultOf = F => F.inv.map((id, i) => ({ i, g: gearById(id) })).filter(o => o.g).sort((a, b) => b.g.tier - a.g.tier || SLOTS.indexOf(a.g.slot) - SLOTS.indexOf(b.g.slot) || b.g.price - a.g.price || a.i - b.i);
 // ---------- the dashboard ----------
 function openDest(i) { if (DESTS[i][0] === 'mystics') return openMystics('keep'); openHQ(DESTS[i][0]); }
 function drawKeep() {
@@ -181,20 +188,26 @@ HQD.fellowship = {
     return 'ARROWS: MOVE   A: CHOOSE   B: BACK';
   }
 };
-// ARMORY: wear, remove and compare
+// ARMORY: eight places; choose one to see what fits there
 HQD.armory = {
   scene: 'armory', title: 'ARMORY',
-  items(p, c) { const m = Fellow.entry(p, c), out = ['weapon', 'armor', 'amulet'].map(slot => ({ t: 'worn', slot, g: gearById(m.gear[slot]) })); p.fw.inv.forEach((id, i) => { const g = gearById(id); if (g.only === undefined || g.only === c) out.push({ t: 'inv', i, g }); }); return out; },
-  act(H, p, c, it) { if (!it) return; if (it.t === 'worn') { if (it.g) { Fellow.unequip(p, c, it.slot); sfx('menu'); } else sfx('denied'); } else { Fellow.equip(p, c, it.i); sfx('equip'); } },
-  up(H, p, F, n, lr, A) { const c = partyOf(p)[H.who], it = HQD.armory.items(p, c); shopNav(H, 'armory', it.length, n, lr); if (A) HQD.armory.act(H, p, c, it[Math.min(H.c.armory || 0, it.length - 1)]); },
+  items(H, p, c) {
+    const m = Fellow.entry(p, c), all = vaultOf(p.fw).filter(o => Fellow.fits(o.g, c)); if (!H.slot) return SLOTS.map(slot => ({ t: 'slot', slot, g: gearById(m.gear[slot]), n: all.filter(o => o.g.slot === slot).length }));
+    const w = gearById(m.gear[H.slot]); return (w ? [{ t: 'worn', slot: H.slot, g: w }] : []).concat(all.filter(o => o.g.slot === H.slot).map(o => ({ t: 'inv', i: o.i, g: o.g })), [{ t: 'back' }]);
+  },
+  act(H, p, c, it) {
+    if (!it) return; if (it.t === 'slot') { H.slot = it.slot; H.c.armory = 0; sfx('menu'); return; } if (it.t === 'back') { HQD.armory.out(H); return; }
+    if (it.t === 'worn') { Fellow.unequip(p, c, it.slot); sfx('menu'); } else { Fellow.equip(p, c, it.i); H.c.armory = 0; sfx('equip'); }
+  },
+  out(H) { H.c.armory = Math.max(0, SLOTS.indexOf(H.slot)); H.slot = null; sfx('menu'); },
+  up(H, p, F, n, lr, A) { const c = partyOf(p)[H.who], it = HQD.armory.items(H, p, c), at = H.c.armory; shopNav(H, 'armory', it.length, n, lr); if (lr && !H.slot) H.c.armory = at; if (A) HQD.armory.act(H, p, c, it[Math.min(H.c.armory || 0, it.length - 1)]); },
   draw(s, p, F, H) {
-    const c = partyOf(p)[H.who], items = HQD.armory.items(p, c); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'armory', items, (it, x, y, w, h, sel) => lrow(s, x, y, w, h, sel, it.t === 'worn' ? (it.g ? 'WORN: ' + it.g.name : it.slot.toUpperCase() + ': EMPTY') : it.g.name + ' ' + ROMAN[it.g.tier], it.t === 'worn' ? (it.g ? 'A: TAKE OFF' : 'NOTHING WORN HERE') : fxText(it.g.fx), it.t === 'inv' ? ROMAN[it.g.tier] : ''), 'THE VAULT HAS NOTHING THAT FITS. BUY OR FIND GEAR.', () => HQD.armory.act(H, p, c, items[H.c.armory || 0]));
+    const c = partyOf(p)[H.who], items = HQD.armory.items(H, p, c); leftWarrior(s, p, H, c);
+    const cur = listPanel(s, H, 'armory', items, (it, x, y, w, h, sel) => it.t === 'back' ? lrow(s, x, y, w, h, sel, 'ALL EIGHT PLACES', items.length === 1 ? 'NOTHING IN THE VAULT FITS HERE' : 'GO BACK') : it.t === 'slot' ? (it.g ? gearRow(s, x, y, w, h, sel, it.g, it.slot.toUpperCase() + (it.n ? '  ' + it.n + ' MORE IN THE VAULT' : '')) : lrow(s, x, y, w, h, sel, it.slot.toUpperCase(), it.n ? it.n + ' IN THE VAULT' : 'EMPTY')) : gearRow(s, x, y, w, h, sel, it.g, it.t === 'worn' ? 'WORN NOW' : undefined), '', () => HQD.armory.act(H, p, c, items[H.c.armory || 0]));
     panel(532, 132, 224, 376, s); const it = items[cur];
-    if (it && it.g) { let y = itemCard(s, it.g, 142); if (it.t === 'inv') statCol(s, compare(p, c, it.g.slot, it.g), 546, y, 196, 5); else T2(fxText(it.g.fx), 644, y + 4, s.l, 1, s.pal, 'c'); }
-    else if (it) T2('EMPTY SLOT', 644, 250, s.dim, 2, s.pal, 'c');
-    if (it) actBtn(s, 544, 452, 200, 46, it.t === 'inv' ? 'EQUIP' : it.g ? 'TAKE OFF' : 'EMPTY', !!(it.t === 'inv' || it.g), () => HQD.armory.act(H, p, c, it));
-    return 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: DO IT   B: BACK';
+    if (it && it.g) itemCard(s, it.g, p, c, it.t !== 'inv'); else if (it) { T2(it.t === 'slot' ? it.slot.toUpperCase() : 'ARMORY', 644, 250, s.dim, 2, s.pal, 'c'); T2(it.t === 'slot' ? 'NOTHING WORN HERE' : '', 644, 274, s.dim, 1, s.pal, 'c'); }
+    if (it) actBtn(s, 544, 454, 200, 46, it.t === 'inv' ? 'EQUIP' : it.t === 'worn' ? 'TAKE OFF' : it.t === 'back' ? 'BACK' : 'CHOOSE', true, () => HQD.armory.act(H, p, c, it));
+    return H.slot ? 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: DO IT   B: ALL PLACES' : 'UP/DOWN: PLACE   LEFT/RIGHT: WARRIOR   A: CHOOSE   B: BACK';
   }
 };
 // MERCHANT: shelves change after every expedition
@@ -204,11 +217,9 @@ HQD.merchant = {
   up(H, p, F, n, lr, A) { const st = Fellow.stock(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], st = Fellow.stock(p); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => lrow(s, x, y, w, h, sel, g.name + ' ' + ROMAN[g.tier], g.slot.toUpperCase() + '  ' + fxText(g.fx).split(',')[0], String(g.price)), 'THE SHELVES ARE BARE.', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
+    const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, g, undefined, String(g.price)), 'THE SHELVES ARE BARE.', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
     panel(532, 132, 224, 376, s); const g = st[cur];
-    if (g) { let y = itemCard(s, g, 142); const own = F.inv.filter(i => i === g.id).length; statCol(s, compare(p, c, g.slot, g), 546, y, 196, 4); const can = F.bank >= g.price, fits = g.only === undefined || g.only === c;
-      T2(own ? 'YOU OWN ' + own : '', 644, 392, s.dim, 1, s.pal, 'c'); T2(can ? 'COST ' + g.price + ' GOLD' : 'NEED ' + (g.price - F.bank) + ' MORE GOLD', 644, 414, can ? s.gold : s.dim, 2, s.pal, 'c');
-      actBtn(s, 544, 440, 200, 56, 'BUY', can && fits, () => HQD.merchant.act(H, p, c, g)); }
+    if (g) { itemCard(s, g, p, c); const own = F.inv.filter(i => i === g.id).length, can = F.bank >= g.price; if (own) T2('YOU OWN ' + own, 644, 443, s.dim, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, can ? 'BUY ' + g.price : 'NEED ' + (g.price - F.bank) + ' MORE', can, () => HQD.merchant.act(H, p, c, g)); }
     return 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: BUY   B: BACK';
   }
 };
@@ -239,17 +250,16 @@ HQD.training = {
 // VAULT: everything stored, equip it or sell it
 HQD.vault = {
   scene: 'vault', title: 'VAULT',
-  up(H, p, F, n, lr, A) { shopNav(H, 'vault', F.inv.length, n, lr); const i = Math.min(H.c.vault || 0, F.inv.length - 1); if (H.sell >= 0 && (n || lr)) H.sell = -1; if (A && F.inv.length) HQD.vault.equip(H, p, F, i); if (Input.pressed('interact') && F.inv.length) HQD.vault.sell(H, p, F, i); },
-  equip(H, p, F, i) { const c = partyOf(p)[H.who], g = gearById(F.inv[i]); if (g && (g.only === undefined || g.only === c)) { Fellow.equip(p, c, i); H.sell = -1; sfx('equip'); } else sfx('denied'); },
-  sell(H, p, F, i) { if (H.sell === i) { Fellow.sell(p, i); H.sell = -1; sfx('buy'); } else { H.sell = i; sfx('menu'); } },
+  up(H, p, F, n, lr, A) { const L = vaultOf(F); shopNav(H, 'vault', L.length, n, lr); const it = L[Math.min(H.c.vault || 0, L.length - 1)]; if (A && it) HQD.vault.equip(H, p, F, it); if (Input.pressed('interact') && it) HQD.vault.sell(H, p, F, it); },
+  equip(H, p, F, it) { const c = partyOf(p)[H.who]; if (it && Fellow.equip(p, c, it.i)) { H.sell = -1; sfx('equip'); } else sfx('denied'); },
+  sell(H, p, F, it) { if (H.sell === it.i) { Fellow.sell(p, it.i); H.sell = -1; sfx('buy'); } else { H.sell = it.i; sfx('menu'); } },
   draw(s, p, F, H) {
-    const c = partyOf(p)[H.who], inv = F.inv; leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'vault', inv.map((id, i) => ({ g: gearById(id), i })), (it, x, y, w, h, sel) => lrow(s, x, y, w, h, sel, it.g.name + ' ' + ROMAN[it.g.tier], it.g.slot.toUpperCase() + '  ' + fxText(it.g.fx).split(',')[0], it.g.tier >= 5 ? 'RELIC' : ''), 'THE VAULT IS EMPTY. LOOT FROM EXPEDITIONS IS BROUGHT HOME HERE.', () => HQD.vault.equip(H, p, F, H.c.vault || 0));
-    panel(532, 132, 224, 376, s); const it = inv[cur] && gearById(inv[cur]);
-    T2(inv.length + ' ITEMS  ' + inv.filter(id => gearById(id).tier >= 5).length + ' RELICS', 644, 140, s.dim, 1, s.pal, 'c');
-    if (it) { let y = itemCard(s, it, 152); statCol(s, compare(p, c, it.slot, it), 546, y, 196, 3); const fits = it.only === undefined || it.only === c, val = Math.floor((it.price || 1000) / 3), armed = H.sell === cur;
-      actBtn(s, 544, 392, 200, 46, fits ? 'EQUIP' : 'WRONG WARRIOR', fits, () => HQD.vault.equip(H, p, F, cur)); actBtn(s, 544, 446, 200, 52, armed ? 'SURE? SELL ' + val : 'SELL ' + val, armed, () => HQD.vault.sell(H, p, F, cur)); }
-    return 'A: EQUIP   Y: SELL   L/R: WARRIOR   B: BACK';
+    const c = partyOf(p)[H.who], L = vaultOf(F); leftWarrior(s, p, H, c);
+    const cur = listPanel(s, H, 'vault', L, (it, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, it.g), 'THE VAULT IS EMPTY. LOOT FROM EXPEDITIONS IS BROUGHT HOME HERE.', () => HQD.vault.equip(H, p, F, L[H.c.vault || 0]));
+    panel(532, 132, 224, 376, s); const it = L[cur];
+    if (it) { itemCard(s, it.g, p, c); const fits = Fellow.fits(it.g, c), val = Fellow.value(it.g), armed = H.sell === it.i;
+      actBtn(s, 540, 454, 102, 46, fits ? 'EQUIP' : 'NOT YOURS', fits, () => HQD.vault.equip(H, p, F, it)); actBtn(s, 646, 454, 104, 46, armed ? 'SURE? ' + val : 'SELL ' + val, armed, () => HQD.vault.sell(H, p, F, it)); }
+    return 'A: EQUIP   Y: SELL   L/R: WARRIOR   B: BACK   ' + L.length + ' ITEMS';
   }
 };
 // HALL OF LEGENDS: the permanent record
@@ -301,7 +311,7 @@ HQD.gate = {
     const party = partyOf(p); panel(12, 132, 744, 214, s);
     party.forEach((cl, i) => { const x = 24 + i * 246, m = Fellow.entry(p, cl); plate(x, 142, 238, 196, s.stone, s.bg); glow(x + 64, 220, 60, s.m, .35); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 62, 150, 92, PCOL[i]);
       T2(cname(cl), x + 170, 156, s.l, fitK(cname(cl), 112, 2), s.pal, 'c'); T2('LEVEL ' + m.level, x + 170, 176, s.gold, 1, s.pal, 'c'); T2(Fellow.maxhp(p, cl) / 20 + ' HEARTS', x + 170, 190, s.dim, 1, s.pal, 'c');
-      ['weapon', 'armor', 'amulet'].forEach((slot, k) => { const g = gearById(m.gear[slot]); T2(g ? g.name : '- ' + slot.toUpperCase() + ' -', x + 124, 216 + k * 34, g ? s.l : s.dim, 1, s.pal); T2(g ? fxText(g.fx).split(',')[0] : 'EMPTY', x + 124, 228 + k * 34, s.dim, 1, s.pal); rectF(g ? s.gold : s.stone, x + 112, 218 + k * 34, 6, 20); });
+      SLOTS.forEach((slot, k) => { const g = gearById(m.gear[slot]), yy = 206 + k * 15; T2(slot.toUpperCase(), x + 124, yy, s.dim, 1, s.pal); T2(g ? Equip.rarity(g).n : '-', x + 230, yy, g ? Equip.rarity(g).c : s.dim, 1, s.pal, 'r'); rectF(g ? Equip.rarity(g).c : s.stone, x + 112, yy, 6, 8); });
       T2(i ? 'COMPANION' : 'LEADER', x + 62, 262, s.dim, 1, s.pal, 'c'); });
     panel(12, 354, 744, 154, s); T2('EXPEDITION ' + F.exp, 384, 362, s.l, 3, s.pal, 'c'); T2('FOES ' + (10 * (F.exp - 1)) + '% TOUGHER   EIGHT STAGES   ONE ROAD HOME', 384, 388, s.gold, 1, s.pal, 'c');
     journey(s, null, -1, 404); T2('EACH WORLD IS REVEALED WHEN YOU REACH IT', 384, 450, s.dim, 1, s.pal, 'c');
@@ -321,7 +331,7 @@ function drawHQ() {
 function updateHQ() {
   const H = hqs(), p = hero(), F = p.fw, D = HQD[H.dest];
   if ((Input.pressed('block') || Input.pressed('select')) && H.dest === 'report') return;
-  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'qsheet'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else backHQ(); return; }
+  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'qsheet'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else if (H.dest === 'armory' && H.slot) HQD.armory.out(H); else backHQ(); return; }
   const n = menuNav(), lr = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), A = Input.pressed('attack') || Input.pressed('start');
   D.up(H, p, F, n, lr, A);
 }

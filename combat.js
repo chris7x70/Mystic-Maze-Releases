@@ -127,6 +127,7 @@ function applyStatus(e, st) {
   const hard = st.freeze || st.stun || st.root;
   if (e.isPlayer && e.aw) return;
   if (e.isPlayer) {
+    if (e.res) { const k = 1 - e.res; st = Object.assign({}, st); for (const w of ['freeze', 'stun', 'root', 'chill', 'curse']) if (st[w]) st[w] *= k; }   // worn against ice, roots and curses
     if (hard && !(e.ccRes > 0)) {
       if (st.freeze) e.frozen = Math.max(e.frozen, Math.min(1, st.freeze));
       if (st.stun) e.frozen = Math.max(e.frozen, Math.min(.5, st.stun));
@@ -552,7 +553,7 @@ function updateCombat(dt) {
     if (trig) { G.mines.splice(i, 1); explodeAt(m.a, m.tx, m.ty, Math.max(1, m.ab.r)); if (m.own.tl) Legends.fused(m); }
     else if (m.life <= 0) G.mines.splice(i, 1);
   }
-  for (let i = G.minions.length - 1; i >= 0; i--) if (!updateMinion(G.minions[i], dt)) { const m = G.minions[i]; G.fx.push({ k: 'dust', x: m.x, y: m.y, t: .3 }); G.minions.splice(i, 1); }
+  for (let i = G.minions.length - 1; i >= 0; i--) if (!updateMinion(G.minions[i], dt)) { const m = G.minions[i]; if (m.own && m.own.tl && m.own.tl.worn) Equip.fallen(m); G.fx.push({ k: 'dust', x: m.x, y: m.y, t: .3 }); G.minions.splice(i, 1); }
   for (const it of G.items) if (it.lockT > 0) it.lockT -= dt;
 }
 function updateMinion(m, dt) {

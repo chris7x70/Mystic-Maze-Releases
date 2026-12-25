@@ -46,7 +46,7 @@ const TREES = {
     ] }
   ]
 };
-const LASTING = { dr: 1, hp: 1, regen: 1, guard: 1, speed: 1, aw: 1, life: 1, chest: 1, uses: 1 };   // simply added to what the warrior is; everything else acts at its own moment
+const LASTING = { dmg: 1, dr: 1, hp: 1, regen: 1, guard: 1, speed: 1, aw: 1, life: 1, chest: 1, uses: 1, env: 1, res: 1 };   // simply added to what the warrior is; everything else acts at its own moment
 const NOSKILL = [], SHAPED = new WeakMap(), RING8 = [0, 4, 1, 5, 2, 6, 3, 7];
 // the moments a conditional skill waits for: p the warrior, e the foe
 const WHEN = {
@@ -91,13 +91,13 @@ const Legends = {
   bonus(m, cls, out) { const w = Legends.worth(m, cls); for (const k in LASTING) if (w[k]) out[k] += w[k]; return out; },
 
   // ---------- in the maze ----------
-  arm(p, q) { const w = Legends.worth(Fellow.entry(p, q.cls), q.cls); for (const k in LASTING) delete w[k]; delete q.tl; if (Object.keys(w).length) { q.tl = w; G.legend = true; } else if (G.legend) G.legend = G.players.some(o => o.tl); },
+  arm(p, q) { const w = Equip.lend(p, q.cls, Legends.worth(Fellow.entry(p, q.cls), q.cls)); for (const k in LASTING) delete w[k]; delete q.tl; if (Object.keys(w).length) { q.tl = w; G.legend = true; } else if (G.legend) G.legend = G.players.some(o => o.tl); },
   party: () => G.players.filter(q => q.team === 0),
   near: (p, tiles) => Legends.party().filter(q => q !== p && q.alive && !q.escaped && Math.hypot(q.x - p.x, q.y - p.y) <= tiles * TS),
   run: () => G.adv ? G.adv.run : Expedition.hero && Expedition.hero.fw.run,
   // true the first time in this expedition
   once(p, what) { const R = Legends.run(); if (!R) return false; const k = p.cls + what; if (R.once && R.once[k]) return false; R.once = Object.assign({}, R.once, { [k]: 1 }); return true; },
-  mend(q, n, say) { if (!q.alive || q.hp >= q.maxhp || !(n > 0)) return false; q.hp = Math.min(q.maxhp, q.hp + n); if (say) floatText(q.x, q.y - 14, '+' + Math.round(n), 2); return true; },
+  mend(q, n, say, free) { if (!q.alive || q.hp >= q.maxhp || !(n > 0)) return false; n = Math.min(n, q.maxhp - q.hp); if (!free && !((n = Mods.heal(q, n)) > 0)) return false; q.hp = Math.min(q.maxhp, q.hp + n); if (say) floatText(q.x, q.y - 14, '+' + Math.round(n), 2); return true; },
   glow(q) { G.fx.push({ k: 'el', x: q.x, y: q.y, c: 5, r: 3, t: .35, d: .35 }); },
 
   // --- attacking ---
@@ -115,6 +115,7 @@ const Legends = {
     for (const q of K('cd')) if (Legends.fits(q.on, ab)) o.cd *= 1 - q.v;
     for (const q of K('cheap')) if (o.mp && Legends.fits(q.on, ab)) o.mp = Math.round(o.mp * (1 - q.v));
     for (const q of K('draw')) if (o.ch && Legends.slotOf(ab) === (q.on === 'attack' ? 'charged' : 'cmagic')) o.ch *= 1 - q.v;
+    if (o.cd) o.cd = Math.max(o.cd, ab.cd * MODS.pace); if (o.ch) o.ch = Math.max(o.ch, ab.ch * MODS.draw); if (o.mp) o.mp = Math.max(o.mp, Math.round(ab.mp * MODS.cost));
     return o;
   },
   // how much harder this blow lands on this foe
@@ -126,7 +127,8 @@ const Legends = {
     if (p.ripT > 0 || p.ripN === (atk.cast || atk.n)) for (const q of Legends.K(p, 'riposte')) if (Legends.fits(q.on, atk.ab)) { k += q.v; p.ripT = 0; p.ripN = atk.cast || atk.n; }
     if (!atk.ab.skill) for (const q of Legends.K(p, 'crit')) if (Math.random() < q.v) { k += .5; floatText(e.x, e.y - 24, 'CRITICAL', 2); }
     if (p.team === 0) { k += Legends.lent(p, 'rally', 4); if (e.markT > G.time && e.markBy !== p && (!e.markR || Math.hypot(e.x - p.x, e.y - p.y) <= e.markR * TS)) k += e.markV; let f = 0; for (const g of G.flags || []) if (Math.hypot(g.x - p.x, g.y - p.y) <= 4 * TS) f = Math.max(f, g.b); k += f; }
-    return Math.min(LEGENDS.most, k);
+    if (p.growN > 0) for (const q of Legends.K(p, 'grow')) k += Math.min(q.v.most, q.v.v * p.growN);
+    return Mods.power(p.dmgMul || 1, Math.min(LEGENDS.most, k));
   },
   // the best a companion close by lends this warrior
   lent(t, k, tiles) { let b = 0; if (t.team === 0) for (const q of G.players) if (q !== t && q.tl && q.tl.K && q.tl.K[k] && q.alive && !q.escaped && allied(q, t) && Math.hypot(q.x - t.x, q.y - t.y) <= tiles * TS) b = Math.max(b, q.tl.K[k][0].v); return b; },
@@ -134,7 +136,7 @@ const Legends = {
   // once for one press of a button; ready again after some seconds
   first(p, id, atk) { const D = p.did || (p.did = {}); if (D[id] === atk.n) return false; D[id] = atk.n; return true; },
   ready(p, id, wait) { const T_ = p.skT || (p.skT = {}); if (T_[id] > 0) return false; T_[id] = wait; return true; },
-  extra: (atk, part, more) => Object.assign(childAtk(atk, part, Object.assign({ skill: 1 }, more)), { hit: new Set(), U: undefined }),   // a blow a skill adds. It never sets off another skill
+  extra: (atk, part, more) => Object.assign(childAtk(atk, Mods.extra(atk, part), Object.assign({ skill: 1 }, more)), { hit: new Set(), U: undefined }),   // a blow a skill adds. It never sets off another skill
   later(t, fn) { const g = G; G.acts.push({ t, fn: () => { if (G === g) fn(); } }); },
   // others near a foe and in its sight, the nearest first
   around: (e, n, tiles) => G.enemies.filter(o => o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) <= tiles * TS && sightClear(tx(e), ty(e), tx(o), ty(o))).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)).slice(0, n),
@@ -160,7 +162,7 @@ const Legends = {
     for (const q of K('quarry')) if (Legends.first(p, q.id, atk) && alive) { for (const o of G.enemies) if (o.markBy === p) o.markT = 0; e.markT = G.time + 4; e.markV = q.v; e.markBy = p; e.markR = 6; }   // one quarry at a time
     for (const q of K('crown')) if (Legends.first(p, q.id, atk)) { p.crownN = p.crownT > 0 ? p.crownN + 1 : 1; p.crownT = 3; if (p.crownN >= 3) { p.crownN = 0; const L = areaTiles(tx(p), ty(p), q.v.rad); hitArea(Legends.extra(atk, q.v.part), L, p.x, p.y, true); G.fx.push({ k: 'blades', x: p.x, y: p.y, r: q.v.rad, t: .45, d: .45 }, { k: 'zone', tiles: L, t: .15 }); sfx('swing'); } }
     for (const q of K('dot')) Legends.sicken(e, q.v, p);
-    for (const q of K('manahit')) if (Legends.first(p, q.id, atk)) p.mana = Math.min(100, p.mana + q.v);
+    for (const q of K('manahit')) if (Legends.first(p, q.id, atk)) Mods.mana(p, q.v);
     for (const q of K('lifehit')) if (Legends.first(p, q.id, atk)) Legends.mend(p, q.v, 1);
     for (const q of K('steal')) if (!e.robbed && !e.summoned && Math.random() < q.v) { e.robbed = 1; Legends.coins(p, 3); }
     if (whole) for (const q of K('arc')) if (once(q)) { let from = e; for (let i = 0; i < q.v.n; i++) { const o = nextMonster(atk, from, q.v.reach || 4); if (!o) break; if (q.v.d) Legends.sicken(o, q.v.d, p); if (q.v.bird) Legends.pounce('bat', { x: from.x, y: from.y - 30 }, o); G.fx.push({ k: 'arc', x0: from.x, y0: from.y, x1: o.x, y1: o.y, t: .2 }); const a = childAtk(atk, q.v.part, { skill: 1 }), x = from.x, y = from.y; from = { x: o.x, y: o.y }; strike(a, o, x, y); } }
@@ -183,6 +185,7 @@ const Legends = {
     for (const q of Legends.K(p, 'chain')) { const s = Legends.slotOf(ab); if (s === 'magic' && alive) { e.soulT = G.time + 5; e.soulBy = p; } else if (s === 'charged' && e.soulT > G.time && e.soulBy === p && once(q)) { const T_ = G.enemies.filter(o => o !== e && o.soulT > G.time && o.soulBy === p && Math.hypot(o.x - e.x, o.y - e.y) <= 6 * TS); hits(q, T_); for (const o of [e, ...T_]) o.soulT = 0; } }
     for (const q of Legends.K(p, 'engarde')) { const s = Legends.slotOf(ab); if (s === 'charged') e.gardT = G.time + 4; else if (s === 'normal' && e.gardT > G.time) { e.gardT = 0; Legends.rays(Legends.extra(atk, q.v.part), ex, ey, [atk.dir], q.v.r); sfx('swing'); } }
     for (const q of K('bank')) if (once(q)) { O.bank = Legends.extra(atk, q.v.part); p.bankT = 6; G.fx.push({ k: 'gather', x: p.x, y: p.y, c: p.cls, t: .5, d: .5 }); }
+    if (p.tl.worn) Equip.landed(p, atk, e, alive, was);
   },
   pace(p, ab) { const blow = ab.cat === 'normal' || ab.cat === 'charged'; return (p.furyT > 0 && p.tl && p.tl.haste && blow ? 1 - p.tl.haste : 1) * (1 - Legends.lent(p, 'tempo', 4)); },
   stride: p => (1 + (p.strideT > 0 ? p.strideV : 0)) * (1 + Legends.lent(p, 'lead', 4)),
@@ -272,7 +275,7 @@ const Legends = {
     } if (t.tl && t.tl.stand && t.hp < t.maxhp * .35) k *= 1 - t.tl.stand;
     if (t.aegT > G.time) k *= 1 - t.aegV;
     if (t.team === 0) { let a = 0; for (const q of G.players) if (q !== t && Legends.K(q, 'canopy').length && q.alive && !q.escaped && allied(q, t) && (q.gd || q.blocking)) for (const o of Legends.K(q, 'canopy')) if (Math.hypot(q.x - t.x, q.y - t.y) <= o.v.r * TS) a = Math.max(a, o.v.b); for (const q of G.players) if (q !== t && q.tl && q.tl.aura && q.alive && !q.escaped && allied(q, t) && Math.hypot(q.x - t.x, q.y - t.y) <= 2.5 * TS) a = Math.max(a, q.tl.aura); for (const q of G.players) if (q !== t && q.alive && !q.escaped && allied(q, t)) for (const o of Legends.K(q, 'order')) if (Math.hypot(q.x - t.x, q.y - t.y) <= o.v.r * TS) a = Math.max(a, o.v.b); k *= 1 - a; }
-    return k < 1 ? Math.max(1, Math.round(d * Math.max(LEGENDS.least, k))) : d;
+    return k < 1 ? Math.max(1, Math.round(d * Math.max(Mods.floor(t.dr, LEGENDS.least), k))) : d;
   },
   // after a blow that hurt
   struck(t, d, env, owner, sx, sy) {
@@ -281,7 +284,7 @@ const Legends = {
     for (const q of Legends.K(t, 'thorns')) { const by = strikerAt(owner, sx, sy); if (by && by !== t && Math.hypot(by.x - t.x, by.y - t.y) < 30) { strike(guardBlow(t, q.v, { skill: 1 }), by, t.x, t.y); G.fx.push({ k: 'el', x: by.x, y: by.y, c: t.cls, r: 3, t: .35, d: .35 }); } }
     for (const q of Legends.K(t, 'whenhit')) Legends.give(t, q.v);
   },
-  give(p, v) { if (v.haste) p.haste = Math.max(p.haste, v.haste); if (v.mana) p.mana = Math.min(100, p.mana + v.mana); },
+  give(p, v) { if (v.haste) p.haste = Math.max(p.haste, v.haste); if (v.mana) Mods.mana(p, v.mana); },
   // the guard took a blow
   blocked(t, by, sx, sy) {
     t.blk = (t.blk || 0) + 1; if (!t.tl.K) return; if (Legends.K(t, 'riposte').length) t.ripT = 3;
@@ -324,7 +327,7 @@ const Legends = {
   },
   sweep() { G.flags = []; G.holy = []; G.snares = []; G.glyphs = []; },   // another floor
   felled(p, e) {
-    if (e.decoy) return; for (const q of Legends.K(p, 'kill')) Legends.give(p, q.v); for (const q of Legends.K(p, 'spoils')) for (const o of Legends.party()) if (!o.escaped) Legends.mend(o, q.v, 1);
+    if (e.decoy) return; if (p.tl.worn) Equip.felled(p, e); for (const q of Legends.K(p, 'kill')) Legends.give(p, q.v); for (const q of Legends.K(p, 'spoils')) for (const o of Legends.party()) if (!o.escaped) Legends.mend(o, q.v, 1);
     if (!e.summoned) for (const q of Legends.K(p, 'jackpot')) if (Math.random() < q.v) spawnItem('gem', e.x, e.y);
   },
   // gold for the Fellowship
@@ -361,7 +364,7 @@ const Legends = {
   heart(p) {
     let part = p.tl && p.tl.share || 0; if (p.team === 0) for (const q of Legends.party()) if (q.graftT > 0 && q.alive) part = Math.max(part, q.graftV);   // the better of the two, never both
     const n = 20 + (p.tl && p.tl.heart || 0), L = part ? Legends.near(p, 8).filter(q => q.hp < q.maxhp) : []; if (p.hp >= p.maxhp && !L.length) return false;
-    Legends.mend(p, n, 1); for (const q of L) if (Legends.mend(q, n * part, 1)) Legends.glow(q); sfx('heart'); return true;
+    if (Legends.K(p, 'noheart').length && !L.length) return false; if (!Legends.K(p, 'noheart').length) Legends.mend(p, n, 1, true); for (const q of L) if (Legends.mend(q, n * part, 1, true)) Legends.glow(q); sfx('heart'); return true;
   },
   reviveT: q => 2 * (1 - (q && q.tl && q.tl.revive || 0)),
 

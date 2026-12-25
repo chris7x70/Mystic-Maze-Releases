@@ -30,18 +30,23 @@ function fighterSide(c) {
   return (s, y) => { const p = hero(), m = Fellow.entry(p, c), b = Fellow.bonus(p, c);
     stand(s, c, y + 16); sideText(s, cname(c), y + 116, s.l, 1); sideText(s, 'LEVEL ' + m.level, y + 136, s.gold, 1);
     sideText(s, Fellow.maxhp(p, c) / 20 + ' HEARTS', y + 164, s.l, 1); sideText(s, '+' + Math.round(b.dmg * 100) + '% DAMAGE', y + 184, s.l, 1); sideText(s, Math.round(b.dr * 100) + '% LESS HARM', y + 204, s.l, 1);
-    ['weapon', 'armor', 'amulet'].forEach((slot, i) => { const g = gearById(m.gear[slot]), x = SX - 66 + i * 66; plate(x - 28, y + 232, 56, 56, g ? s.gold : s.stone, s.d); gearIcon(s, slot, x, y + 260, g ? s.l : s.stone); }); };
+    SLOTS.forEach((slot, i) => { const g = gearById(m.gear[slot]), x = SX - 75 + (i % 4) * 50, yy = y + 230 + (i >> 2) * 48; plate(x - 22, yy, 44, 44, g ? Equip.rarity(g).c : s.stone, s.d); gearIcon(s, slot, x, yy + 22, g ? Equip.rarity(g).c : s.stone, .75); }); };
 }
 function gearIcon(s, slot, x, y, col, k) {
   k = k || 1; const r = (dx, dy, w, h, c) => rectF(c || col, x + dx * k, y + dy * k, w * k, h * k);
   if (slot === 'weapon') { r(-3, -20, 6, 28); r(-1, -23, 2, 3); r(-12, 8, 24, 5); r(-2, 13, 4, 8); r(-4, 20, 8, 3); }
   else if (slot === 'armor') { r(-18, -18, 12, 12); r(6, -18, 12, 12); r(-12, -14, 24, 34); r(-4, -18, 8, 6, s.d); r(-2, -6, 4, 18, s.d); }
+  else if (slot === 'helmet') { r(-12, -18, 24, 8); r(-16, -10, 32, 22); r(-10, -2, 20, 5, s.d); r(-3, 3, 6, 9, s.d); r(-3, -22, 6, 5); }
+  else if (slot === 'gloves') { r(-12, -4, 24, 18); r(-12, -18, 5, 15); r(-5, -20, 5, 17); r(2, -18, 5, 15); r(9, -12, 5, 12); r(-10, 16, 20, 5); }
+  else if (slot === 'boots') { r(-12, -20, 13, 28); r(-12, 8, 26, 9); r(-14, 17, 30, 4); r(-12, -14, 13, 3, s.d); }
+  else if (slot === 'ring') { r(-12, -4, 24, 5); r(-14, 0, 6, 14); r(8, 0, 6, 14); r(-10, 13, 20, 6); r(-6, -18, 12, 12); r(-3, -15, 5, 5, s.d); }
+  else if (slot === 'relic') { r(-4, -20, 8, 6); r(-12, -14, 24, 6); r(-14, -8, 28, 18); r(-6, -5, 12, 12, s.d); r(-2, -2, 4, 6); r(-10, 10, 20, 4); r(-14, 14, 28, 5); }
   else { r(-14, -20, 3, 16); r(11, -20, 3, 16); r(-11, -6, 6, 6); r(5, -6, 6, 6); r(-8, 0, 16, 18); r(-4, 4, 8, 8, s.d); }
 }
 function itemSide(g, under) {
   return (s, y) => { if (!g) return emptySide(s, y);
     glow(SX, y + 88, 90, s.m, .5); plate(SX - 62, y + 26, 124, 124, s.gold, s.d); gearIcon(s, g.slot, SX, y + 88, s.l, 2);
-    sideText(s, g.name, y + 164, s.l, 2); pips(s, g.tier, 6, y + 208); sideText(s, fxText(g.fx), y + 240, s.gold, 3); if (under) sideText(s, under, y + 304, s.dim, 2); };
+    sideText(s, g.name, y + 164, s.l, 2); sideText(s, Equip.rarity(g).n + ' ' + g.slot.toUpperCase(), y + 206, Equip.rarity(g).c, 1); let yy = y + 228; for (const t of Equip.lines(g)) for (const l of wrap1(t, 210)) { if (yy < y + 298) T2(l, SX, yy, s.gold, 1, s.pal, 'c'); yy += 12; } if (under) sideText(s, under, y + 304, s.dim, 2); };
 }
 const emptySide = (s, y) => { plate(SX - 62, y + 60, 124, 100, s.stone, s.d); rectF(s.gold, SX - 40, y + 96, 80, 8); rectF(s.stone, SX - 44, y + 104, 88, 44); rectF(s.gold, SX - 7, y + 104, 14, 16); sideText(s, 'TREASURE AND TRADE', y + 184, s.dim, 2); };
 function partySide(s, y) {
@@ -132,19 +137,19 @@ function armoryPage() {
 }
 function outfitPage(c) {
   const p = hero(), m = Fellow.entry(p, c), F = p.fw;
-  const worn = ['weapon', 'armor', 'amulet'].map(slot => { const g = gearById(m.gear[slot]); return [slot.toUpperCase() + ': ' + (g ? g.name + ' ' + ROMAN[g.tier] : '-'), g ? fxText(g.fx) + '  - A TO REMOVE' : 'EMPTY', () => { Fellow.unequip(p, c, slot); sfx('menu'); }]; });
-  const own = F.inv.map((id, i) => [id, i]).filter(([id]) => { const g = gearById(id); return g.only === undefined || g.only === c; }).map(([id, i]) => { const g = gearById(id); return ['EQUIP ' + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { Fellow.equip(p, c, i); sfx('equip'); }]; });
+  const worn = SLOTS.map(slot => { const g = gearById(m.gear[slot]); return [slot.toUpperCase() + ': ' + (g ? g.name : '-'), g ? Equip.rarity(g).n + ', ' + Equip.brief(g) + '  - A TO REMOVE' : 'EMPTY', () => { Fellow.unequip(p, c, slot); sfx('menu'); }]; });
+  const own = vaultOf(F).filter(o => Fellow.fits(o.g, c)).map(({ g, i }) => ['EQUIP ' + g.name, Equip.rarity(g).n + ' ' + g.slot.toUpperCase() + ', ' + Equip.brief(g), () => { Fellow.equip(p, c, i); sfx('equip'); }]);
   return { side: fighterSide(c), title: cname(c), info: [own.length ? 'PICK AN ITEM FROM THE VAULT TO WEAR IT' : 'NOTHING IN THE VAULT FITS. BUY OR FIND EQUIPMENT.'], rows: worn.concat(own, [backRow()]) };
 }
 function merchantPage() {
   const p = hero();
   const pick = Fellow.stock(p)[U.camp ? U.camp.cur : 0];
-  return { side: itemSide(pick, pick && (p.fw.bank >= pick.price ? 'PRICE ' + pick.price : 'YOU NEED ' + (pick.price - p.fw.bank) + ' MORE GOLD')), title: 'MERCHANT', info: ['YOUR GOLD: ' + p.fw.bank, 'THE SHELVES CHANGE AFTER EVERY EXPEDITION'], rows: Fellow.stock(p).map(g => [g.name + ' ' + ROMAN[g.tier] + '  -  ' + g.price + ' GOLD', g.slot.toUpperCase() + ': ' + fxText(g.fx), () => { sfx(Fellow.buy(p, g.id) ? 'buy' : 'denied'); }]).concat([backRow()]) };
+  return { side: itemSide(pick, pick && (p.fw.bank >= pick.price ? 'PRICE ' + pick.price : 'YOU NEED ' + (pick.price - p.fw.bank) + ' MORE GOLD')), title: 'MERCHANT', info: ['YOUR GOLD: ' + p.fw.bank, 'THE SHELVES CHANGE AFTER EVERY EXPEDITION'], rows: Fellow.stock(p).map(g => [g.name + '  -  ' + g.price + ' GOLD', Equip.rarity(g).n + ' ' + g.slot.toUpperCase() + ': ' + Equip.text(g), () => { sfx(Fellow.buy(p, g.id) ? 'buy' : 'denied'); }]).concat([backRow()]) };
 }
 function vaultPage() {
   const p = hero(), F = p.fw;
-  const held = gearById(F.inv[U.camp ? U.camp.cur : 0]);
-  return { side: itemSide(held, held && 'SELLS FOR ' + Math.floor((held.price || 1000) / 3)), title: 'TREASURE VAULT', info: ['YOUR GOLD: ' + F.bank, F.inv.length ? 'PRESS A TWICE TO SELL AN ITEM' : 'THE VAULT IS EMPTY'], rows: F.inv.map((id, i) => { const g = gearById(id), armed = U.sell === i; return [(armed ? 'SELL FOR ' + Math.floor((g.price || 1000) / 3) + '? ' : '') + g.name + ' ' + ROMAN[g.tier], fxText(g.fx), () => { if (armed) { Fellow.sell(p, i); U.sell = -1; sfx('buy'); } else { U.sell = i; sfx('menu'); } }]; }).concat([backRow()]) };
+  const L = vaultOf(F), held = (L[U.camp ? U.camp.cur : 0] || {}).g;
+  return { side: itemSide(held, held && 'SELLS FOR ' + Fellow.value(held)), title: 'TREASURE VAULT', info: ['YOUR GOLD: ' + F.bank, F.inv.length ? 'PRESS A TWICE TO SELL AN ITEM' : 'THE VAULT IS EMPTY'], rows: L.map(({ g, i }) => { const armed = U.sell === i; return [(armed ? 'SELL FOR ' + Fellow.value(g) + '? ' : '') + g.name, Equip.rarity(g).n + ', ' + Equip.text(g), () => { if (armed) { Fellow.sell(p, i); U.sell = -1; sfx('buy'); } else { U.sell = i; sfx('menu'); } }]; }).concat([backRow()]) };
 }
 function hallPage() {
   const p = hero(), F = p.fw, T_ = F.total;

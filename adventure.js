@@ -30,7 +30,7 @@ const Adventure = {
     A.bellT = 0; A.inSanct = R.at;
     G.stageKill = (e, owner) => {
       A.kills++; G.killed++; if (e.mob) A.done.add(e.mob); const xp = QCFG.tierXP[Math.min(5, e.tier)] || 6; if (!e.summoned) { A.xp += xp; G.stageXp = A.xp; if (e.tier >= 3) A.gold += e.tier * 5; }
-      if (owner && owner.isPlayer && owner.alive && owner.life) owner.hp = Math.min(owner.maxhp, owner.hp + owner.life);
+      if (owner && owner.isPlayer && owner.alive && owner.life) Legends.mend(owner, owner.life);
       if (e.legend) { A.done.add('contract'); Adventure.fulfilled(); A.gold += 120; Adventure.drop(e.x, e.y, { k: 'gear', id: Adventure.rollGear(true) }); }
       if (e.portal) { A.done.add(e.site); const left = A.sites.filter(s => s.k === 'portal' && s.reg === e.reg && !A.done.has(s.id)).length; if (!left) Adventure.open(A.regions[e.reg].gate, 'THE LAST PORTAL FALLS. THE WAY IS OPEN!'); else Adventure.say('ONE PORTAL REMAINS'); }
     };
@@ -45,7 +45,7 @@ const Adventure = {
   // what the campaign gives this warrior. Also run again after changing gear at a sanctuary
   arm(p, q) {
     const c = CLASSES[q.cls], b = Fellow.bonus(p, q.cls), k = q.maxhp ? q.hp / q.maxhp : 1;
-    q.maxhp = Fellow.maxhp(p, q.cls); q.hp = Math.max(1, Math.round(q.maxhp * k)); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen = (c.regen || 4) + b.regen; q.speed = (c.speed || 1) * (1 + b.speed); q.shieldMax = (c.shield || 100) + b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, (c.chest || .85) - b.chest); q.useBonus = b.uses; Legends.arm(p, q);
+    q.maxhp = Fellow.maxhp(p, q.cls); q.hp = Math.max(1, Math.round(q.maxhp * k)); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen = (c.regen || 4) + b.regen; q.speed = (c.speed || 1) * (1 + b.speed); q.shieldMax = (c.shield || 100) + b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, (c.chest || .85) - b.chest); q.useBonus = b.uses; q.envDr = b.env; q.res = b.res; Legends.arm(p, q);
   },
   stand(ps, s) { ps.slice(0, 3).forEach((q, i) => { q.x = q.px = q.safeX = (s.mx + [0, -1, 1][i]) * TS + 8; q.y = q.py = q.safeY = (s.my + 1) * TS + 8; q.dir = 0; q.aiPath = null; q.plan = null; }); },
 
@@ -231,7 +231,7 @@ const Adventure = {
     if (A.pack.length >= ADV.pack) { if (!p.ai && !(A.fullT > G.time)) { A.fullT = G.time + 2; say('BACKPACK FULL'); sfx('denied'); } return false; }
     A.pack.push(q); sfx('pick'); say(Adventure.label(q)); return true;
   },
-  sprite(it) { const q = it.q, pal = G.pal; if (q.k === 'key') return Spr.get('key', pal, { k: q.label === 'SILVER KEY' ? 'gold' : 'mystic' }); if (q.k === 'shard') return Spr.get('mstone', pal, { f: Math.floor(G.time * 7) % 4 }); if (q.k === 'relic') return Spr.get('relic', pal); const g = gearById(q.id), s = g ? g.slot : 'armor'; return s === 'weapon' ? Spr.get('wicon', pal, { w: 'sword' }) : s === 'armor' ? Spr.get('rune', pal, { k: 'shield' }) : Spr.get('gem', pal); },
+  sprite(it) { const q = it.q, pal = G.pal; if (q.k === 'key') return Spr.get('key', pal, { k: q.label === 'SILVER KEY' ? 'gold' : 'mystic' }); if (q.k === 'shard') return Spr.get('mstone', pal, { f: Math.floor(G.time * 7) % 4 }); if (q.k === 'relic') return Spr.get('relic', pal); const g = gearById(q.id), s = !g || ['helmet', 'gloves', 'boots'].includes(g.slot) ? 'armor' : g.slot; return s === 'weapon' ? Spr.get('wicon', pal, { w: 'sword' }) : s === 'armor' ? Spr.get('rune', pal, { k: 'shield' }) : Spr.get('gem', pal); },
 
   // ---------- sanctuaries: everything carried becomes yours, wounds close, the road is saved ----------
   bank(reg) {
@@ -290,7 +290,7 @@ const Adventure = {
     const A = G.adv, at = U.camp ? U.camp.cur : 0, held = A.pack[at];
     return { title: 'BACKPACK  ' + A.pack.length + ' OF ' + ADV.pack, side: (s, y) => held && held.k === 'gear' ? itemSide(gearById(held.id), 'NOT YET SECURED')(s, y) : held ? sideText(s, held.name + ' - WORTH ' + held.gold + ' GOLD AT A SANCTUARY', y + 60, s.l, 6) : emptySide(s, y),
       info: ['CARRIED: ' + A.gold + ' GOLD.  SECURED: ' + A.run.gold + ' GOLD, ' + A.run.items + ' ITEMS', 'REACH A SANCTUARY TO KEEP WHAT YOU CARRY'],
-      rows: A.pack.map((q, i) => [(U.dropAsk === i ? 'DROP IT?  ' : '') + Adventure.label(q), q.k === 'gear' ? fxText(gearById(q.id).fx) : 'TREASURE, ' + q.gold + ' GOLD', () => { if (U.dropAsk !== i) { U.dropAsk = i; sfx('menu'); return; } U.dropAsk = -1; A.pack.splice(i, 1); const l = Adventure.lead(), it = Adventure.drop(l.x, l.y, q); it.wait = G.time + 4; sfx('menu'); }]).concat([['CONTINUE', '', Adventure.close]]) };
+      rows: A.pack.map((q, i) => [(U.dropAsk === i ? 'DROP IT?  ' : '') + Adventure.label(q), q.k === 'gear' ? Equip.text(gearById(q.id)) : 'TREASURE, ' + q.gold + ' GOLD', () => { if (U.dropAsk !== i) { U.dropAsk = i; sfx('menu'); return; } U.dropAsk = -1; A.pack.splice(i, 1); const l = Adventure.lead(), it = Adventure.drop(l.x, l.y, q); it.wait = G.time + 4; sfx('menu'); }]).concat([['CONTINUE', '', Adventure.close]]) };
   },
   openAltar() { U.retreat = 0; Adventure.page(Adventure.altarPage); },
   altarPage() {

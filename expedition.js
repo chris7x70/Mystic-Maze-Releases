@@ -65,7 +65,7 @@ const Expedition = {
     G.players = [];
     party.forEach((cls, i) => {
       const b = Fellow.bonus(p, cls), q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
-      q.team = 0; q.maxhp = Fellow.maxhp(p, cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.aiSkill = .95; Legends.arm(p, q); if (G.runes && R.power) q.power = Math.min(CFG.power.carry, R.power[i] || 0);   // a little of the last stage's power comes along
+      q.team = 0; q.maxhp = Fellow.maxhp(p, cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.envDr = b.env; q.res = b.res; q.aiSkill = .95; Legends.arm(p, q); Equip.begin(q); if (G.runes && R.power) q.power = Math.min(CFG.power.carry, R.power[i] || 0);   // a little of the last stage's power comes along
       q.x = q.safeX = (STARTS[0].x + (i === 2 ? 0 : i)) * TS + 8; q.y = q.safeY = (STARTS[0].y + (i === 2 ? 1 : 0)) * TS + 8;
       G.players.push(q);
     });
@@ -101,7 +101,7 @@ const Expedition = {
       if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e);
       G.killed++; if (e.quarry) G.goal.have = 1;
       const xp = QCFG.tierXP[Math.min(5, e.tier)] || 6; G.stageXp = (G.stageXp || 0) + (e.summoned ? 0 : xp);
-      if (owner && owner.isPlayer && owner.team === 0 && owner.alive) { if (owner.life) owner.hp = Math.min(owner.maxhp, owner.hp + owner.life); }
+      if (owner && owner.isPlayer && owner.team === 0 && owner.alive) { if (owner.life) Legends.mend(owner, owner.life); }
       if (e.tier >= 3 && !e.summoned) G.stageGold += e.tier * 4;
     };
     announce('STAGE ' + (n + 1) + ': ' + O.name, 3.5);
@@ -175,7 +175,7 @@ const Expedition = {
       const g = GOALS[cls]; if (!m.goal && m[g[2]] >= g[3]) { m.goal = 1; F.inv.push('L' + cls); F.total.legend++; rep.goals.push(g[4]); }
     });
     const hm = Fellow.entry(p, p.cls); p.level = hm.level; p.xp = hm.xp; p.sp = hm.sp; p.stats.kills += G.killed; p.stats.matches++;
-    if (win && (S.type === 'boss' || S.type === 'guardian' || Math.random() < .25)) { const id = Fellow.loot(p, S.type === 'boss'); R.loot.push(id); rep.loot.push(gearById(id).name); }
+    if (win) { const big = S.type === 'boss' || S.type === 'guardian'; for (let i = big ? 2 : Math.random() < .6 ? 1 : 0; i > 0; i--) { const id = Fellow.loot(p, big); R.loot.push(id); rep.loot.push(gearById(id).name); } }   // two pieces from a boss or a Guardian
     if (win) for (let i = 0; i < (G.stageFind || 0); i++) { const id = Fellow.loot(p, false); R.loot.push(id); rep.loot.push(gearById(id).name); }   // carried by a Guardian of the seals
     if (win && G.rush && G.rush.best >= 0) { const id = Vaults.prize(p, G.rush.best); R.loot.push(id); rep.loot.push(gearById(id).name); }   // from the best chest the Fellowship opened
     if (win) R.stage++;

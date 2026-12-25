@@ -230,7 +230,7 @@ function hitTiles(e, tiles, dmg) {
   const B = e.b;
   for (const [a, b] of tiles) for (const p of G.players) if (p.alive && !p.escaped && tx(p) === a && ty(p) === b) {
     if (hurt(p, dmg, e.x, e.y, null, 'melee')) {
-      if (B.poisonHit) p.poison = 3; if (B.slowHit) p.slow = 2.5;
+      if (B.poisonHit) p.poison = 3 * (1 - (p.res || 0)); if (B.slowHit) p.slow = 2.5 * (1 - (p.res || 0));
       if (B.drain && !e.drained) { e.drained = 1; e.hp = Math.min(e.maxhp, e.hp + 12); floatText(e.x, e.y - 12, '+1', 2); }
       if (B.at === 'punch') { const nx = a + DX[e.dir], ny = b + DY[e.dir]; if (!solidT(nx, ny)) { p.x = nx * TS + 8; p.y = ny * TS + 8; } }
     }
