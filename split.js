@@ -17,8 +17,8 @@ function drawSplit() {
     splitCam(cam, p, z, pw, ph); G.me = G.follow = p.id;   // what is hidden, aimed and pointed at is this player's own view
     try {
       drawField(z, Math.round(cam.x), Math.round(cam.y), x, OY, pw, ph);
-      c.save(); c.beginPath(); c.rect(x, 0, pw, VH); c.clip(); c.translate(x + pw / 2 - VW / 2, 0); drawModeHUD(); c.restore();
-      if (!p.alive || p.escaped || p.out) { const t = p.escaped ? 'ESCAPED' : p.out ? 'OUT' : 'BACK IN ' + Math.ceil(p.respawnT), w = textW(t, 3) + 28; box(x + (pw - w) / 2, OY + ph / 2 - 20, w, 40, pal); T2(t, x + pw / 2, OY + ph / 2 - 10, 2, 3, pal, 'c'); }
+      c.save(); c.beginPath(); c.rect(x, 0, pw, VH); c.clip(); c.translate(x + pw / 2 - VW / 2, 0); if (G.stage) drawStageLine(); else drawModeHUD(); c.restore();
+      if (!p.alive || p.escaped || p.out) { const t = p.escaped ? 'ESCAPED' : p.out ? 'OUT' : G.stage ? 'FALLEN' : 'BACK IN ' + Math.ceil(p.respawnT), w = textW(t, 3) + 28; box(x + (pw - w) / 2, OY + ph / 2 - 20, w, 40, pal); T2(t, x + pw / 2, OY + ph / 2 - 10, 2, 3, pal, 'c'); }
     } finally { G.me = me; G.follow = follow; }
   }
   rectF(pal[0], pw, OY, SPLIT.GAP, ph); rectF(pal[2], pw + 1, OY, SPLIT.GAP - 2, ph);
@@ -32,9 +32,10 @@ function drawSplitHUD() {
   rectF(pal[0], 0, 0, W, HUDH); rectF(pal[1], 0, HUDH - 3, W, 1); rectF(pal[2], 0, HUDH - 2, W, 1);
   drawCard(a, 4, 6, true); drawCard(b, W - CARD_W - 4, 6, true);
   const left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)), low = left <= 30 && Math.floor(G.time * 3) % 2, m = MODES.find(q => q.id === G.mode);
-  hudBox(W / 2 - 80, 6, 160, 50, pal, true); if (m) T2(m.name, W / 2, 12, 2, 1, pal, 'c');
+  hudBox(W / 2 - 80, 6, 160, 50, pal, true); const top = G.stage ? OBJ[G.stage.type].name : m ? m.name : ''; if (top) T2(top, W / 2, 12, 2, 1, pal, 'c');
   T2(Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), W / 2, 25, low ? 1 : 2, 3, pal, 'c');
-  G.players.filter(p => !G.split.includes(p.id)).slice(0, 2).forEach((p, i) => {   // the two rivals: name, score and health
+  if (G.stage) { const x = W / 2 + 90, Q = G.goal; T2('STAGE ' + (Expedition.hero.fw.run ? Expedition.hero.fw.run.stage + 1 : STAGES) + ' OF ' + STAGES, x, 13, 1, 1, pal); T2(Q.need > 1 ? Math.min(Q.have, Q.need) + '/' + Q.need : ORDERS[G.order], x, 28, 2, 2, pal); hudBar(x, 46, 104, 7, Q.need ? Q.have / Q.need : 0, pal[2], pal); }
+  G.players.filter(p => !G.split.includes(p.id) && !(G.stage && p.team !== 0)).slice(0, 2).forEach((p, i) => {   // the two rivals, or the third of the Fellowship: name, score and health
     const x = i ? W / 2 + 90 : W / 2 - 80 - 10 - 104; hudBadge(p, x, 12, pal); T2(cname(p.cls).slice(0, 12), x + 21, 13, 1, 1, pal);
     T2(String(hudScore(p)), x, 28, 2, 2, pal); hudBar(x, 46, 104, 7, p.alive ? p.hp / p.maxhp : 0, G.pcolors ? PCOL[p.id] : pal[2], pal);
   });

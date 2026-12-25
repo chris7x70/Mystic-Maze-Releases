@@ -143,7 +143,7 @@ function drawFullHUD() { drawFullTop(); if (OY === HUD_TOP && VH > AH * TS + HUD
 
 // quest: click a warrior's card to take control of them; click the stage card to change the order
 cv.addEventListener('pointerdown', e => {
-  if (U.screen !== 'game' || !G || !G.stage || !hudFull()) return;
+  if (U.screen !== 'game' || !G || !G.stage || !hudFull() || splitOn()) return;
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
   const row = y > hudBottomY() ? 1 : y < HUDH ? 0 : -1; if (row < 0 || x > 304 && x < 464) return;
   const i = row * 2 + (x > 384 ? 1 : 0);

@@ -202,7 +202,10 @@ function drawPartyHUD() {
     rectF(pal[0], x + 6, 26, 138, 3); rectF(pal[2], x + 7, 27, Math.round(136 * p.mana / 100), 1);
   });
   T2('ORDER', 620, 3, 1, 1, pal); T2(ORDERS[G.order], 620, 13, 2, 2, pal); orderPix(ORDERS[G.order], 706, 8, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h));
-  const Q = G.goal, O = OBJ[G.stage.type], line = G.online && !G.adv ? (Q.need > 1 ? 'MONSTERS ' + Q.have + ' OF ' + Q.need : 'THE GRIM REAPER') : G.adv ? Adventure.objective() : G.seals ? '' : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
+  drawStageLine();
+}
+function drawStageLine() {
+  const pal = G.pal, Q = G.goal, O = OBJ[G.stage.type], line = G.online && !G.adv ? (Q.need > 1 ? 'MONSTERS ' + Q.have + ' OF ' + Q.need : 'THE GRIM REAPER') : G.adv ? Adventure.objective() : G.seals ? '' : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
   if (G.rush) return Vaults.hud(G.players[G.me]); if (G.hunt) return Hunter.hud(G.players[G.me]); if (G.seals) return Seals.hud(G.players[G.me]); rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
 }
 function drawStageGround() {
@@ -214,5 +217,5 @@ cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
   if (U.screen === 'camp' && !Backup.open && !Cloud.open) { const C = U.camp, pg = C.make(), row = campLayout(pg, Math.min(C.cur, pg.rows.length - 1)).vis.find(r => y >= r.y && y < r.y + r.h);
     if (row && x > PAGE.x && x < PAGE.x + (pg.side || pg.art !== undefined ? 440 : PAGE.w)) { Sfx.unlock(); C.cur = row.i; pg.rows[row.i][2](); } }
-  else if (U.screen === 'game' && G && G.stage && y < HUDH && !hudFull()) { if (x > 600) Expedition.order(); else { const i = [0, 160, 458].findIndex(a => x >= a && x < a + 150); if (i >= 0) Expedition.take(i); } }
+  else if (U.screen === 'game' && G && G.stage && y < HUDH && !hudFull() && !splitOn()) { if (x > 600) Expedition.order(); else { const i = [0, 160, 458].findIndex(a => x >= a && x < a + 150); if (i >= 0) Expedition.take(i); } }
 });

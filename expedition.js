@@ -119,16 +119,16 @@ const Expedition = {
       p.revT = near ? (p.revT || 0) + dt : Math.max(0, (p.revT || 0) - dt * 2);
       if (p.revT >= (p.revNeed || 2)) { p.revived = (p.revived || 0) + 1; Expedition.raise(p, .4, 'REVIVED!'); }
     }
-    if (!G.players[G.me].alive && alive.length) Expedition.take(G.players.indexOf(alive[0]));
+    if (!G.players[G.me].alive) { const q = alive.find(a => !a.friend); if (q) Expedition.take(G.players.indexOf(q)); }
   },
   // runs after every simulation step of a stage
   tick(dt) {
     const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
     Expedition.care(dt, party, alive);
     // a companion never walks off with the key: it passes to whoever you control
-    if (!G.rush) for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
+    if (!G.rush) for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && !p.friend && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
     // relics pass to whoever you control, just as the key does
-    for (const p of party) if (p.relic && p !== G.players[G.me] && G.players[G.me].alive && !G.players[G.me].relic) { G.players[G.me].relic = 1; p.relic = 0; }
+    for (const p of party) if (p.relic && p !== G.players[G.me] && !p.friend && G.players[G.me].alive && !G.players[G.me].relic) { G.players[G.me].relic = 1; p.relic = 0; }
     if (S.mods.includes('famine')) G.items = G.items.filter(i => i.type !== 'heart');
     switch (S.type) {
       case 'treasure': Vaults.tick(dt); Q.have = Vaults.banked(); if (Q.have >= Q.need && !G.rush.met) { G.rush.met = true; sfx('win'); announce('GOAL MET! KEEP LOOTING OR FINISH IN THE MENU', 4); } break;
@@ -154,7 +154,7 @@ const Expedition = {
   },
   // hand control to another living member of the party
   take(i) {
-    const q = G.players[i]; if (!q || q.team !== 0 || !q.alive || i === G.me) return false;
+    const q = G.players[i]; if (!q || q.team !== 0 || !q.alive || i === G.me || q.friend) return false;
     const old = G.players[G.me]; old.holdX = tx(old); old.holdY = ty(old); old.ai = true; old.plan = null; old.aiPath = null; old.aiT = 0; old.holdT = 0;
     q.ai = false; q.plan = null; q.aiPath = null; G.me = i; G.holdAt = null; floatText(q.x, q.y - 20, CLASSES[q.cls].name, 2); sfx('menu'); return true;
   },
