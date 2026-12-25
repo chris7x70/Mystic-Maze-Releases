@@ -3,7 +3,7 @@
 // Devices never stream video. A tiny relay (PC: launcher/lan-relay.js, Android: LanServer.java) passes text between them.
 const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player', split: true, duo: false, pad: false };
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net11' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net12' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
@@ -16,7 +16,7 @@ function lanPack() {
     time: G.time, bonusTime: G.bonusTime, lost: !!G.lost, failed: !!G.failed, overtime: !!G.overtime, wave: G.wave, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
     players: G.players, enemies: G.enemies, items: G.items, projs: G.projs, fx: G.fx, fires: G.fires, orbs: G.orbs, drops: G.drops, minions: G.minions, fields: G.fields, mines: G.mines, warns: G.warns, wards: G.wards,
     traps: G.W.traps, chests: G.W.chests, spawners: G.W.spawners, secrets: G.W.secrets, tiles,
-    seals: G.seals, rush: G.rush, hunt: G.hunt, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
+    seals: G.seals, rush: G.rush, hunt: G.hunt, jail: G.jail, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
   };
   return JSON.stringify(s, function (k, v) {
     if (SKIP[k] || (k === 'move' && v && v.mv)) return undefined;   // a boss's planned attack stays on the host
@@ -40,6 +40,7 @@ function lanApply(s) {
   const was = G.lanTiles || [], now = G.lanTiles = s.tiles.filter((v, i) => i % 2 === 0), still = new Set(now); if (LAN.base) for (const at of was) if (!still.has(at) && G.t[at] !== LAN.base[at]) setTile(at % MW, (at / MW) | 0, LAN.base[at]);   // back to how the maze began, such as a gate that opened again
   for (let i = 0; i < s.tiles.length; i += 2) if (G.t[s.tiles[i]] !== s.tiles[i + 1]) { const at = s.tiles[i]; setTile(at % MW, (at / MW) | 0, s.tiles[i + 1]); }
   if (s.rush) G.rush = s.rush; if (s.hunt) { const kept = G.hunt && G.hunt.kept; G.hunt = s.hunt; if (kept) G.hunt.kept = kept; }
+  if (s.jail) { const was = G.jail && G.jail.men; G.jail = s.jail; if (s.jail.exit) G.W.exit = s.jail.exit; s.jail.men.forEach((m, i) => { m.nx = m.x; m.ny = m.y; if (was && was[i] && m.st === 1) { m.x = was[i].x; m.y = was[i].y; } }); }
   if (s.seals) { G.seals = s.seals; if (s.seals.exit) G.W.exit = s.seals.exit; } if (redraw) G.redrawAll();
   for (const k of ['lost', 'failed', 'overtime', 'wave', 'time', 'bonusTime', 'over', 'endT', 'frenzy', 'shake', 'banner', 'paused']) G[k] = s[k];
   G.winner = s.winner === null ? null : P[s.winner]; G.ranking = s.ranking ? s.ranking.map(i => P[i]) : undefined; if (G.hunt && G.hunt.result && !G.hunt.kept) Hunter.keep();   // this device keeps what its own player caught
@@ -48,7 +49,7 @@ function lanApply(s) {
 const PADKEYS = ['x', 'y', 'dir', 'hp', 'maxhp', 'mana', 'alive', 'escaped', 'out', 'respawnT', 'weapons', 'wi', 'uses', 'power', 'boots', 'rangeB', 'score', 'ms', 'key', 'stones', 'aw', 'shieldE', 'shieldMax', 'shieldBreak', 'charge', 'sCharge', 'cd', 'gCd', 'xtal', 'aimT', 'pouch', 'bank'];
 function lanPadCard(p) { const o = {}; for (const k of PADKEYS) if (p[k] !== undefined && typeof p[k] !== 'function') o[k] = typeof p[k] === 'number' ? Math.round(p[k] * 100) / 100 : p[k]; if (o.aw) o.aw = { t: Math.round((p.aw.t || 0) * 10) / 10, used: !!p.aw.used }; return o; }
 function lanSmooth() {
-  for (const list of [G.players, G.enemies, G.projs, G.minions]) for (const e of list) {
+  for (const list of [G.players, G.enemies, G.projs, G.minions, G.jail ? G.jail.men : []]) for (const e of list) {
     if (e.nx === undefined) continue; const dx = e.nx - e.x, dy = e.ny - e.y;
     if (Math.abs(dx) > 40 || Math.abs(dy) > 40) { if (e.isPlayer && e.alive) NET.jump(); e.x = e.nx; e.y = e.ny; } else { e.x += dx * .45; e.y += dy * .45; }
   }

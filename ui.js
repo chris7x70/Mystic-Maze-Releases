@@ -109,9 +109,9 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   for (const p of G.players) if (p !== me && p.alive && !p.escaped && !(G.seals && p.key === 'mystic' && !G.coop)) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
   if (G.hunt) for (const q of Hunter.marks()) targets.push([q[0], q[1], pal[2], fl]);
   if (G.rush) for (const q of Vaults.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
+  if (G.jail) for (const q of Jail.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.seals) for (const q of Seals.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
-  if (G.stage && G.stage.type === 'escape') targets.push([G.W.exit.x * TS + 8, G.W.exit.y * TS + 8, pal[2], fl]);
   if (G.W.shrine && G.players[G.follow !== undefined ? G.follow : G.me || 0].relic) targets.push([G.W.shrine[0] * TS + 8, G.W.shrine[1] * TS + 8, pal[2], 1]);
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
   if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
@@ -185,8 +185,9 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   const ents = [];
   for (const e of G.enemies) if (see(tx(e), ty(e))) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
   if (G.rush) G.rush.vaults.forEach((v, i) => { if (v.open) ents.push({ hoard: i + 1, y: v.cy * TS + 8 }); });
+  if (G.jail) { G.jail.cells.forEach((q, i) => ents.push({ cell: i + 1, y: q.y * TS + 8 })); G.jail.men.forEach(m => { if (m.st === 1 || m.st === 2) ents.push({ man: m, y: m.y - .1 }); }); }
   if (G.seals) G.seals.pillars.forEach((q, i) => ents.push({ pillar: i + 1, y: q.y * TS - 9 })); for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
-  for (const e of ents) e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
+  for (const e of ents) e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.cell ? Jail.cage(e.cell - 1) : e.man ? Jail.captive(e.man) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
   for (const q of G.projs) drawProj(q);
   // auto lock-on: brackets around the foe your next blow goes to; a pinned one gets a mark overhead as well
@@ -690,13 +691,13 @@ function drawResults() {
   const pal = G.pal; box(114, 90, 540, 380, pal);
   T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
   const w = G.winner; const up = G.players.filter(p => p.alive).length;
-  T2((G.failed ? (G.mode === 'key' ? 'NOBODY ESCAPED' : G.mode === 'portal' ? 'SIEGE FAILED: ' + G.enemies.filter(e => e.portal).length + ' PORTALS STAND' : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
+  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.mode === 'portal' ? 'SIEGE FAILED: ' + G.enemies.filter(e => e.portal).length + ' PORTALS STAND' : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
     rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? PCOL[p.id] : pal[2], 144, y, 16, 16);
     T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
-    if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
+    if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else if (G.jail) T2(Jail.result(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
   });
   if (G.quest && QuestSession.cur) { const S = QuestSession.cur; T2('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 418, 2, 1, pal, 'c'); }
   else if (U.post) T2(U.post, VW / 2, 418, 2, 1, pal, 'c');
@@ -735,7 +736,7 @@ function musicTick(dt) {
       const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < (e.lurk ? 5 : 11) * TS));
       const alive = G.players.filter(p => !p.out).length;
       if (G.mode === 'last' && alive <= 2) st = 'showdown';
-      else if (G.seals && G.seals.act === 3) st = 'escape'; else if (boss) st = 'boss';
+      else if (G.seals && G.seals.act === 3 || G.jail && G.jail.run >= 0) st = 'escape'; else if (boss) st = 'boss';
       else if (left < 40 && G.mode !== 'last' || G.seals && G.seals.act === 3) st = 'escape';
       else if (near(6)) { st = 'combat'; comUntil = G.time + 5; }
       else if (G.time < comUntil) st = 'combat';

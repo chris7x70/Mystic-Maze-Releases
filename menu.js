@@ -3,7 +3,7 @@
 // Only navigation lives here; every destination is a screen that already existed.
 const QUICK = {
   diff: [['EASY', .25], ['NORMAL', null], ['HARD', 1.05]],   // null = the usual mix of CPU skill
-  rounds: [1, 3, 5, 8], time: [3, 5, 8],
+  rounds: [1, 3, 5, 9], time: [3, 5, 8],
   d: 1, r: 0, t: 1, cur: 5
 };
 const quickStore = () => { try { localStorage.setItem('mm_quick', JSON.stringify({ mode: U.mode, world: U.world, d: QUICK.d, r: QUICK.r, t: QUICK.t, cls: U.sel, cos: U.cos, pcolors: U.pcolors })); } catch (e) { } };
@@ -79,7 +79,7 @@ function updateQuick() {
 }
 // start (or restart for the next round) a Quick Match with the chosen rules
 function startQuick(next) {
-  if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === 8 ? mrand.shuffle(MODES.map(m => m.id)) : null, worlds: mrand.shuffle(WORLDS.map((w, i) => i)), roster: null, gain: [0, 0, 0, 0] };
+  if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === MODES.length ? mrand.shuffle(MODES.map(m => m.id)) : null, worlds: mrand.shuffle(WORLDS.map((w, i) => i)), roster: null, gain: [0, 0, 0, 0] };
   const s = U.series;
   quickStore(); startMatch(Object.assign({ quick: true, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.roster ? { roster: s.roster } : {}, s.order ? { mode: s.order[s.r - 1], world: s.worlds[s.r - 1] } : {}));
   if (!s.roster) s.roster = G.players.map(p => ({ cls: p.cls, cos: p.cos }));

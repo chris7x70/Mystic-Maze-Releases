@@ -1,5 +1,5 @@
 'use strict';
-// ===== The eight core modes: maze profile, setup, rules, scoring and CPU goals for each =====
+// ===== The nine core modes: maze profile, setup, rules, scoring and CPU goals for each =====
 const BOUNTY = { rat: 10, bat: 10, blob: 10, skeleton: 20, zombie: 20, gremlin: 20, wolf: 30, spider: 30, snake: 30, mummy: 50, ghost: 50, gargoyle: 50, vampire: 80, warlock: 80, yeti: 80, troll: 120, golem: 120, minotaur: 120, dragon: 200, reaper: 200 };
 const PORTALKINDS = [{ name: 'UNDEAD', ids: ['skeleton', 'zombie', 'ghost'] }, { name: 'BEAST', ids: ['wolf', 'spider', 'bat'] }, { name: 'INFERNAL', ids: ['imp', 'blob'] }, { name: 'ARCANE', ids: ['warlock', 'imp', 'ghost'] }];
 BEST.portal = { name: 'PORTAL', hp: 22, atk: 0, spd: 0, tier: 3, pts: 500, sz: 1, hw: 7, det: 0, idle: 'wander', act: 'wander', at: null, spawn: 'cellar', portal: 1, slowImm: 1, freezeImm: 1 };
@@ -28,6 +28,7 @@ function shapeWorld(W, mode, seed) {
     case 'key': open(.08, T.CRACK); open(.04, T.FLOOR); for (const [x, y] of sealSpots(r)) chamber(x, y, 1); break;   // shortcuts, many routes, a pillar in three chambers
     case 'last': open(.14, T.FLOOR); W.items = W.items.filter(it => it.type !== 'gold' || r.next() < .4); break;   // open combat lanes, lean loot
     case 'vaults': Vaults.shape(W, r); break;   // Treasure Rush: three rooms, two banks
+    case 'jail': Jail.shape(W, r); break;   // Dungeon Escape: six prison cells
     case 'rush': open(.05, T.CRACK); loot('gold', 35); loot('gem', 10);
       { const f = floors(); for (let i = 0; i < 4 && i < f.length; i++) W.chests.push({ x: f[i][0], y: f[i][1], state: 0, kind: 'normal' }); }
       W.shrines = [[12, 9], [34, 9], [12, 23], [34, 23]]; for (const [x, y] of W.shrines) chamber(x, y, 1); break;
@@ -92,6 +93,7 @@ const tileNear = (x, y, min) => { const reach = bfs(STARTS[0].x, STARTS[0].y, (a
 const RULES = {
   rush: { ms: 'BANKED', setup() { Vaults.setup(); }, kill(e) { Vaults.slain(e); }, tick(g, dt) { Vaults.tick(dt); return false; } },
   key: { setup() { noEvents(['guardian']); Seals.setup(); }, kill(e, owner) { Seals.fallen(e, owner); }, hurt(e) { Seals.hurt(e); }, tick(g, dt) { Seals.tick(dt); return false; }, hud: () => Seals.line(me()) },
+  jail: { ms: 'PRISONERS', setup() { Jail.setup(); }, kill(e) { Jail.slain(e); }, tick(g, dt) { Jail.tick(dt); return false; } },
   last: {
     setup() { noEvents(['guardian']); G.phase = 0; G.zoneT = 1; },
     // the arena closes in as the clock runs
@@ -200,15 +202,14 @@ function drawModeGround() {
   const shrine = (tx_, ty_) => { const x = tx_ * TS + 8, y = ty_ * TS + 8; rectF(pal[1], x - 20, y - 20, 40, 40); rectF(pal[0], x - 16, y - 16, 32, 32); ring(x, y, 24, pal[on ? 2 : 1]); rectF(pal[2], x - 3, y - 11, 6, 22); rectF(pal[2], x - 11, y - 3, 22, 6); };
   if (type === 'relic') { if (W.shrine) { shrine(...W.shrine); if (G.players.some(p => p.relic)) beacon(W.shrine[0] * TS + 8, W.shrine[1] * TS + 8); }
     for (const it of G.items) if (it.type === 'artifact') { const x = Math.round(it.x), y = Math.round(it.y); ring(x, y, on ? 14 : 12, pal[2]); ring(x, y, 9, pal[1]); beacon(x, y); } }
-  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground();
-  if (G.seals) Seals.ground(); else if (type === 'escape') { const x = W.exit.x * TS + 8, y = W.exit.y * TS + 8; ring(x, y, on ? 18 : 15, pal[2]); Realms.gate(W.exit.x, W.exit.y, true); beacon(x, y - 14);
-    for (const it of G.items) if (it.type === 'key' && it.k === 'mystic') { ring(Math.round(it.x), Math.round(it.y), 13, pal[2]); beacon(Math.round(it.x), Math.round(it.y)); }
-    for (const p of G.players) if (p.alive && p.key === 'mystic') ring(Math.round(p.x), Math.round(p.y), 14, pal[on ? 2 : 1]); }
+  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground(); if (G.jail) Jail.ground();
+  if (G.seals) Seals.ground();
   if (G.mode === 'last' && !G.stage && G.time / G.dur >= .72) { const [zx, zy] = arenaZone(), x0 = (23 - zx) * TS, y0 = (16 - zy) * TS, w = (zx * 2 + 1) * TS, h = (zy * 2 + 1) * TS, c = pal[on ? 2 : 1]; rectF(c, x0, y0, w, 3); rectF(c, x0, y0 + h - 3, w, 3); rectF(c, x0, y0, 3, h); rectF(c, x0 + w - 3, y0, 3, h); }
 }
 function drawModeHUD() {
   if (G.seals) { if (!G.stage || hudFull()) Seals.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.hunt) { if (!G.stage || hudFull()) Hunter.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
+  if (G.jail) { if (!G.stage || hudFull()) Jail.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.rush) { if (!G.stage || hudFull()) Vaults.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.stage || !G.rules || !G.rules.hud) return;
   const s = G.rules.hud(), w = textW(s, 2) + 12; rectF(G.pal[0], (VW - w) / 2, HUDH, w, 19); T2(s, VW / 2, HUDH + 3, 2, 2, G.pal, 'c');

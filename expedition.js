@@ -13,7 +13,7 @@ const OBJ = {
   king: { family: 'relic', name: 'KING OF THE MAZE', tip: 'HOLD THE MARKED GROUND', dur: 210 },
   goblin: { family: 'rush', name: 'TREASURE GOBLIN', tip: 'CATCH THE THIEF BEFORE HE TIRES OF YOU', dur: 150 },
   champion: { family: 'last', name: 'RIVAL CHAMPION', tip: 'DEFEAT THE RIVAL WARRIOR', dur: 200 },
-  escape: { family: 'key', name: 'DUNGEON ESCAPE', tip: 'THE DUNGEON IS COLLAPSING: REACH THE EXIT', dur: 100 },
+  escape: { family: 'jail', name: 'DUNGEON ESCAPE', tip: 'FREE THREE PRISONERS AND LEAD THEM OUT', dur: 240 },
   awaken: { family: 'hunt', name: 'MYSTIC AWAKENING', tip: 'GATHER THREE STONES AND AWAKEN', dur: 210 },
   cursed: { family: 'hunt', name: 'CURSED MAZE', tip: 'HUNT THE MONSTERS UNDER A CURSE', dur: 210 },
   boss: { family: 'boss', name: 'FINAL BOSS', tip: 'DEFEAT THE LORD OF THIS WORLD', dur: 300 }
@@ -86,7 +86,7 @@ const Expedition = {
       case 'king': { const [x, y] = far(); G.kingAt = [x, y]; Q.need = 20; break; }
       case 'goblin': { const [x, y] = far(), e = spawnEnemy('gremlin', x, y, true); if (e) { e.quarry = true; e.aware = true; e.st = 'move'; e.hp = e.maxhp = Math.round(e.maxhp * (3 + n * .4)); e.spd *= .85; } break; }
       case 'champion': { const q = G.players[3], s = STARTS[3]; q.alive = true; q.out = false; q.maxhp = q.hp = Math.round(220 * G.hpMul); q.x = q.safeX = s.x * TS + 8; q.y = q.safeY = s.y * TS + 8; q.aiSkill = .9; q.dmgMul = .8; break; }
-      case 'escape': G.exitOpen = true; G.burn = O.dur; G.burnT = 3; break;
+      case 'escape': Q.need = JAIL.need; Jail.setup(true); break;
       case 'key': Seals.setup(n < 3 ? 4 : 5); break;
       case 'guardian': G.plainGuardian = true; G.sched.push([6, 'guardian']); break;
       case 'awaken': for (let i = 0; i < 4; i++) { const [x, y] = far(); tileItem('stone', x, y); } break;
@@ -98,7 +98,7 @@ const Expedition = {
     if (S.mods.includes('burning')) { G.burn = O.dur; G.burnT = 6; }
     G.sched.sort((a, b) => a[0] - b[0]);
     G.stageKill = (e, owner) => {
-      if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e);
+      if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e); if (G.jail) Jail.slain(e);
       G.killed++; if (e.quarry) G.goal.have = 1;
       const xp = QCFG.tierXP[Math.min(5, e.tier)] || 6; G.stageXp = (G.stageXp || 0) + (e.summoned ? 0 : xp);
       if (owner && owner.isPlayer && owner.team === 0 && owner.alive) { if (owner.life) Legends.mend(owner, owner.life); }
@@ -126,7 +126,7 @@ const Expedition = {
     const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
     Expedition.care(dt, party, alive);
     // a companion never walks off with the key: it passes to whoever you control
-    if (!G.rush) for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && !p.friend && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
+    if (!G.rush && !G.jail) for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && !p.friend && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
     // relics pass to whoever you control, just as the key does
     for (const p of party) if (p.relic && p !== G.players[G.me] && !p.friend && G.players[G.me].alive && !G.players[G.me].relic) { G.players[G.me].relic = 1; p.relic = 0; }
     if (S.mods.includes('famine')) G.items = G.items.filter(i => i.type !== 'heart');
@@ -142,7 +142,7 @@ const Expedition = {
       case 'champion': Q.have = G.players[3].alive ? 0 : 1; if (!G.players[3].alive) G.players[3].respawnT = 0; break;
       case 'awaken': Q.have = G.stats.awakenings ? 1 : 0; if (!G.stats.awakenings && canStone() && !G.items.some(i => i.type === 'stone') && !G.drops.some(d => d.kind === 'stone')) addDrop('stone', true); break;
       case 'key': Seals.tick(dt); if (party.some(p => p.escaped)) Q.have = 1; break;
-      case 'escape': if (G.winner || party.some(p => p.escaped)) Q.have = 1; break;
+      case 'escape': Jail.tick(dt); Q.have = G.jail.saved; break;
       case 'boss': Q.have = G.bossDown ? 1 : 0; break;
     }
     const timeUp = G.dur + G.bonusTime - G.time <= 0;
@@ -214,7 +214,7 @@ function allyThink(p) {
     const L = G.players[G.me]; if (p.holdAt !== undefined && G.time - p.holdAt > 8 && L && L.alive && L !== p && Math.hypot(L.x - p.x, L.y - p.y) > 5 * TS) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = L.x; p.y = p.py = p.safeY = L.y; p.holdAt = undefined; p.aiPath = []; p.aiT = 0; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); return; }   // wanted on a plate but lost on the way: catch up with the leader
     p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
-  if ((G.rush || G.hunt) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.hunt ? Hunter : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
+  if ((G.rush || G.hunt || G.jail) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';
   if (p.relic) { p.aiGoal = { x: G.W.shrine[0], y: G.W.shrine[1], kind: 'item' }; p.aiPath = []; let c = idx(G.W.shrine[0], G.W.shrine[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; }

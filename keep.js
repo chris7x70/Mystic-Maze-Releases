@@ -206,7 +206,7 @@ function drawPartyHUD() {
 }
 function drawStageLine() {
   const pal = G.pal, Q = G.goal, O = OBJ[G.stage.type], line = G.online && !G.adv ? (Q.need > 1 ? 'MONSTERS ' + Q.have + ' OF ' + Q.need : 'THE GRIM REAPER') : G.adv ? Adventure.objective() : G.seals ? '' : O.name + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + '/' + Q.need : ''), w = textW(line, 2) + 12;
-  if (G.rush) return Vaults.hud(G.players[G.me]); if (G.hunt) return Hunter.hud(G.players[G.me]); if (G.seals) return Seals.hud(G.players[G.me]); rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
+  if (G.rush) return Vaults.hud(G.players[G.me]); if (G.hunt) return Hunter.hud(G.players[G.me]); if (G.seals) return Seals.hud(G.players[G.me]); if (G.jail) return Jail.hud(G.players[G.me]); rectF(pal[0], (VW - w) / 2, HUDH, w, 19); T2(line, VW / 2, HUDH + 3, 2, 2, pal, 'c');
 }
 function drawStageGround() {
   if (!G.stage || G.stage.type !== 'king') return; const [x, y] = G.kingAt, pal = G.pal, on = Math.floor(G.time * 4) % 2;

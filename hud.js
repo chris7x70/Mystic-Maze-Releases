@@ -128,7 +128,7 @@ function drawFullBottom() {
   T2(G.stage && pg === 2 ? (G.online ? 'CO-OP QUEST' : G.adv ? 'ADVENTURE' : 'EXPEDITION') : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
   for (let k = 0; k < 3; k++) rectF(k === pg ? pal[2] : pal[1], 440 + k * 6, by + 6, 4, 4);
   if (pg === 0) {
-    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.rush) txt = Vaults.tip(me); else if (G.hunt) txt = Hunter.tip(me); else if (G.seals) txt = Seals.tip(me); else if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.online && !G.adv ? (Q.need > 1 ? 'DEFEAT THE MONSTERS  ' + Q.have + ' OF ' + Q.need : 'DEFEAT THE GRIM REAPER') : G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
+    let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.rush) txt = Vaults.tip(me); else if (G.hunt) txt = Hunter.tip(me); else if (G.seals) txt = Seals.tip(me); else if (G.jail) txt = Jail.tip(me); else if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.online && !G.adv ? (Q.need > 1 ? 'DEFEAT THE MONSTERS  ' + Q.have + ' OF ' + Q.need : 'DEFEAT THE GRIM REAPER') : G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
     hudWrap(txt, 26).slice(0, 4).forEach((l, i) => T2(l, cx, by + 14 + i * 8, 2, 1, pal, 'c'));
   } else if (pg === 1) {
     const rank = party.slice().sort((a, b) => hudScore(b) - hudScore(a));
