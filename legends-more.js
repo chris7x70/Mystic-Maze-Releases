@@ -161,7 +161,7 @@ function drawFriend(m) {
   const X = Math.round(m.x), Y = Math.round(m.y), f = Math.floor(G.time * 7) % 2; if (m.lx !== undefined && Math.abs(m.x - m.lx) > .1) m.flip = m.x < m.lx; m.lx = m.x; const pal = m.flash > 0 ? [G.pal[2], G.pal[0], G.pal[1]] : G.pal; if (!m.stays && m.life < 1.5 && f) return;
   if (m.look === 'wolf') { if (!m.stays) ctx.globalAlpha = .75; blit(ctx, Spr.get('m_wolf', pal, { f }), X - 8, Y - 9, !!m.flip); }
   else { ctx.globalAlpha = .7; blit(ctx, Spr.get('warrior', [pal[1], pal[2], pal[1]], { cls: FRIEND[m.look] === undefined ? 3 : FRIEND[m.look], cos: 0, dir: 1, frame: f }), X - 8, Y - 11, !!m.flip); }
-  ctx.globalAlpha = 1; rectF(G.pcolors ? PCOL[m.own.id] : G.pal[2], X - 3, Y + 7, 6, 1);
+  ctx.globalAlpha = 1; rectF(G.pcolors ? colOf(m.own) : G.pal[2], X - 3, Y + 7, 6, 1);
 }
 { const ground = drawLegends; drawLegends = function (pal) {
   ground(pal);

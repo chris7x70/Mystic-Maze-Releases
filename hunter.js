@@ -175,7 +175,7 @@ const Hunter = {
     const R = bfs(e.ttx, e.tty, Hunter.step, 3).dist, L = []; for (let y = e.tty - 3; y <= e.tty + 3; y++) for (let x = e.ttx - 3; x <= e.ttx + 3; x++) if (x > 0 && y > 0 && x < MW && y < MH && R[idx(x, y)] >= 2 && G.players.every(p => !p.alive || Math.abs(tx(p) - x) + Math.abs(ty(p) - y) > 1)) L.push([x, y]);
     if (!L.length) return; const [x, y] = mrand.pick(L); G.fx.push({ k: 'mirage', x: e.x, y: e.y, id: e.id, t: 1 }); e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .2 }); sfx('secret');
   },
-  hunterNear(e) { let b = null, bd = 99; for (let i = 0; i < 4; i++) { const p = G.players[i]; if (!p || !p.alive || p.escaped || unseen(p) || !G.df[i]) continue; const d = G.df[i].dist[idx(e.ttx, e.tty)]; if (d >= 0 && d < bd) { bd = d; b = p; } } return b ? { p: b, d: bd } : null; },
+  hunterNear(e) { let b = null, bd = 99; for (let i = 0; i < G.players.length; i++) { const p = G.players[i]; if (!p || !p.alive || p.escaped || unseen(p) || !G.df[i]) continue; const d = G.df[i].dist[idx(e.ttx, e.tty)]; if (d >= 0 && d < bd) { bd = d; b = p; } } return b ? { p: b, d: bd } : null; },
   // where to run: ground it reaches before any warrior, as far from them as it gets, and not a dead end if there is a choice
   escape(e) {
     const R = bfs(e.ttx, e.tty, Hunter.step, 9), fields = G.df.filter(Boolean); let best = -1, bs = -1e9;

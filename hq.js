@@ -351,7 +351,7 @@ HQD.road = {
     const R = F.run; if (!R) return 'B: BACK'; const S = R.route[R.stage], O = OBJ[S.type], fam = FAMILY(O.family), party = Fellow.party(p);
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
     panel(12, 170, 360, 170, s); T2(WORLDS[S.world].name, 192, 180, s.gold, fitK(WORLDS[S.world].name, 340, 3), s.pal, 'c');
-    T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip + (S.type === 'treasure' ? '. BANK ' + Expedition.aim('treasure', R.stage, F.exp) + ' IN 5 MINUTES' : S.type === 'relic' ? '. REACH ' + Expedition.aim('relic', R.stage, F.exp) + ' POINTS IN 5 MINUTES' : ''), 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
+    T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip + (S.type === 'treasure' ? '. BANK ' + Expedition.aim('treasure', R.stage, F.exp) + ' IN 5 MINUTES' : S.type === 'relic' ? '. FIRST PLACE EARNS MORE GOLD, MORE EXPERIENCE AND A PRIZE' : ''), 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
     if (S.mods.length) { plate(40, 306, 304, 24, s.gold, s.red); T2('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 192, 312, s.l, fitK('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 290, 1), s.pal, 'c'); }
     panel(380, 170, 376, 170, s);
     party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[i]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');
@@ -369,7 +369,7 @@ HQD.report = {
   go() { const r = G.report; if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
   up(H, p, F, n, lr, A) { if (A) HQD.report.go(); },
   draw(s, p, F, H) {
-    const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.win ? '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
+    const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.win ? r.place ? '  -  FINISHED ' + ORDINAL[r.place] : '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; plate(x, 170, 168, 64, s.stone, s.lo); T2(k, x + 84, 178, s.dim, 1, s.pal, 'c'); T2(String(v), x + 84, 198, s.l, 3, s.pal, 'c'); });
     const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS TO SPEND', w.join(', ') + ' - AT THE TRAINING GROUNDS']); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
     if (r.done) { L.push([r.win || r.adv ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win || r.adv ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE']); if (r.crown) L.push(['EXPEDITION COMPLETE', 'A BONUS OF ' + r.crown + ' GOLD. NEXT TITLE: ' + rankOf(p.fw.exp)]); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }

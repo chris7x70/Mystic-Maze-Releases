@@ -43,13 +43,13 @@ function hudBar(x, y, w, h, frac, col, pal, txt, tcol) {
   if (txt) { const ty = y + Math.floor((h - 7) / 2) + 1, cx = x + w / 2; for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) T2(txt, cx + ox, ty + oy, 0, 1, pal, 'c'); T2(txt, cx, ty, 2, 1, pal, 'c'); }   // light digits with a dark rim read on any fill
 }
 function hudSprite(p, x, y, k, pal) {
-  const cols = G.pcolors ? [pal[0], PCOL[p.id], pal[2]] : pal, spr = Spr.get('warrior', cols, { cls: p.cls, cos: p.cos, dir: 2, frame: Math.floor(G.time * 2) % 2 });
+  const cols = G.pcolors ? [pal[0], colOf(p), pal[2]] : pal, spr = Spr.get('warrior', cols, { cls: p.cls, cos: p.cos, dir: 2, frame: Math.floor(G.time * 2) % 2 });
   const sh = Math.min(spr.height, 18); ctx.drawImage(spr, 0, 0, spr.width, sh, x, y, spr.width * k, sh * k);   // head and shoulders
 }
 function hudLevel(p) { try { if (G.stage && Expedition.hero) return Fellow.entry(Expedition.hero, p.cls).level; } catch (e) { } return p.level; }
 const hudScore = p => G.ms || G.rush ? p.ms : p.score;
 function hudBadge(p, x, y, pal) {
-  rectF(G.pcolors ? PCOL[p.id] : pal[2], x, y, 17, 9); T2('P' + (p.id + 1), x + 8.5, y + 1, 0, 1, pal, 'c');
+  rectF(G.pcolors ? colOf(p) : pal[2], x, y, 17, 9); T2('P' + (p.id + 1), x + 8.5, y + 1, 0, 1, pal, 'c');
 }
 function hudWeapon(p, i, x, y, s, pal, withUses) {
   const w = p.weapons[i]; hudBox(x, y, s, s, pal, p.wi === i);
@@ -76,13 +76,13 @@ function drawCard(p, x, y, hi) {
   if (p.aw) T2('AWAKE', x + 158, y + 6, Math.floor(G.time * 6) % 2 ? 2 : 1, 1, pal); else hudStones(p, x + 157, y + 5, pal);
   if (p.key) c.drawImage(Spr.get('key', pal, { k: p.key }), x + 178, y + 2, 12, 12);
   if (!p.alive || p.out || p.escaped) {
-    const msg = p.escaped ? 'ESCAPED' : G.stage ? ((p.revived || 0) < 1 ? 'FALLEN - STAND BESIDE TO REVIVE' : 'FALLEN') : p.out ? 'OUT' : 'RESPAWN ' + Math.ceil(p.respawnT);
+    const msg = p.escaped ? 'ESCAPED' : G.teams ? Teams.down(p) : G.stage ? ((p.revived || 0) < 1 ? 'FALLEN - STAND BESIDE TO REVIVE' : 'FALLEN') : p.out ? 'OUT' : 'RESPAWN ' + Math.ceil(p.respawnT);
     T2(msg, x + 41, y + 24, 1, 1, pal);
   } else {
     hudIcon('heart', x + 41, y + 16, pal[2], pal); hudBar(x + 52, y + 15, 140, 10, p.hp / p.maxhp, pal[2], pal, Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxhp);
     hudIcon('mana', x + 41, y + 27, pal[2], pal); hudBar(x + 52, y + 26, 140, 10, p.mana / 100, pal[2], pal, Math.round(p.mana) + ' / 100');
     rectF(pal[1], x + 52, y + 38, 140, 2); rectF(p.shieldBreak > 0 ? pal[0] : pal[2], x + 52, y + 38, Math.round(140 * Math.min(1, p.shieldE / p.shieldMax)), 2);
-    const tm = hudBuffs(p), lv = hudLevel(p), line = tm.length ? tm.slice(0, 2).join('  ') : lv ? 'LEVEL ' + lv : '';
+    const tm = hudBuffs(p), lv = hudLevel(p), line = tm.length ? tm.slice(0, 2).join('  ') : G.teams && p.job && p.ai ? JOBNAME[p.job] : lv ? 'LEVEL ' + lv : '';
     if (line) T2(line, x + 41, y + 41, 1, 1, pal);
   }
   // second half: weapons, then what you have gathered
@@ -98,7 +98,7 @@ function drawStageCard(x, y) {
   if (G.adv) return Adventure.drawCard(x, y);
   const pal = G.pal, Q = G.goal, O = OBJ[G.stage.type];
   hudBox(x, y, CARD_W, CARD_H, pal);
-  T2(O.name, x + 10, y + 7, 2, textW(O.name, 2) > 170 ? 1 : 2, pal);
+  if (G.teams) Teams.card(x, y); else T2(O.name, x + 10, y + 7, 2, textW(O.name, 2) > 170 ? 1 : 2, pal);
   if (Q.need > 1) { const k = Math.min(1, Q.have / Q.need); hudBar(x + 10, y + 26, 180, 10, k, pal[2], pal, Math.min(Q.have, Q.need) + ' / ' + Q.need); }
   try { T2('STAGE ' + (Expedition.hero.fw.run.stage + 1) + ' OF ' + Expedition.long(Expedition.hero.fw.run), x + 10, y + 40, 1, 1, pal); } catch (e) { }
   if (G.online) return;   // battle orders are not part of co-op yet
@@ -123,10 +123,10 @@ function drawFullBottom() {
   rectF(pal[0], 0, y0, VW, HUD_BOT); rectF(pal[1], 0, y0, VW, 1); rectF(pal[2], 0, y0 + 1, VW, 1);
   [2, 3].forEach(i => { const [x, y] = cardPos(i); if (slots[i]) drawCard(slots[i], x, y, G.stage ? slots[i] === me : false); else if (G.stage && i === 3) drawStageCard(x, y); });
   const by = y0 + 3, cx = 384, party = slots.filter(Boolean), mode = G.stage ? null : MODES.find(m => m.id === G.mode);
-  const pages = ['MISSION', 'LEADERBOARD', 'MATCH STATS'], pg = Math.floor(G.time / 4) % pages.length;
+  const pages = ['MISSION', 'LEADERBOARD', 'MATCH STATS'], pg = G.teams ? 1 : Math.floor(G.time / 4) % pages.length;
   hudBox(304, by, 160, CARD_H, pal, true);
-  T2(G.stage && pg === 2 ? (G.online ? 'CO-OP QUEST' : G.adv ? 'ADVENTURE' : 'EXPEDITION') : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
-  for (let k = 0; k < 3; k++) rectF(k === pg ? pal[2] : pal[1], 440 + k * 6, by + 6, 4, 4);
+  T2(G.stage && pg === 2 ? (G.online ? 'CO-OP QUEST' : G.adv ? 'ADVENTURE' : 'EXPEDITION') : G.teams ? 'STANDINGS' : pg === 1 && G.stage ? 'FELLOWSHIP' : pages[pg], cx, by + 4, 2, 1, pal, 'c');
+  if (G.teams) return Teams.board(312, by + 13, 144); for (let k = 0; k < 3; k++) rectF(k === pg ? pal[2] : pal[1], 440 + k * 6, by + 6, 4, 4);
   if (pg === 0) {
     let txt = mode ? mode.desc : 'ONE TASK AT A TIME'; if (G.rush) txt = Vaults.tip(me); else if (G.hunt) txt = Hunter.tip(me); else if (G.seals) txt = Seals.tip(me); else if (G.jail) txt = Jail.tip(me); else if (G.siege) txt = Siege.tip(); else if (G.royale) txt = Royale.tip(me); else if (G.stage) { const Q = G.goal, O = OBJ[G.stage.type]; txt = G.online && !G.adv ? (Q.need > 1 ? 'DEFEAT THE MONSTERS  ' + Q.have + ' OF ' + Q.need : 'DEFEAT THE GRIM REAPER') : G.adv ? Adventure.objective() : O.tip + (Q.need > 1 ? '  ' + Math.min(Q.have, Q.need) + ' OF ' + Q.need : ''); }
     hudWrap(txt, 26).slice(0, 4).forEach((l, i) => T2(l, cx, by + 14 + i * 8, 2, 1, pal, 'c'));
@@ -154,7 +154,7 @@ cv.addEventListener('pointerdown', e => {
 function drawFallen() {
   const pal = G.pal, fl = Math.floor(G.time * 3) % 2;
   for (const p of G.players) {
-    if (p.team !== 0 || p.alive || p.escaped || (p.revived || 0) >= 1) continue;
+    if (G.teams || p.team !== 0 || p.alive || p.escaped || (p.revived || 0) >= 1) continue;
     const x = Math.round(p.x), y = Math.round(p.y);
     rectF(pal[0], x - 4, y - 8, 9, 13); rectF(pal[1], x - 3, y - 7, 7, 11); rectF(pal[2], x - 1, y - 6, 3, 9); rectF(pal[2], x - 3, y - 3, 7, 3);   // a small grave cross
     if (p.revT > 0) { const k = Math.min(1, p.revT / (p.revNeed || 2)); rectF(pal[0], x - 9, y + 7, 19, 5); rectF(pal[1], x - 8, y + 8, 17, 3); rectF(pal[2], x - 8, y + 8, Math.round(17 * k), 3); }

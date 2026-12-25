@@ -1,0 +1,61 @@
+'use strict';
+// ===== Fellowships on screen: who is who, the leaderboard, the introduction and the final standings =====
+const TALLY = { each: 1.1, count: .8, wait: .4 };   // seconds between two places; for a score to count up; before the first
+Object.assign(Teams, {
+  face(p, x, y, z, col) { const pal = G.pal; ctx.drawImage(Spr.get('warrior', [pal[0], col || colOf(p), pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: Realms.still() ? 0 : Math.floor(U.menuT * 3) % 2 }), Math.round(x), Math.round(y), z, z); },
+  // what stands where a fallen warrior's health was
+  down: p => p.out ? 'NO LIVES LEFT' : 'BACK IN ' + Math.max(1, Math.ceil(p.respawnT || 0)),
+  // over every warrior but the one you play: health in the color of the side. Over yours: a white arrow
+  tag(p, me) {
+    const x = Math.round(p.x), y = Math.round(p.y); if (p === me) { const h = Realms.still() ? 0 : Math.round(Math.abs(Math.sin(G.time * 4)) * 3); for (let k = 0; k < 6; k++) { rectF('#000', x - 7 + k, y - 32 - h + k, 15 - k * 2, 2); } for (let k = 0; k < 5; k++) rectF('#fff', x - 5 + k, y - 31 - h + k, 11 - k * 2, 1); return; }
+    rectF('#000', x - 8, y - 21, 17, 4); rectF('#4a4a50', x - 7, y - 20, 15, 2); rectF(p.hp < p.maxhp * .3 && Math.floor(G.time * 6) % 2 ? '#fff' : colOf(p), x - 7, y - 20, Math.max(1, Math.round(15 * clamp(p.hp / p.maxhp, 0, 1))), 2);
+  },
+  // under the clock: the four scores in order, then the three altars
+  strip(p) {
+    const pal = G.pal, L = G.teams.map((q, t) => t).sort((a, b) => G.teams[a].place - G.teams[b].place), me = p.team, split = splitOn(), z = split ? 1 : 2, cw = L.map(t => textW(String(G.teams[t].pts), z) + 22), n = Royale.held(p), gain = n ? '+' + ROYALE.rate[n] : '', gw = gain ? textW(gain, z) + 8 : 0, hw = textW(String(G.teams[me].lives), z) + 18, bw = 32;
+    const w = cw.reduce((a, b) => a + b, 0) + gw + hw + (G.royale ? 3 * bw : 0) + 14, y = HUDH; let x = Math.round((VW - w) / 2); rectF(pal[0], x, y, w, 21); x += 6;
+    L.forEach((t, i) => { const c = PCOL[t], on = t === me, W = cw[i] - 3; rectF(c, x, y + 2, W, 17); if (!on) rectF(pal[0], x + 14, y + 3, W - 15, 15); T2(String(i + 1), x + 7.5, y + (z > 1 ? 7 : 7), 0, 1, [pal[0], pal[1], pal[2]], 'c'); T2(String(G.teams[t].pts), x + 17, y + (z > 1 ? 4 : 7), on ? 0 : 2, z, pal); if (i === TEAMS.top - 1) rectF(pal[2], x + W + 1, y + 1, 1, 19); x += cw[i]; });   // the line between those who go on and those who do not
+    if (gain) { T2(gain, x + 4, y + (z > 1 ? 4 : 7), 2, z, pal); x += gw; } hudIcon('heart', x + 3, y + 6, G.teams[me].lives < 4 && Math.floor(G.time * 4) % 2 ? pal[1] : pal[2], pal); T2(String(G.teams[me].lives), x + 14, y + (z > 1 ? 4 : 7), 2, z, pal); x += hw;
+    if (G.royale) G.royale.altars.forEach((a, i) => { const X = x + 4 + i * bw, on = a.lord >= 0, c = on ? lordCol(a.lord) : pal[1]; rectF(c, X, y + 5, 28, 11); rectF(pal[0], X + 1, y + 6, 26, 9); if (on) rectF(G.time - a.struck < 1 && Math.floor(G.time * 8) % 2 ? pal[2] : c, X + 2, y + 7, Math.max(1, Math.round(24 * clamp(a.hp / (a.max || ROYALE.hp), 0, 1))), 7); else rectF(pal[1], X + 12, y + 10, 4, 1); });
+    if (!p.alive && !split && !G.over) { const t = p.out ? 'NO LIVES LEFT' : 'YOUR FELLOWSHIP RETURNS IN ' + Math.max(1, Math.ceil(p.respawnT)), W = textW(t, 2) + 28; box((VW - W) / 2, OY + AH * TS / 2 - 18, W, 36, pal); T2(t, VW / 2, OY + AH * TS / 2 - 7, 2, 2, pal, 'c'); }
+  },
+  // the board at the bottom
+  board(x, y, w) { const pal = G.pal; G.teams.map((q, t) => t).sort((a, b) => G.teams[a].place - G.teams[b].place).forEach((t, i) => { const q = G.teams[t], Y = y + i * 9, on = t === Teams.mine(); rectF(PCOL[t], x, Y, 7, 7); T2(q.name.replace('THE ', '').slice(0, 16), x + 11, Y, on ? 2 : 1, 1, pal); T2(String(q.pts), x + w, Y, on ? 2 : 1, 1, pal, 'r'); }); },
+  card(x, y) {   // the fourth corner: your place, your lives, your order
+    const pal = G.pal, q = G.teams[0]; T2(ORDINAL[q.place] + ' OF ' + G.teams.length, x + 10, y + 7, 2, 2, pal); T2(q.place <= TEAMS.top ? 'GOOD ENOUGH TO GO ON' : 'THE TOP TWO GO ON', x + 10, y + 27, q.place <= TEAMS.top ? 2 : Math.floor(G.time * 3) % 2 ? 2 : 1, 1, pal);
+    hudIcon('heart', x + 138, y + 9, pal[2], pal); T2(String(q.lives), x + 150, y + 7, 2, 2, pal); T2('LIVES', x + 176, y + 11, 1, 1, pal);
+  },
+
+  // ---------- before the battle ----------
+  versus(t) {
+    const pal = G.pal, cw = 182, gap = 6, x0 = (VW - cw * 4 - gap * 3) / 2, y0 = 112, ch = 338;
+    G.teams.forEach((q, i) => {
+      const e = clamp((t - .1 - i * .13) / .35, 0, 1), k = 1 - (1 - e) * (1 - e); if (e <= 0) return; const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), c = PCOL[i]; ctx.globalAlpha = k;
+      rectF(i ? pal[1] : pal[2], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6); rectF(c, x + 3, y + 3, cw - 6, 54); const nm = q.name.split(' '), last = nm.pop(); T2(nm.join(' '), x + cw / 2, y + 8, 0, 2, pal, 'c'); T2(last, x + cw / 2, y + 25, 0, 2, pal, 'c'); T2(i ? STYLES[q.style] || '' : 'FINISH FIRST OR SECOND', x + cw / 2, y + 45, 0, 1, pal, 'c');
+      Teams.crew(i).forEach((p, j) => { const Y = y + 64 + j * 90, me = p.id === (G.me || 0); rectF(me ? c : pal[1], x + 12, Y, 78, 84); rectF(pal[0], x + 14, Y + 2, 74, 80); Teams.face(p, x + 19, Y + 9, 64); const nm = cname(p.cls); T2(nm, x + 96, Y + 26, 2, 1, pal); T2(me ? 'YOU' : i ? 'RIVAL' : p.friend ? 'FRIEND' : 'COMPANION', x + 96, Y + 42, me ? 2 : 1, 1, pal); });
+      ctx.globalAlpha = 1;
+    });
+  },
+
+  // ---------- after it: from the last place up. Every press shows the next at once; nothing leaves the screen by itself ----------
+  tally() {   // A.i: places shown for certain when the clock A.t0 started
+    const A = G.tallyA || (G.tallyA = { t0: U.menuT + TALLY.wait, i: 0, heard: 0 }), L = Teams.order(), s = U.menuT - A.t0, n = clamp(A.i + (s < 0 ? 0 : 1 + Math.floor(s / TALLY.each)), 0, L.length), last = s - (n - 1 - A.i) * TALLY.each;   // seconds since the newest place appeared
+    return { A, L, n, u: n ? clamp(last / TALLY.count, 0, 1) : 0, done: n >= L.length && last >= TALLY.count };
+  },
+  order: () => G.teams.map((q, t) => t).sort((a, b) => G.teams[a].place - G.teams[b].place),
+  goes: t => t === 0 && G.stage ? !!G.stageWin : G.teams[t].place <= TEAMS.top,
+  press() { const { A, L, n, u, done } = Teams.tally(); if (done) return stageOver(); if (u < 1 && n) { A.i = n; A.t0 = U.menuT + TALLY.each - TALLY.count - .01; if (n >= L.length) A.t0 = U.menuT - TALLY.count; } else { A.i = n; A.t0 = U.menuT; } sfx('menu'); },   // the count is finished at once, or the next place shown
+  standings() {
+    const { A, L, n, u: cnt, done } = Teams.tally(), pal = G.pal, me = G.teams[0], won = !!G.stageWin; if (n > A.heard) { A.heard = n; const t = L[L.length - n]; sfx(t === 0 ? won ? 'win' : 'warn' : 'gem'); }
+    rectF(pal[0], 0, 0, VW, VH); box(20, 6, 728, VH - 12, pal); T2('RELIC ROYALE', VW / 2, 24, 1, 2, pal, 'c'); T2('FINAL STANDINGS', VW / 2, 46, 2, 4, pal, 'c');
+    L.forEach((t, i) => {
+      const y = 92 + i * 84, q = G.teams[t], c = PCOL[t], shown = i >= L.length - n, fresh = i === L.length - n && !done, u = fresh ? cnt : 1, go = Teams.goes(t); rectF(shown && t === 0 ? pal[2] : pal[1], 40, y, 688, 78); rectF(pal[0], 43, y + 3, 682, 72); T2(String(i + 1), 66, y + 24, shown ? 2 : 1, 4, pal, 'c'); if (!shown) return;
+      rectF(c, 92, y + 9, 8, 60); T2(q.name, 112, y + 10, 2, fitK(q.name, 300, 2), pal); Teams.crew(t).forEach((p, k) => Teams.face(p, 112 + k * 46, y + 30, 40)); const P = Teams.crew(t), sum = k => P.reduce((a, p) => a + (p[k] || 0), 0); T2('ALTARS ' + sum('raised'), 262, y + 36, 1, 1, pal); T2('BROKEN ' + sum('broke'), 262, y + 48, 1, 1, pal); T2('FALLS ' + q.fell, 262, y + 60, 1, 1, pal);
+      T2(thousands(q.pts * u), 552, y + 24, 2, 4, pal, 'r'); if (u >= 1) { rectF(go ? c : pal[1], 566, y + 22, 150, 30); if (!go) rectF(pal[0], 568, y + 24, 146, 26); T2(go ? 'QUALIFIED' : 'ELIMINATED', 641, y + 30, go ? 0 : 1, 2, pal, 'c'); }
+    });
+    if (done) {
+      const w = ['', 'FIRST', 'SECOND', 'THIRD', 'FOURTH'][me.place], big = won ? 'EXPEDITION CONTINUES' : 'THE EXPEDITION ENDS HERE', f = 'YOUR FELLOWSHIP FINISHED ' + w; T2(big, VW / 2, 436, 2, 3, pal, 'c'); T2(!won && me.place <= TEAMS.top ? 'YOUR FELLOWSHIP HAS NO LIVES LEFT' : f, VW / 2, 464, 1, 2, pal, 'c'); if (won && me.place === 1) T2('MORE GOLD, MORE EXPERIENCE AND A PRIZE FOR THE WINNER', VW / 2, 484, 2, 1, pal, 'c');
+      T2('A: CONTINUE', VW / 2, 504, 2, 2, pal, 'c');
+    } else T2('A: NEXT', VW / 2, 500, 1, 2, pal, 'c');
+  }
+});

@@ -27,9 +27,9 @@ function drawCombatGround() {
 function drawMinion(m) {
   if (m.look) return drawFriend(m);
   if (m.guard > 0) { const x = Math.round(m.x), y = Math.round(m.y), c = Math.floor(G.time * 6) % 2 ? G.pal[2] : G.pal[1]; rectF(c, x - 8, y - 6, 1, 10); rectF(c, x + 7, y - 6, 1, 10); rectF(c, x - 6, y - 10, 12, 1); }   // spectral armour
-  const pal = G.pcolors ? [G.pal[0], PCOL[m.own.id], G.pal[2]] : G.pal;
+  const pal = G.pcolors ? [G.pal[0], colOf(m.own), G.pal[2]] : G.pal;
   ctx.drawImage(Spr.get('m_skeleton', m.flash > 0 ? [G.pal[2], G.pal[0], G.pal[1]] : pal, { f: Math.floor(G.time * 6) % 2 }), Math.round(m.x - 8), Math.round(m.y - 9));
-  rectF(G.pcolors ? PCOL[m.own.id] : G.pal[2], Math.round(m.x - 2), Math.round(m.y + 7), 4, 1);
+  rectF(G.pcolors ? colOf(m.own) : G.pal[2], Math.round(m.x - 2), Math.round(m.y + 7), 4, 1);
 }
 
 // ---------- awakened presentation: afterimages, countdown, HUD ----------
@@ -134,12 +134,12 @@ function drawLab() {
 }
 
 // ---------- pre-match screen: who is in the ring ----------
-const VS_TIME = 2.6, VS_SKIP = .5;
+const VS_TIME = 2.6, VS_WAR = 6, VS_SKIP = .5;
 function startVersus() { U.screen = 'versus'; U.vsT = 0; }
 function updateVersus(dt) {
   U.vsT += dt;
   const any = Input.pressed('attack') || Input.pressed('start');
-  if (U.vsT >= VS_TIME || (U.vsT > VS_SKIP && any)) { U.screen = 'game'; return; }
+  if (U.vsT >= (G.teams ? VS_WAR : VS_TIME) || (U.vsT > VS_SKIP && any)) { U.screen = 'game'; return; }
   if (Input.pressed('block') && U.vsT > VS_SKIP) { U.screen = 'game'; }
 }
 function drawVersus() {
@@ -150,18 +150,18 @@ function drawVersus() {
   if (G.quick && U.series && U.series.n > 1) T2('ROUND ' + U.series.r + ' OF ' + U.series.n, VW / 2, 16, 1, 2, pal, 'c');
   T2(mode.name, VW / 2, 44, 2, 3, pal, 'c');
   T2(WORLDS[G.worldIdx].name, VW / 2, 76, 1, 2, pal, 'c');
-  const cw = 168, gap = 12, x0 = (VW - (cw * who.length + gap * (who.length - 1))) / 2, y0 = 148, ch = 240;
-  who.forEach((p, i) => {
+  if (G.teams) Teams.versus(t); const cw = 168, gap = 12, x0 = (VW - (cw * who.length + gap * (who.length - 1))) / 2, y0 = 148, ch = 240;
+  if (!G.teams) who.forEach((p, i) => {
     const e = Math.min(1, Math.max(0, (t - .12 - i * .16) / .35)), k = 1 - (1 - e) * (1 - e);
     if (e <= 0) return;
     const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), me = !G.tv && p.id === (G.me || 0);
     ctx.globalAlpha = k;
     rectF(me ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6);
-    rectF(PCOL[p.id], x + 3, y + 3, cw - 6, 22);
+    rectF(colOf(p), x + 3, y + 3, cw - 6, 22);
     T2(me ? 'YOU' : quest ? 'COMPANION' : p.ai ? 'CPU' : 'P' + (p.id + 1), x + cw / 2, y + 8, 0, 2, pal, 'c');
     rectF(pal[1], x + 30, y + 36, cw - 60, cw - 60);
     const bob = Math.floor(t * 3) % 2;
-    ctx.drawImage(Spr.get('warrior', [pal[0], PCOL[p.id], pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: bob }), x + 36, y + 42 - bob * 2, cw - 72, cw - 72);
+    ctx.drawImage(Spr.get('warrior', [pal[0], colOf(p), pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: bob }), x + 36, y + 42 - bob * 2, cw - 72, cw - 72);
     const kit = KITS[p.cls];
     T2(kit.name, x + cw / 2, y + 156, 2, 2, pal, 'c');
     T2(kit.def.n, x + cw / 2, y + 182, 1, 1, pal, 'c');

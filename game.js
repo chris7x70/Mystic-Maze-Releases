@@ -77,7 +77,7 @@ function stepOut(e) {
 function setTile(x, y, v) { G.t[idx(x, y)] = v; if (G.redrawTile) G.redrawTile(x, y); }
 function announce(text, t) { G.banner = { text, t: t || 3 }; sfx('alarm'); }
 function floatText(x, y, str, col) { G.fx.push({ k: 'text', x, y, str, col: col === undefined ? 2 : col, t: .9 }); }
-function spawnItem(type, x, y, extra) { if (G.rush) type = Vaults.mint(type); if (G.royale && type === 'relic') type = 'gem'; const it = Object.assign({ type, x, y, bob: Math.random() * 6 }, extra || {}); G.items.push(it); return it; }
+function spawnItem(type, x, y, extra) { if (G.rush) type = Vaults.mint(type); if (G.royale && type === 'relic') type = 'gem'; if (G.teams && type === 'hourglass') type = 'crystal'; const it = Object.assign({ type, x, y, bob: Math.random() * 6 }, extra || {}); G.items.push(it); return it; }
 const canRefill = () => G.players.some(p => { const e = p.alive && p.weapons[1] && EQUIP[p.weapons[1]]; return e && e.ammo && p.uses < e.uses * 2; });
 // runes lying about: in the whole arena, or near this spot in an adventure
 const looseRunes = (x, y) => G.items.filter(i => i.type === 'power' && (!G.adv || Math.abs(i.x / TS - x) + Math.abs(i.y / TS - y) < 24)).length;
@@ -132,7 +132,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     let d = opt && opt.hp ? dmg : LEGACY_HP[Math.min(4, Math.max(1, Math.round(dmg)))];
     if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
-    if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul);
+    if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul); if (G.teams && owner && owner.isPlayer) d = Math.max(1, Math.round(d * TEAMS.duel));
     if (env && t.envDr) d = Math.max(1, Math.round(d * (1 - t.envDr))); if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
@@ -152,7 +152,7 @@ function killPlayer(p, owner, kind) {
   if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
   if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
-  if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else p.respawnT = 4;
+  if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else if (G.teams) Teams.fallen(p, owner); else p.respawnT = 4;
 }
 // falling costs the larger half of your power; from rank 2 on, one rune lies where you fell for anyone to take
 function losePower(p) {
@@ -192,8 +192,8 @@ function takeRune(p) {
   G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); if (!p.ai) Input.rumble(80 + p.power * 40, .3 + p.power * .1, .5); return true;
 }
 function respawn(p) {
-  const s = STARTS[p.id]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
-  if (G.stage && p.team === 0) {   // a fallen fellowship member rises beside the leader (or the nearest living friend), not back at the start
+  const s = STARTS[p.id % 4]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
+  if (G.teams) Teams.back(p); else if (G.stage && p.team === 0) {   // a fallen fellowship member rises beside the leader (or the nearest living friend), not back at the start
     const lead = G.players[G.me]; let near = lead && lead !== p && lead.alive && !lead.escaped ? lead : null, nd = 1e9;
     if (!near) for (const q of G.players) if (q !== p && q.team === 0 && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < nd) { nd = d; near = q; } }
     if (near) { p.x = near.x; p.y = near.y; G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); }
@@ -206,7 +206,7 @@ function respawn(p) {
 function assistFace(p, reach) {
   if (p.blocking || p.ai || p.aimLock) return;
   let best = null, bd = 1e9;
-  const test = o => { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d > reach || d >= bd) return; bd = d; best = [dx, dy]; };
+  const test = o => { if (allied(p, o)) return; const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d > reach || d >= bd) return; bd = d; best = [dx, dy]; };
   for (const e of G.enemies) test(e); for (const q of G.players) if (q !== p && q.alive && !q.escaped) test(q);
   if (!best) return;
   const [dx, dy] = best, fwd = DX[p.dir] * dx + DY[p.dir] * dy, lat = Math.abs(-DY[p.dir] * dx + DX[p.dir] * dy);
@@ -243,7 +243,7 @@ function collect(p, it) {
   if (t.startsWith('w:')) { const w = t.slice(2); sfx('pick'); giveEquip(p, w); floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true; }
   return false;
 }
-function PNAME(p) { return 'P' + (p.id + 1); }
+function PNAME(p) { return G.teams ? CLASSES[p.cls].name : 'P' + (p.id + 1); }
 function openChest(p, c) {
   if (p.tl && !(G.adv && c.state)) Legends.opened(p, c);
   if (G.adv) return Adventure.openChest(p, c);
@@ -260,7 +260,7 @@ function openChest(p, c) {
 
 // ---------- players ----------
 function makePlayer(i, cls, cos, ai) {
-  const c = CLASSES[cls], s = STARTS[i];
+  const c = CLASSES[cls], s = STARTS[i % 4];
   return {
     isPlayer: true, id: i, ai, cls, cos, cl: c, coldRes: c.coldRes || 1, fireRes: c.fireRes || 0, frenzy: 0, magnet: 0, atkBuf: 0, atkDur: .2, atkW: null, flip: 0, attackHeld: false, x: s.x * TS + 8, y: s.y * TS + 8, dir: 2, hp: CFG.hp, maxhp: CFG.hp,
     stones: CFG.stones.start, aw: null, stoneCd: 0, uses: 0, envCd: 0, dodge: 0, armor: 0, bark: 0, root: 0, chill: 0, ccRes: 0, poison: 0, spBuf: 0, spLvl: 0, atkLvl: 0, charge: 0, sCharge: 0, spHeld: false, blockWas: false, parryW: 0, noParry: 0, plan: null, planGap: 0, score: 0, weapons: c.start.slice(), wi: 0,
@@ -584,7 +584,7 @@ function updateDirector(dt) {
   G.extraDropT -= dt; if (G.extraDropT <= 0 && G.time > 15) { G.extraDropT = 26 + mrand.next() * 16; addDrop(mrand.pick(['supply', 'treasure', 'weapon', 'supply', 'mystery']), false); }
   G.stoneT -= dt; if (G.stoneT <= 0) { G.stoneT = CFG.stones.dropMin + mrand.next() * (CFG.stones.dropMax - CFG.stones.dropMin); if (canStone()) { addDrop('stone', mrand.chance(.5)); announce('MYSTIC STONE INCOMING!', 2.2); sfx('stone_fall'); } }
   // keep a minimum population
-  G.popT -= dt; if (G.popT <= 0) { G.popT = 6; if ((G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < 5) { const s = G.W.spawners.filter(s => !s.sealed && s.state === 'dormant'); if (s.length) mrand.pick(s).t = 0; } }
+  G.popT -= dt; if (G.popT <= 0) { G.popT = 6; if ((G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams ? ROYALE.war.few : 5)) { const s = G.W.spawners.filter(s => !s.sealed && s.state === 'dormant'); if (s.length) mrand.pick(s).t = 0; } }
 }
 
 // ---------- AI warriors ----------
@@ -647,10 +647,10 @@ function aiThink(p) {
   if (p.key === 'gold') consider(VAULT.door.x, VAULT.door.y, 120, 'door');
   if (G.exitOpen && !G.seals && !G.jail) { const left = G.dur + G.bonusTime - G.time; consider(G.W.exit.x, G.W.exit.y, left < 45 ? 260 : 25, 'exit'); }
   for (const e of G.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 100 && e.my === undefined && !e.altar && !ours(p, e)) consider(tx(e), ty(e), e.elite ? 25 : 28 * p.aiSkill, 'fight'); }
-  for (const q of G.players) if (q !== p && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (q.aw && !p.aw) continue;   // leave an awakened rival alone
+  for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q)) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (q.aw && !p.aw) continue;   // leave an awakened rival alone
     if (p.aw && !q.aw) consider(tx(q), ty(q), 320 * p.aiSkill, 'fight');   // hunt, whatever my health
     else if (!p.aw && (d < 140 || q.stones === 2) && p.hp >= 45) consider(tx(q), ty(q), (38 + (q.stones === 2 ? 70 : q.stones * 10)) * p.aiSkill, 'fight'); }
-  if (G.seals) Seals.ai(p, consider, B); else if (G.rush) Vaults.ai(p, consider, B); else if (G.jail) Jail.ai(p, consider, B); else if (G.rules && G.rules.ai) G.rules.ai(p, consider);
+  if (G.seals) Seals.ai(p, consider, B); else if (G.rush) Vaults.ai(p, consider, B); else if (G.jail) Jail.ai(p, consider, B); else if (G.teams && G.royale) Royale.wish(p, consider); else if (G.rules && G.rules.ai) G.rules.ai(p, consider);
   p.aiGoal = best;
   p.aiPath = null;
   if (best) {
@@ -683,7 +683,7 @@ function aiControl(p, dt) {
   }
   // defend against incoming shots and rivals winding up nearby
   let threat = null;
-  const friendly = q => ours(p, q) && q.team === 'e' || !!(G.coop && p.team === 0 && q.own && q.own.isPlayer && q.own.team === 0);
+  const friendly = q => ours(p, q) && q.team === 'e' || allied(p, q.own);
   for (const q of G.projs) if (q.own !== p && !friendly(q)) { const dx = q.x - p.x, dy = q.y - p.y; const v = Math.hypot(q.vx, q.vy) || 1; if (Math.hypot(dx, dy) < 50 && q.vx * dx + q.vy * dy < 0 && Math.abs(dx * q.vy - dy * q.vx) / v < 9) threat = q; }
   if (!threat) for (const q of G.players) if (q !== p && q.alive && (q.charge > .5 || q.sCharge > .5) && !allied(p, q) && Math.hypot(q.x - p.x, q.y - p.y) < 40) threat = q;
   p.dodgeT = Math.max(0, (p.dodgeT || 0) - dt);
@@ -736,7 +736,7 @@ function newGame(o) {
   if (o.adv) setDims(ADV.w, AdvGen.height(o.adv.contract)); else setDims(AW, AH);
   const W = o.adv ? AdvGen.build(o.adv) : genWorld(seed);
   const runes = o.runes === undefined ? RULESET.power : !!o.runes;
-  if (!o.adv) shapeWorld(W, o.stage ? (o.stage.type === 'treasure' ? 'vaults' : OBJ[o.stage.type].family) : !o.lab && !o.bossFight && !o.quest && !o.plain && (o.mode || 'rush') === 'rush' ? 'vaults' : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
+  if (!o.adv) shapeWorld(W, o.stage ? (o.stage.type === 'treasure' ? 'vaults' : o.stage.type === 'relic' ? 'war' : OBJ[o.stage.type].family) : !o.lab && !o.bossFight && !o.quest && !o.plain && (o.mode || 'rush') === 'rush' ? 'vaults' : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
   if (runes && !o.adv) placeRunes(W, (o.mode || 'rush') === 'survival' || !!(o.stage && OBJ[o.stage.type].family === 'survival'), seed);
   const world = WORLDS[o.world || 0];
   G = {
@@ -769,7 +769,9 @@ function newGame(o) {
   return G;
 }
 function computeFields() {
-  for (let i = 0; i < 4; i++) { const p = G.players[i]; if (p && p.alive && !p.escaped) G.df[i] = bfs(tx(p), ty(p), (x, y) => !solidT(x, y), 24); else G.df[i] = null; }
+  // more than four warriors take turns, so that no single step has to look at everybody
+  const N = G.players.length, k = N > 4 ? 3 : 1; G.dfN = ((G.dfN || 0) + 1) % k; if (k > 1) G.dfT = .25 / k;
+  for (let i = G.dfN; i < N; i += k) { const p = G.players[i]; if (p && p.alive && !p.escaped) G.df[i] = bfs(tx(p), ty(p), (x, y) => !solidT(x, y), 24); else G.df[i] = null; }
 }
 function updateGame(dt) {
   if (G.over) { G.endT += dt; return; }

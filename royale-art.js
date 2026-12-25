@@ -29,32 +29,32 @@ function altarSprite(w, pal) {
 }
 Object.assign(Royale, {
   core: [19, 14, 20, 11, 20, 20, 19, 18, 20, 13, 19, 14, 17, 20, 13, 17, 17],   // where the relic sits
-  pal: id => [G.pal[0], PCOL[id], G.pal[2]],
+  pal: id => [G.pal[0], lordCol(id), G.pal[2]],
   relic(x, y, pal) { ctx.drawImage(Spr.get('relic', pal || G.pal), Math.round(x) - 6, Math.round(y) - 6, 12, 12); },
   // above whoever carries one, for everybody to see
   carried(x, y) { const pal = G.pal, t = Realms.still() ? 0 : Math.round(Math.sin(G.time * 5) * 1.5), on = Realms.still() || Math.floor(G.time * 4) % 2; x = Math.round(x); y = Math.round(y) + t; rectF(pal[on ? 2 : 1], x - 9, y - 8, 18, 16); rectF(pal[0], x - 8, y - 7, 16, 14); Royale.relic(x, y); },
   drawDormant(a) {
     const x = a.x * TS + 8, y = a.y * TS + 8, d = G.pal, t = G.time - a.fell, sh = t < .5 ? Math.round(Math.sin(t * 60) * 2) : 0; rectF(d[0], x - 22, y + 5, 44, 9); rectF(d[1], x - 21, y + 6, 42, 1); ctx.save(); ctx.globalAlpha = .75; ctx.drawImage(altarSprite(G.worldIdx, [d[0], '#3a3a40', d[1]]), x - 17 + sh, y - 26); ctx.restore();
     const cy = y - 25 + (Royale.core[G.worldIdx] || 18); rectF(d[1], x - 7, cy - 7, 14, 14); rectF(d[0], x - 6, cy - 6, 12, 12); if (Math.floor(G.time * 2) % 2) rectF(d[2], x - 1, cy - 1, 2, 2);   // the empty place in its heart
-    if (a.by >= 0) { const u = clamp(a.t / ROYALE.raise, 0, 1), c = PCOL[a.by]; rectF(d[0], x - 19, y - 35, 38, 7); rectF(c, x - 18, y - 34, Math.round(36 * u), 5); for (let i = 0; i < 14; i++) { const q = i * .449 + G.time * 3, r = 30 * (1 - u) + 8; rectF(i % 2 ? c : d[2], x + Math.cos(q) * r, cy + Math.sin(q) * r * .7, 2, 2); } }
+    if (a.by >= 0) { const u = clamp(a.t / ROYALE.raise, 0, 1), c = lordCol(a.by); rectF(d[0], x - 19, y - 35, 38, 7); rectF(c, x - 18, y - 34, Math.round(36 * u), 5); for (let i = 0; i < 14; i++) { const q = i * .449 + G.time * 3, r = 30 * (1 - u) + 8; rectF(i % 2 ? c : d[2], x + Math.cos(q) * r, cy + Math.sin(q) * r * .7, 2, 2); } }
   },
   drawAltar(e) {
-    const a = G.royale.altars[e.altar - 1] || {}, c = PCOL[e.lord] || G.pal[1], x = Math.round(e.x), y = Math.round(e.y), d = G.pal, all = G.royale.total >= 0, still = Realms.still(), F = REALMS[G.worldIdx].fx, sh = e.flash > 0 ? Math.round(Math.sin(G.time * 70) * 1.4) : 0;
+    const a = G.royale.altars[e.altar - 1] || {}, c = lordCol(e.lord) || G.pal[1], x = Math.round(e.x), y = Math.round(e.y), d = G.pal, all = G.royale.total >= 0, still = Realms.still(), F = REALMS[G.worldIdx].fx, sh = e.flash > 0 ? Math.round(Math.sin(G.time * 70) * 1.4) : 0;
     { const R = all ? 58 : 44, g = ctx.createRadialGradient(x, y - 8, 6, x, y - 8, R); g.addColorStop(0, c); g.addColorStop(1, c + '00'); ctx.save(); ctx.globalAlpha = (all ? .7 : .45) + (still ? 0 : .08 * Math.sin(G.time * 4)); ctx.fillStyle = g; ctx.fillRect(x - R, y - 8 - R, R * 2, R * 2); ctx.restore(); }
     rectF(d[0], x - 23, y + 5, 46, 10); rectF(c, x - 22, y + 6, 44, 8); rectF(d[2], x - 22, y + 6, 44, 1); const s = altarSprite(G.worldIdx, e.flash > 0 ? [d[0], d[2], c] : [d[0], c, d[2]]); ctx.drawImage(s, x - 17 + sh, y - 26);
     const cy = y - 25 + (Royale.core[G.worldIdx] || 18), p = still ? 1 : 1 + Math.round(Math.abs(Math.sin(G.time * 3)) * 1.4); rectF(c, x - 7 - p, cy - 7 - p, 14 + p * 2, 14 + p * 2); rectF(d[2], x - 7, cy - 7, 14, 14); rectF(d[0], x - 6, cy - 6, 12, 12); Royale.relic(x, cy, [d[0], c, d[2]]);
     const n = all ? 9 : 5; for (let i = 0; i < n; i++) { const t = still ? i * .2 : (G.time * .55 + i / n) % 1, q = i * 2.4 + t * 2.4, r = F[1] === 'out' ? 10 + t * 24 : F[1] === 'spin' ? 25 : 18, gy = F[1] === 'rise' ? y - t * 40 : cy + Math.sin(q) * r * .6; if (F[1] === 'spin' || t < .85) glyph(F[0], x + Math.cos(q) * r, gy, 1, i % 2 ? c : d[2], c); }
-    const top = y - 38, w = 40, k = clamp(e.hp / e.maxhp, 0, 1); rectF(d[0], x - w / 2 - 10, top - 1, w + 11, 8); rectF(c, x - w / 2 - 9, top, 8, 6); ctx.drawImage(textCanvas(String(e.lord + 1), d[0], 1), x - w / 2 - 7, top); rectF('#303036', x - w / 2, top, w, 6); rectF(k < .35 && Math.floor(G.time * 6) % 2 ? d[2] : c, x - w / 2, top, Math.max(1, Math.round(w * k)), 6); rectF(d[2], x - w / 2, top, Math.max(1, Math.round(w * k)), 1);
+    const top = y - 38, w = 40, k = clamp(e.hp / e.maxhp, 0, 1); rectF(d[0], x - w / 2 - 10, top - 1, w + 11, 8); rectF(c, x - w / 2 - 9, top, 8, 6); ctx.drawImage(textCanvas(String((G.teams ? G.players[e.lord].team : e.lord) + 1), d[0], 1), x - w / 2 - 7, top); rectF('#303036', x - w / 2, top, w, 6); rectF(k < .35 && Math.floor(G.time * 6) % 2 ? d[2] : c, x - w / 2, top, Math.max(1, Math.round(w * k)), 6); rectF(d[2], x - w / 2, top, Math.max(1, Math.round(w * k)), 1);
   },
   drawChest(ch) { const x = ch.x * TS, y = ch.y * TS, d = G.pal, on = Math.floor(G.time * 3) % 2; if (ch.state === 0) { rectF(d[on ? 2 : 1], x - 3, y - 2, 22, 20); rectF(d[0], x - 2, y - 1, 20, 18); } ctx.drawImage(Spr.get('chest', d, { s: ch.state === 0 ? 0 : 2 }), x - 1, y - 1, 18, 18); if (ch.state === 0) Royale.carried(x + 8, y - 12); },
   // under an army monster, so that nobody has to guess
-  mark(e) { const c = PCOL[e.lord], x = Math.round(e.x), y = Math.round(e.y) + (e.sz >= 2 ? 10 : 7); rectF(G.pal[0], x - 7, y - 1, 14, 4); rectF(c, x - 6, y, 12, 2); },
+  mark(e) { const c = lordCol(e.lord), x = Math.round(e.x), y = Math.round(e.y) + (e.sz >= 2 ? 10 : 7); rectF(G.pal[0], x - 7, y - 1, 14, 4); rectF(c, x - 6, y, 12, 2); },
 
   ground() {
-    const S = G.royale, d = G.pal, v = G.players[G.follow !== undefined ? G.follow : G.me || 0], still = Realms.still(), full = S.total >= 0 ? PCOL[S.total] : null, t = G.time - S.totalAt;
+    const S = G.royale, d = G.pal, v = G.players[G.follow !== undefined ? G.follow : G.me || 0], still = Realms.still(), full = S.total >= 0 ? lordCol(S.total) : null, t = G.time - S.totalAt;
     if (full && t < 4) for (let k = 0; k < 3; k++) for (const a of S.altars) { const r = (t - k * .5) * 110; if (r > 0 && r < 330) for (let i = 0; i < 60; i++) { const q = i * .1047; rectF(k ? full : d[2], a.x * TS + 8 + Math.cos(q) * r, a.y * TS + 8 + Math.sin(q) * r * .75, 3, 3); } }
     for (const a of S.altars) {
-      const x = a.x * TS + 8, y = a.y * TS + 8, on = a.lord >= 0, c = on ? PCOL[a.lord] : d[1], n = on ? 34 : 18; for (let i = 0; i < n; i++) { const q = i * 6.2832 / n + (still ? 0 : G.time * (on ? .5 : .12)); rectF(i % 3 === 0 && on ? d[2] : c, x + Math.cos(q) * 36 - 1, y + Math.sin(q) * 33 - 1, on ? 3 : 2, on ? 3 : 2); }
+      const x = a.x * TS + 8, y = a.y * TS + 8, on = a.lord >= 0, c = on ? lordCol(a.lord) : d[1], n = on ? 34 : 18; for (let i = 0; i < n; i++) { const q = i * 6.2832 / n + (still ? 0 : G.time * (on ? .5 : .12)); rectF(i % 3 === 0 && on ? d[2] : c, x + Math.cos(q) * 36 - 1, y + Math.sin(q) * 33 - 1, on ? 3 : 2, on ? 3 : 2); }
       if (on) for (const [i, j] of [[-34, -30], [34, -30], [-34, 30], [34, 30]]) { rectF(d[0], x + i - 4, y + j - 4, 8, 8); rectF(c, x + i - 3, y + j - 3, 6, 6); rectF(d[2], x + i - 1, y + j - 1, 2, 2); }
       if (!on && v && v.relic) beacon(x, y - 14);
     }
@@ -65,14 +65,15 @@ Object.assign(Royale, {
     const S = G.royale, d = G.pal, still = Realms.still(), N = typeof DISP !== 'undefined' && DISP.look === 'classic' || still ? 22 : 44, F = REALMS[G.worldIdx].fx[0];
     for (const a of S.altars) {
       const x = a.x * TS + 8, y = a.y * TS + 2, up = G.time - a.at, dn = G.time - a.fell;
-      if (a.lord >= 0 && up >= 0 && up < 1.8) { const c = PCOL[a.lord], b = Math.round(30 * Math.max(0, 1 - up / .9)); if (b > 0) { rectF(c, x - b / 2 - 4, Y, b + 8, Math.max(0, y - Y + 12)); rectF(d[2], x - b / 2, Y, b, Math.max(0, y - Y + 12)); } for (let i = 0; i < N; i++) { const q = i * 2.4, v = 40 + i * 37 % 60, r = v * up * (1.5 - up * .4); if (i / N < 1.15 - up / 1.8) glyph(F, x + Math.cos(q) * r, y + Math.sin(q) * r * .7 - 34 * up + 26 * up * up, i % 4 ? 1 : 2, i % 2 ? c : d[2], c); } }
+      if (a.lord >= 0 && up >= 0 && up < 1.8) { const c = lordCol(a.lord), b = Math.round(30 * Math.max(0, 1 - up / .9)); if (b > 0) { rectF(c, x - b / 2 - 4, Y, b + 8, Math.max(0, y - Y + 12)); rectF(d[2], x - b / 2, Y, b, Math.max(0, y - Y + 12)); } for (let i = 0; i < N; i++) { const q = i * 2.4, v = 40 + i * 37 % 60, r = v * up * (1.5 - up * .4); if (i / N < 1.15 - up / 1.8) glyph(F, x + Math.cos(q) * r, y + Math.sin(q) * r * .7 - 34 * up + 26 * up * up, i % 4 ? 1 : 2, i % 2 ? c : d[2], c); } }
       if (dn >= 0 && dn < 1.3 && a.fell > 0) for (let i = 0; i < N; i++) { const q = i * 2.4 + .4, v = 60 + i * 53 % 80, r = v * dn, s = 2 + i % 4; if (i / N < 1.1 - dn / 1.3) rectF(i % 3 ? d[1] : d[2], x + Math.cos(q) * r, y + Math.sin(q) * r * .6 - 60 * dn + 90 * dn * dn, s, s); }
     }
-    const t = G.time - S.totalAt; if (S.total >= 0 && t < 2.4) { ctx.save(); ctx.globalAlpha = (still ? .1 : .34) * (1 - t / 2.4); ctx.fillStyle = PCOL[S.total]; ctx.fillRect(X, Y, w, h); ctx.restore(); }
+    const t = G.time - S.totalAt; if (S.total >= 0 && t < 2.4) { ctx.save(); ctx.globalAlpha = (still ? .1 : .34) * (1 - t / 2.4); ctx.fillStyle = lordCol(S.total); ctx.fillRect(X, Y, w, h); ctx.restore(); }
   },
   // what I have, what it pays, and who holds the three altars
   hud(p) {
+    if (G.teams) return Teams.strip(p);
     const pal = G.pal, s = Royale.line(p), bw = 34, w = textW(s, 2) + 3 * bw + 20, x = Math.round((VW - w) / 2); rectF(pal[0], x, HUDH, w, 19); T2(s, x + 8, HUDH + 3, 2, 2, pal);
-    G.royale.altars.forEach((a, i) => { const X = x + 16 + textW(s, 2) + i * bw, on = a.lord >= 0, c = on ? PCOL[a.lord] : pal[1]; rectF(c, X, HUDH + 4, 28, 11); rectF(pal[0], X + 1, HUDH + 5, 26, 9); if (on) rectF(c, X + 2, HUDH + 6, Math.max(1, Math.round(24 * clamp(a.hp / (a.max || ROYALE.hp), 0, 1))), 7); else rectF(pal[1], X + 12, HUDH + 9, 4, 1); });
+    G.royale.altars.forEach((a, i) => { const X = x + 16 + textW(s, 2) + i * bw, on = a.lord >= 0, c = on ? lordCol(a.lord) : pal[1]; rectF(c, X, HUDH + 4, 28, 11); rectF(pal[0], X + 1, HUDH + 5, 26, 9); if (on) rectF(c, X + 2, HUDH + 6, Math.max(1, Math.round(24 * clamp(a.hp / (a.max || ROYALE.hp), 0, 1))), 7); else rectF(pal[1], X + 12, HUDH + 9, 4, 1); });
   }
 });

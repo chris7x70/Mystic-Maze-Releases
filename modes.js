@@ -36,6 +36,7 @@ function shapeWorld(W, mode, seed) {
     case 'boss': carve(23, 24, 9, 4); for (const [x, y] of [[18, 22], [28, 22], [18, 26], [28, 26]]) if (t[I(x, y)] === T.FLOOR && !W.traps.some(q => q.x === x && q.y === y) && !W.chests.some(c => c.x === x && c.y === y)) t[I(x, y)] = T.WALL; break;
     case 'survival': loot('heart', 8); loot('crystal', 4); loot('arrows', 4); break;
     case 'relic': open(.1, T.FLOOR); Royale.shape(W, r, clear); break;   // Relic Royale: three altars
+    case 'war': open(.1, T.FLOOR); Royale.shape(W, r, clear); Royale.widen(W, r, carve); break;   // four Fellowships: the same maze, with room to meet
     case 'siege': open(.04, T.FLOOR); Siege.shape(W, r, clear); break;   // Dungeon Siege: three portals, two gates, one breach
   }
   // the chest, item and secret lists must still point at open floor

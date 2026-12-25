@@ -108,7 +108,7 @@ function spawnFromSpawner(s) {
   for (let i = 0; i < c.length; i++) { r -= w[i]; if (r <= 0) { pick = c[i]; break; } }
   return !!spawnEnemy(pick, s.x + DX[s.dir], s.y + DY[s.dir], false);
 }
-function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
+function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams ? ROYALE.war.wild : G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
 function populate() {
   G.budget = 36; const wp = worldPop();
   for (const s of G.W.spawners) { const id = mrand.pick(wp.p.concat(wp.e)); s.style = BEST[id].spawn; }
@@ -201,7 +201,7 @@ function monsterCanEnter(e, x, y) {
 function targetInfo(e) {
   if (G.royale) return Royale.prey(e);
   let best = null; const x = e.ttx, y = e.tty;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < G.players.length; i++) {
     const p = G.players[i]; if (!p || !p.alive || p.escaped || unseen(p) || p.hideT > 0) continue; const df = G.df[i]; let d = df ? df.dist[idx(x, y)] : -1;
     const man = Math.abs(tx(p) - x) + Math.abs(ty(p) - y);
     if (d < 0) { if (e.phasing || e.b.phase) d = man; else d = e.guardian ? 999 + man : 999; }   // a Guardian still goes for whoever is closest
@@ -296,7 +296,7 @@ const fearless = e => e.guardian || e.elite || e.sz >= 2 || e.tier >= 4 || /zomb
 function fleeAwakened(e) {
   if (fearless(e)) return false;
   let df = null, bd = CFG.awaken.fear + 1;
-  for (let i = 0; i < 4; i++) { const p = G.players[i]; if (!p || !p.aw || !p.alive || p.escaped || !G.df[i] || ours(p, e)) continue; const d = G.df[i].dist[idx(e.ttx, e.tty)]; if (d >= 0 && d < bd) { bd = d; df = G.df[i].dist; } }
+  for (let i = 0; i < G.players.length; i++) { const p = G.players[i]; if (!p || !p.aw || !p.alive || p.escaped || !G.df[i] || ours(p, e)) continue; const d = G.df[i].dist[idx(e.ttx, e.tty)]; if (d >= 0 && d < bd) { bd = d; df = G.df[i].dist; } }
   if (!df) return false;
   let best = -1, bv = df[idx(e.ttx, e.tty)] - .5;
   for (let d = 0; d < 4; d++) { const x = e.ttx + DX[d], y = e.tty + DY[d]; if (!monsterCanEnter(e, x, y)) continue; const v = df[idx(x, y)] < 0 ? 99 : df[idx(x, y)]; if (v > bv) { bv = v; best = d; } }
@@ -322,11 +322,11 @@ function chooseStep(e) {
   const smashIf = (dd) => { const t = tileAt(x + DX[dd], y + DY[dd]); if (smashes(e) && (t === T.CRATE || t === T.BARREL)) breakTile(x + DX[dd], y + DY[dd], null); };
   switch (mode) {
     case 'ambush': case 'wander': case 'scavenge': {
-      if (mode === 'scavenge') { // gremlin: collect loose coins and supplies
+      if (mode === 'scavenge' && e.loot.length < 3) { // gremlin: collect loose coins and supplies until its arms are full
         const loot = ['gold', 'gem', 'heart', 'arrows', 'crystal'];
         const pass = (a, b) => monsterCanEnter(e, a, b); const R = bfs(x, y, pass, 14); let bd = 99, bi = null;
         for (const it of G.items) { if (!loot.includes(it.type)) continue; const a = Math.floor(it.x / TS), b = Math.floor(it.y / TS), dd = R.dist[idx(a, b)]; if (dd >= 0 && dd < bd) { bd = dd; bi = [a, b, it]; } }
-        if (bi) { if (bd === 0 && e.loot.length < 3) { const k = G.items.indexOf(bi[2]); if (k >= 0) { G.items.splice(k, 1); e.loot.push(bi[2].type); Vaults.robbed(bi[2].type); } } else { let c = idx(bi[0], bi[1]); while (R.par[c] >= 0 && R.par[c] !== idx(x, y)) c = R.par[c]; const nx = c % MW, ny = (c / MW) | 0; d = dirOf(nx - x, ny - y); } }
+        if (bi) { if (bd === 0) { const k = G.items.indexOf(bi[2]); if (k >= 0) { G.items.splice(k, 1); e.loot.push(bi[2].type); Vaults.robbed(bi[2].type); } } else { let c = idx(bi[0], bi[1]); while (R.par[c] >= 0 && R.par[c] !== idx(x, y)) c = R.par[c]; const nx = c % MW, ny = (c / MW) | 0; d = dirOf(nx - x, ny - y); } }
       }
       if (d < 0) d = wander(); break;
     }
@@ -361,7 +361,7 @@ function chooseStep(e) {
 function drawEnemy(e) {
   if (e.portal) return drawPortal(e);
   if (e.boss) return drawBossEnemy(e); if (e.my !== undefined) return Hunter.drawPrey(e);
-  const B = e.b, pal0 = G.pal, c = ctx; let pal = e.lord >= 0 ? [pal0[0], PCOL[e.lord], pal0[2]] : G.royale ? [pal0[0], '#77747c', pal0[2]] : pal0; if (e.lord >= 0) Royale.mark(e);
+  const B = e.b, pal0 = G.pal, c = ctx; let pal = e.lord >= 0 ? [pal0[0], lordCol(e.lord), pal0[2]] : G.royale ? [pal0[0], '#77747c', pal0[2]] : pal0; if (e.lord >= 0) Royale.mark(e);
   if (e.flash > 0) pal = [pal0[2], pal0[0], pal0[1]]; else if (e.frz > 0) pal = [pal0[0], pal0[2], pal0[2]]; else if (e.st === 'dormant' && B.dormantRes) pal = [pal0[0], pal0[1], pal0[1]];
   else if (e.shield > 0 && Math.floor(G.time * 12) % 2) pal = [pal0[0], pal0[2], pal0[2]];
   if (e.tele && e.st === 'warn') { const on = Math.floor(G.time * 14) % 2; for (const [a, b] of e.tele) { rectF(pal0[1], a * TS, b * TS, TS, 1); rectF(pal0[1], a * TS, b * TS + 15, TS, 1); rectF(pal0[1], a * TS, b * TS, 1, TS); rectF(pal0[1], a * TS + 15, b * TS, 1, TS); if (on) { rectF(pal0[1], a * TS + 3, b * TS + 3, 10, 10); } } }

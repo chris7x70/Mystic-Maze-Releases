@@ -160,7 +160,7 @@ function gatePage() {
   const p = hero(), F = p.fw, R = F.run;
   if (!R) return { title: 'EXPEDITION GATE', info: ['EXPEDITION ' + F.exp + ', ' + rankOf(F.exp) + ': SIX STAGES, ONE ROAD HOME', 'PARTY: ' + Fellow.party(p).map(cname).join(', ')], rows: [['SET OUT', 'YOU CANNOT SHOP OR CHANGE THE PARTY UNTIL IT IS OVER', () => { Expedition.begin(p); U.camp.cur = 0; openPage(gatePage, () => { U.screen = 'qsheet'; }); }], backRow()] };
   const S = R.route[R.stage], O = OBJ[S.type], party = Fellow.party(p);
-  return { road: R, title: 'STAGE ' + (R.stage + 1) + ' OF ' + Expedition.long(R), info: [WORLDS[S.world].name + '  -  ' + FAMILY(O.family).name + (O.name === FAMILY(O.family).name ? '' : ': ' + O.name), O.tip + (S.type === 'treasure' ? '   BANK ' : S.type === 'hunt' || S.type === 'relic' ? '   REACH ' : '') + (Expedition.aim(S.type, R.stage, F.exp) || '') + (S.mods.length ? '   CURSE: ' + S.mods.map(m => CURSES[m]).join(', ') : ''), party.map((c, i) => cname(c) + ' ' + Math.round(R.hp[i] * 100) + '%').join('    '), 'CARRIED: ' + R.gold + ' GOLD, ' + R.loot.length + ' ITEMS. LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD.'],
+  return { road: R, title: 'STAGE ' + (R.stage + 1) + ' OF ' + Expedition.long(R), info: [WORLDS[S.world].name + '  -  ' + FAMILY(O.family).name + (O.name === FAMILY(O.family).name ? '' : ': ' + O.name), O.tip + (S.type === 'treasure' ? '   BANK ' : S.type === 'hunt' ? '   REACH ' : '') + (Expedition.aim(S.type, R.stage, F.exp) || '') + (S.mods.length ? '   CURSE: ' + S.mods.map(m => CURSES[m]).join(', ') : ''), party.map((c, i) => cname(c) + ' ' + Math.round(R.hp[i] * 100) + '%').join('    '), 'CARRIED: ' + R.gold + ' GOLD, ' + R.loot.length + ' ITEMS. LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD.'],
     rows: [['BEGIN THE STAGE', 'Q OR PORTRAIT: SWITCH WARRIOR.  MENU: GIVE ORDERS', () => Expedition.play(p)], ['SAVE AND REST', 'RETURN LATER, RIGHT HERE', () => { U.screen = 'title'; sfx('ok'); }],
       [U.abandon ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON THE EXPEDITION', 'COUNTS AS A DEFEAT', () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; const rep = { win: false }; Expedition.close(false, rep); openKeep(U.qSlot); }]] };
 }
@@ -197,8 +197,8 @@ function drawPartyHUD() {
     const p = G.players[i], me = i === G.me;
     if (me) rectF(pal[1], x + 2, 1, 148, 28);
     T2(cname(p.cls), x + 6, 2, me ? 0 : 2, 2, pal);
-    if (!p.alive) { T2('FALLEN', x + 6, 18, me ? 0 : 1, 1, pal); return; }
-    rectF(pal[0], x + 6, 18, 138, 7); rectF(PCOL[i], x + 7, 19, Math.max(1, Math.round(136 * p.hp / p.maxhp)), 5);
+    if (!p.alive) { T2(G.teams ? Teams.down(p) : 'FALLEN', x + 6, 18, me ? 0 : 1, 1, pal); return; }
+    rectF(pal[0], x + 6, 18, 138, 7); rectF(G.teams ? colOf(p) : PCOL[i], x + 7, 19, Math.max(1, Math.round(136 * p.hp / p.maxhp)), 5);
     rectF(pal[0], x + 6, 26, 138, 3); rectF(pal[2], x + 7, 27, Math.round(136 * p.mana / 100), 1);
   });
   T2('ORDER', 620, 3, 1, 1, pal); T2(ORDERS[G.order], 620, 13, 2, 2, pal); orderPix(ORDERS[G.order], 706, 8, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h));

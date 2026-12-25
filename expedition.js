@@ -8,7 +8,7 @@ const OBJ = {
   hunt: { family: 'hunt', name: 'MONSTER HUNTER', tip: 'EARN BOUNTY AND CATCH A MYSTIC MONSTER', dur: 300 },
   survive: { family: 'survival', name: 'SURVIVAL', tip: 'STAY ALIVE UNTIL TIME RUNS OUT', dur: 80 },
   guardian: { family: 'boss', name: 'GUARDIAN BATTLE', tip: 'DEFEAT THE GUARDIAN', dur: 210 },
-  relic: { family: 'relic', name: 'RELIC ROYALE', tip: 'FIND RELICS, RAISE ALTARS, EARN DOMINION', dur: 300 },
+  relic: { family: 'relic', name: 'RELIC ROYALE', tip: 'FOUR FELLOWSHIPS, THREE ALTARS. FINISH IN THE TOP TWO', dur: 300 },
   siege: { family: 'siege', name: 'DUNGEON SIEGE', tip: 'BREAK PORTALS AND GATES, THEN FACE THE LORD', dur: 270 },
   horde: { family: 'survival', name: 'THE HORDE', tip: 'BREAK THE MONSTER INVASION', dur: 220 },
   king: { family: 'relic', name: 'KING OF THE MAZE', tip: 'HOLD THE MARKED GROUND', dur: 210 },
@@ -28,9 +28,12 @@ const CURSES = { burning: 'THE DUNGEON BURNS', swift: 'MONSTERS ARE SWIFT', fami
 const RISE = [1, 1.1, 1.25, 1.4, 1.6, 1.85], RISE8 = [1, 1.1, 1.2, 1.35, 1.4, 1.55, 1.7, 1.85];   // how hard each stage presses; the second list is for a road of eight stages begun before 9.8
 // what an expedition is called: the number is all that counts, and it never ends
 const RANKS = ['ADVENTURER', 'VETERAN', 'CHAMPION', 'HEROIC', 'LEGENDARY', 'MYTHIC', 'ASCENDANT'], rankOf = exp => RANKS[clamp(exp, 1, RANKS.length) - 1];
+// a rival warrior in Relic Royale: health as a share of your party's, damage and skill. The first stage, more for each stage, the most it can be, more for each expedition
+const WARBAND = { hp: [.88, .04, 1.25, .05], dmg: [.88, .035, 1.3, .06], skill: [.6, .05] };
 const GOALUP = .04, GOALMAX = .32;   // each further expedition asks a little more of every goal that is counted in points
 const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'CAREFUL', 'HOLD'];
 const ORDER_TIP = { FOLLOW: 'STAY CLOSE, FIGHT WHAT COMES', ATTACK: 'HUNT FOES DOWN, FIGHT HARD', DEFEND: 'GUARD YOU, BLOCK OFTEN', CAREFUL: 'AVOID TRAPS, KEEP DISTANCE', HOLD: 'STAND GROUND HERE' };
+const WAR_ORDER = { FOLLOW: 'EACH TAKES THE TASK THAT IS NEEDED', ATTACK: 'RAID THE RIVAL ALTARS', DEFEND: 'GUARD OUR ALTARS', CAREFUL: 'SEEK RELICS', HOLD: 'STAND GROUND HERE' };   // in Relic Royale
 // how each order tunes a companion: eagerness to strike, chance to raise a guard, whether it dodges and avoids traps
 const ORDER_TUNE = { FOLLOW: { aggr: 1, block: .07, dodge: .5 }, ATTACK: { aggr: 1.5, block: .03, dodge: .3 }, DEFEND: { aggr: 1, block: .16, dodge: .6 }, CAREFUL: { aggr: .85, block: .22, dodge: 1, traps: 1, kite: 1 }, HOLD: { aggr: 1, block: .1, dodge: .6 } };
 const Expedition = {
@@ -41,7 +44,7 @@ const Expedition = {
   },
   long: R => R && R.route ? R.route.length : STAGES,   // a road of eight stages that was begun earlier is walked to its end
   // the points a stage asks for, 0 when it is not about points
-  aim(type, n, exp) { const L = type === 'treasure' ? RUSH.goal : type === 'hunt' ? HUNT.goal : type === 'relic' ? ROYALE.stage.goal : null; return L ? Math.round(L[Math.min(n, L.length - 1)] * (1 + Math.min(GOALMAX, GOALUP * ((exp || 1) - 1))) / 100) * 100 : 0; },
+  aim(type, n, exp) { const L = type === 'treasure' ? RUSH.goal : type === 'hunt' ? HUNT.goal : null; return L ? Math.round(L[Math.min(n, L.length - 1)] * (1 + Math.min(GOALMAX, GOALUP * ((exp || 1) - 1))) / 100) * 100 : 0; },
   begin(p) {
     const F = p.fw, party = [p.cls, ...F.comps];
     F.run = { stage: 0, comps: F.comps.slice(), route: Expedition.plan(F.exp), hp: party.map(() => 1), gold: 0, loot: [], score: 0, kills: 0, log: [] };
@@ -79,7 +82,7 @@ const Expedition = {
       case 'cursed': Q.need = 10 + n + Math.min(8, exp); break;
       case 'horde': Q.need = 18 + 2 * n + Math.min(12, exp * 2); G.frenzy = true; G.budget += 12; break;
       case 'survive': Q.need = O.dur; break;
-      case 'relic': Q.need = Expedition.aim('relic', n, exp); G.ms = 'DOMINION'; Royale.setup(); break;
+      case 'relic': Expedition.war(party, n, exp); G.ms = 'DOMINION'; Royale.setup(); break;
       case 'portals': case 'siege': Q.need = SIEGE.portals + SIEGE.gates + 1; G.rules = RULES.siege; G.ms = 'SIEGE'; Siege.setup(); break;
       case 'king': { const [x, y] = far(); G.kingAt = [x, y]; Q.need = 20; break; }
       case 'goblin': { const [x, y] = far(), e = spawnEnemy('gremlin', x, y, true); if (e) { e.quarry = true; e.aware = true; e.st = 'move'; e.hp = e.maxhp = Math.round(e.maxhp * (3 + n * .4)); e.spd *= .85; } break; }
@@ -104,6 +107,12 @@ const Expedition = {
     };
     announce('STAGE ' + (n + 1) + ': ' + O.name, 3.5);
   },
+  // three rival Fellowships take the other corners. They grow with your own, and with every stage and expedition
+  war(party, n, exp) {
+    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; Teams.form([{ name: 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...Teams.rivals(party)]);
+    for (const q of mine) { q.maxhp = Math.round(q.maxhp * TEAMS.grit); q.hp = Math.round(q.hp * TEAMS.grit); }   // a war of twelve is long: everybody stands more
+    for (const q of G.players) if (q.team) { q.maxhp = q.hp = Math.round(avg * TEAMS.grit * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1)); }
+  },
   // back on their feet
   raise(p, hp, say) {
     p.revT = 0; p.revNeed = 0; p.alive = true; p.out = false; p.hp = Math.round(p.maxhp * hp); p.mana = 50; p.inv = 2.5; p.frozen = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.shieldE = p.shieldMax; p.shieldBreak = 0; p.plan = null; p.aiPath = null; p.aiT = 0;
@@ -111,8 +120,8 @@ const Expedition = {
   },
   // the fallen, their revival, and who holds the controls: shared with the adventure
   care(dt, party, alive) {
-    for (const p of party) if (!p.alive) { p.out = true; p.respawnT = 0; }   // the fallen sit out the rest of the stage... unless a friend stands beside them
-    for (const p of party) if (!p.alive && !p.escaped && (p.revived || 0) < 1) {
+    if (!G.teams) for (const p of party) if (!p.alive) { p.out = true; p.respawnT = 0; }   // the fallen sit out the rest of the stage... unless a friend stands beside them
+    if (!G.teams) for (const p of party) if (!p.alive && !p.escaped && (p.revived || 0) < 1) {
       let near = null; for (const q of alive) if (Math.hypot(q.x - p.x, q.y - p.y) < 22 && (!near || Legends.reviveT(q) < Legends.reviveT(near))) near = q; if (G.legend && near) p.revNeed = Legends.reviveT(near);
       p.revT = near ? (p.revT || 0) + dt : Math.max(0, (p.revT || 0) - dt * 2);
       if (p.revT >= (p.revNeed || 2)) { p.revived = (p.revived || 0) + 1; Expedition.raise(p, .4, 'REVIVED!'); }
@@ -131,7 +140,7 @@ const Expedition = {
       case 'hunt': RULES.hunt.tick(G, dt); Q.have = Hunter.shared(); if (Hunter.caught() && !G.hunt.met) { G.hunt.met = true; announce('A CRYSTAL IS SECURED. KEEP HUNTING, OR FINISH IN THE MENU', 4); } break;
       case 'cursed': case 'horde': Q.have = G.killed; break;
       case 'survive': Q.have = Math.floor(G.time); G.waveT = (G.waveT || 6) - dt; if (G.waveT <= 0) { G.waveT = 9; G.budget += 4; for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .6) s.t = 0; } break;
-      case 'relic': Royale.tick(dt); Q.have = Royale.sum(); break;
+      case 'relic': Royale.tick(dt); break;
       case 'portals': case 'siege': Siege.tick(dt); G.lost = false; Q.have = G.siege.down + (G.siege.born && G.bossDown ? 1 : 0); break;
       case 'king': { const [x, y] = G.kingAt; if (alive.some(p => Math.abs(tx(p) - x) <= 2 && Math.abs(ty(p) - y) <= 2)) G.zone += dt; Q.have = Math.floor(G.zone); break; }
       case 'guardian': if (G.spawnedGuard && !G.enemies.some(e => e.guardian)) Q.have = 1; if (G.enemies.some(e => e.guardian)) G.spawnedGuard = true; break;
@@ -142,7 +151,8 @@ const Expedition = {
       case 'boss': Q.have = G.bossDown ? 1 : 0; break;
     }
     const timeUp = G.dur + G.bonusTime - G.time <= 0;
-    if (G.hunt && alive.length && (timeUp || G.finishNow && G.hunt.met)) { Hunter.rank(); const sum = Hunter.appraised(), ok = Hunter.caught() > 0 && sum >= Q.need; Q.sum = sum; Expedition.finish(ok, ok ? '' : Hunter.caught() ? 'THE APPRAISAL FELL SHORT: ' + sum + ' OF ' + Q.need : 'NO MYSTIC MONSTER WAS CAUGHT'); }
+    if (G.teams) { if (timeUp || Teams.gone(0)) { Teams.rank(); const at = G.teams[0].place, gone = !timeUp; G.place = at; Expedition.finish(!gone && at <= TEAMS.top, gone ? 'YOUR FELLOWSHIP HAS NO LIVES LEFT' : 'FINISHED ' + ORDINAL[at] + ' OF ' + G.teams.length); } }   // no points to reach: only the others to beat
+    else if (G.hunt && alive.length && (timeUp || G.finishNow && G.hunt.met)) { Hunter.rank(); const sum = Hunter.appraised(), ok = Hunter.caught() > 0 && sum >= Q.need; Q.sum = sum; Expedition.finish(ok, ok ? '' : Hunter.caught() ? 'THE APPRAISAL FELL SHORT: ' + sum + ' OF ' + Q.need : 'NO MYSTIC MONSTER WAS CAUGHT'); }
     else if (G.hunt && alive.length) return;   // what the crystals are worth is not known before the end, so nothing ends early
     else if (G.rush ? G.rush.met && alive.length && (timeUp || G.finishNow) : Q.have >= Q.need || (S.type === 'survive' && timeUp && alive.length)) Expedition.finish(true);
     else if (!alive.length && !party.some(p => p.escaped)) Expedition.finish(false, 'THE FELLOWSHIP HAS FALLEN');
@@ -156,13 +166,13 @@ const Expedition = {
   },
   switchNext() { for (let k = 1; k < 3; k++) if (Expedition.take((G.me + k) % 3)) return; },
   switchPrev() { for (let k = 1; k < 3; k++) if (Expedition.take((G.me + 3 - k) % 3)) return; },
-  order(dir) { G.order = (G.order + (dir || 1) + ORDERS.length) % ORDERS.length; G.orderT = 2.2; for (const p of G.players) if (p.ai && p.team === 0) { p.holdX = tx(p); p.holdY = ty(p); p.aiT = 0; } floatText(G.players[G.me].x, G.players[G.me].y - 20, ORDERS[G.order] + '!', 2); },
+  order(dir) { G.order = (G.order + (dir || 1) + ORDERS.length) % ORDERS.length; G.orderT = 2.2; for (const p of G.players) if (p.ai && p.team === 0) { p.holdX = tx(p); p.holdY = ty(p); p.aiT = 0; } floatText(G.players[G.me].x, G.players[G.me].y - 20, ORDERS[G.order] + '!', 2); if (G.royale && G.teams) { G.royalePlan.side && (G.royalePlan.side[0].t = 0); announce(ORDERS[G.order] + ': ' + WAR_ORDER[ORDERS[G.order]], 1.8); } },
   finish(win, why) {
     if (G.over) return; G.over = true; G.endT = 0; G.stageWin = win; G.why = why || ''; if (G.hunt) { Hunter.rank(); Hunter.keep(); }   // caught is caught, even when the stage is lost
     G.winner = G.players[win ? G.me : 3]; G.ranking = G.players.slice(); sfx(win ? 'win' : 'die');
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
-    const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : 0), xp = (G.stageXp || 0) + (win ? 40 + 15 * n : 0);
-    const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false };
+    const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : win && G.teams && G.place === 1 ? Math.round(plain * TEAMS.crown[0]) : 0), xp = Math.round(((G.stageXp || 0) + (win ? 40 + 15 * n : 0)) * (win && G.teams && G.place === 1 ? TEAMS.crown[1] : 1));
+    const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) rep.place = G.place;
     R.score += score; R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
     Fellow.party(p).forEach((cls, i) => {
       const m = Fellow.entry(p, cls), up = Experience.add(m, xp); if (up.length) rep.levels.push(CLASSES[cls].name + ' ' + m.level);
@@ -173,6 +183,7 @@ const Expedition = {
     const hm = Fellow.entry(p, p.cls); p.level = hm.level; p.xp = hm.xp; p.sp = hm.sp; p.stats.kills += G.killed; p.stats.matches++;
     if (win) { const big = S.type === 'boss' || S.type === 'guardian' || !!G.siege; for (let i = big ? 2 : Math.random() < .6 ? 1 : 0; i > 0; i--) { const id = Fellow.loot(p, big); R.loot.push(id); rep.loot.push(gearById(id).name); } }   // two pieces from a boss or a Guardian
     if (win) for (let i = 0; i < (G.stageFind || 0); i++) { const id = Fellow.loot(p, false); R.loot.push(id); rep.loot.push(gearById(id).name); }   // carried by a Guardian of the seals
+    if (win && G.teams && G.place === 1) { const id = Fellow.loot(p, true); R.loot.push(id); rep.loot.push(gearById(id).name); }   // the winner's prize: always something, and more often something rare
     if (win && G.rush && G.rush.best >= 0) { const id = Vaults.prize(p, G.rush.best); R.loot.push(id); rep.loot.push(gearById(id).name); }   // from the best chest the Fellowship opened
     if (win) R.stage++;
     if (!win || R.stage >= Expedition.long(R)) Expedition.close(win, rep);
@@ -211,7 +222,7 @@ function allyThink(p) {
     const L = G.players[G.me]; if (p.holdAt !== undefined && G.time - p.holdAt > 8 && L && L.alive && L !== p && Math.hypot(L.x - p.x, L.y - p.y) > 5 * TS) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = L.x; p.y = p.py = p.safeY = L.y; p.holdAt = undefined; p.aiPath = []; p.aiT = 0; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); return; }   // wanted on a plate but lost on the way: catch up with the leader
     p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const foes = [...G.enemies.filter(e => !ours(p, e)), ...G.players.filter(q => q.team !== 0 && q.alive)];
-  if ((G.rush || G.hunt || G.jail || G.siege || G.royale) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.royale ? Royale : G.siege ? Siege : G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
+  if ((G.rush || G.hunt || G.jail || G.siege || G.royale) && order !== 'HOLD' && (order !== 'DEFEND' || G.teams)) { const g = (G.royale ? Royale : G.siege ? Siege : G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';
   const ranged = BEST && kitOf(p) && abilityFor(p, 'normal').g !== 'melee';

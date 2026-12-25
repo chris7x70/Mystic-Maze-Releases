@@ -106,7 +106,7 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   for (const d of G.drops) targets.push([d.tx * TS + 8, d.ty * TS + 8, pal[2], fl]);
   const me = G.players[G.follow !== undefined ? G.follow : G.me || 0];
   if (G.adv) for (const [x, y] of Adventure.marks()) targets.push([x * TS + 8, y * TS + 8, pal[2], fl]);
-  for (const p of G.players) if (p !== me && p.alive && !p.escaped && !(G.seals && p.key === 'mystic' && !G.coop)) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
+  for (const p of G.players) if (p !== me && p.alive && !p.escaped && !(G.teams && !allied(p, me) && !p.relic) && !(G.seals && p.key === 'mystic' && !G.coop)) targets.push([p.x, p.y, G.pcolors ? colOf(p) : pal[1], 0]);
   if (G.hunt) for (const q of Hunter.marks()) targets.push([q[0], q[1], pal[2], fl]);
   if (G.rush) for (const q of Vaults.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.siege) for (const q of Siege.marks()) targets.push([q[0] * TS + 8, q[1] * TS + 8, pal[2], fl]);
@@ -217,7 +217,7 @@ function drawGame() {
   // the alert drops to the lower part of the map when your warrior is up near the top
   if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + AH * TS - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
-function playerPal(p) { return G.pcolors ? [G.pal[0], PCOL[p.id], G.pal[2]] : G.pal; }
+function playerPal(p) { return G.pcolors ? [G.pal[0], colOf(p), G.pal[2]] : G.pal; }
 const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
 const ease = u => u * u * (3 - 2 * u);
 function pxLine(x0, y0, x1, y1, col, th) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let i = 0; i <= n; i++) rectF(col, Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), th, th); }
@@ -300,8 +300,8 @@ function drawPlayer(p) {
   if (p.haste > 0 && Math.floor(G.time * 20) % 2) { rectF(G.pal[2], Math.round(p.x - DX[p.dir] * 9 - 1), Math.round(p.y - DY[p.dir] * 9 + 2), 2, 1); rectF(G.pal[1], Math.round(p.x - DX[p.dir] * 12 - 1), Math.round(p.y - DY[p.dir] * 12 - 1), 2, 1); }
   if (p.frenzy > 0 && Math.floor(G.time * 14) % 2) { rectF(G.pal[2], Math.round(p.x - 6), Math.round(p.y - 14), 1, 3); rectF(G.pal[2], Math.round(p.x + 6), Math.round(p.y - 12), 1, 2); }
   // player marker
-  c.fillStyle = G.pcolors ? PCOL[p.id] : G.pal[2]; c.fillRect(Math.round(p.x) - 3, Math.round(p.y) - 17, 7, 5);
-  c.drawImage(textCanvas(String(p.id + 1), G.pal[0], 1), Math.round(p.x) - 2, Math.round(p.y) - 17, 5, 8);
+  c.fillStyle = G.pcolors ? colOf(p) : G.pal[2]; c.fillRect(Math.round(p.x) - 3, Math.round(p.y) - 17, 7, 5);
+  c.drawImage(textCanvas(String(G.teams ? p.id % TEAMS.size + 1 : p.id + 1), G.pal[0], 1), Math.round(p.x) - 2, Math.round(p.y) - 17, 5, 8); if (G.teams) Teams.tag(p, me_);
   { const me = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], r = powerOf(p); if (r >= 4 && p !== me && !allied(p, me)) for (let k = 0; k < 2; k++) { const x = Math.round(p.x) - 12, y = Math.round(p.y) - 9 - k * 4; rectF(G.pal[0], x - 1, y - 1, 5, 4); rectF(G.pal[r >= 4 + k ? 2 : 1], x, y, 3, 2); } }   // a rival to respect
   if (p.powT > 0) { const k = Math.round((.8 - p.powT) * 24); for (const s of [0, 6]) for (let i = 0; i < 3; i++) for (const e of [1, -1]) rectF(G.pal[2], Math.round(p.x) + e * i - (e < 0 ? 0 : 0), Math.round(p.y) + 4 - k + s + i, 1, 2); }   // rising arrowheads
   if (p.key === 'mystic' && G.seals) c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) - 8, Math.round(p.y) - 36 + Math.round(Math.sin(G.time * 5) * 2), 16, 16);
@@ -691,6 +691,7 @@ function drawSeries(s) {
   T2('PRESS A FOR ROUND ' + (s.r + 1), VW / 2, 488, 2, 2, pal, 'c');
 }
 function drawResults() {
+  if (G.teams && G.stage) return Teams.standings();
   if (G.hunt && G.hunt.result && Hunter.showing()) return Hunter.appraisal();
   if (G.quick && U.series && U.series.n > 1) return drawSeries(U.series);
   const pal = G.pal; box(114, 90, 540, 380, pal);
@@ -700,7 +701,7 @@ function drawResults() {
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
-    rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? PCOL[p.id] : pal[2], 144, y, 16, 16);
+    rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? colOf(p) : pal[2], 144, y, 16, 16);
     T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
     if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else if (G.jail) T2(Jail.result(p), 170, y + 20, 1, 1, pal); else if (G.royale) T2(Royale.result(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
   });
@@ -789,7 +790,7 @@ function updateUI(dt) {
     if (Input.pressed('select')) { U.zoom = (U.zoom + 1) % ZOOMS.length; U.zoomMsg = 1.2; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
     if (Input.pressed('start')) { U.screen = 'pause'; U.pauseCur = 0; sfx('menu'); return; }
     updateGame(dt);
-    if (G.over && G.endT > 1.6 && G.stage && G.hunt) { U.screen = 'results'; return; }
+    if (G.over && G.endT > 1.6 && G.stage && (G.hunt || G.teams)) { U.screen = 'results'; return; }
     if (G.over && G.endT > 2.2 && G.stage) return stageOver();
     if (G.over && G.endT > 2.2) { U.screen = 'results'; if (G.quest) QuestSession.finish(G); scoreRound(); postResult(); }
   } else if (U.screen === 'pause') {
@@ -799,6 +800,7 @@ function updateUI(dt) {
     if (U.pauseCur === 2 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
     if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else if (U.pauseCur === 1) { openPauseSettings(); return; } else if (U.pauseCur === 2) { toggleHud(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
   } else if (U.screen === 'results') {
+    if (G.teams && G.stage) { if (Input.pressed('attack') || Input.pressed('start')) Teams.press(); return; }
     if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block')) { if (!Hunter.beat().done) Hunter.skip(); else if (!G.stage) return openMystics('results'); } else if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('right')) Hunter.next(); else if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }
     if (Input.pressed('attack') || Input.pressed('start')) leaveResults();
   }

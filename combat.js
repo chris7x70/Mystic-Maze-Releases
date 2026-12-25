@@ -511,13 +511,13 @@ function takeStone(p, it) {
   if (it && it.from === p && it.lockT > 0) return false;
   p.stones++; G.stats.stones++;
   if (p.stones >= CFG.stones.need) awaken(p);
-  else { sfx(p.stones === 2 ? 'stone2' : 'stone'); floatText(p.x, p.y - 14, 'MYSTIC STONE ' + p.stones + '/' + CFG.stones.need, 2); if (p.stones === 2) announce('P' + (p.id + 1) + ' NEEDS ONE MORE STONE!', 2); }
+  else { sfx(p.stones === 2 ? 'stone2' : 'stone'); floatText(p.x, p.y - 14, 'MYSTIC STONE ' + p.stones + '/' + CFG.stones.need, 2); if (p.stones === 2) announce(PNAME(p) + ' NEEDS ONE MORE STONE!', 2); }
   return true;
 }
 function awaken(p) {
   p.stones = 0; p.aw = { t: CFG.awaken.time + (p.awPlus || 0), used: false }; p.atkBuf = 0; p.spBuf = 0; cleanse(p);
   p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true;
-  announce('P' + (p.id + 1) + ' AWAKENS: ' + kitOf(p).form + '!', 2.8); sfx('awaken'); G.shake = Math.max(G.shake, .3); G.stop = Math.max(G.stop || 0, .15);
+  announce(PNAME(p) + ' AWAKENS: ' + kitOf(p).form + '!', 2.8); sfx('awaken'); G.shake = Math.max(G.shake, .3); G.stop = Math.max(G.stop || 0, .15);
   for (let i = 0; i < 3; i++) G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 - i * .08 });
   if (!p.ai) Input.rumble(500, .8, .8); G.stats.awakenings++;
 }
