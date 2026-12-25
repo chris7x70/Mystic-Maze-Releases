@@ -88,34 +88,50 @@ Object.assign(Hunter, {
     rectF(pal[2], x, HUDH + 3, 13, 13); rectF(pal[0], x + 2, HUDH + 5, 9, 9); rectF(pal[2], x + 5, HUDH + 6, 3, 7); rectF(pal[2], x + 4, HUDH + 8, 5, 3); x += 18; T2(c, x, HUDH + 3, 2, 2, pal);
     let y = HUDH + 21; if (G.stage && Hunter.caught() && full) { const t = 'APPRAISAL REQUIRED'; rectF(pal[0], VW / 2 - textW(t, 1) / 2 - 4, y, textW(t, 1) + 8, 11); T2(t, VW / 2, y + 2, 1, 1, pal, 'c'); y += 13; }
     if (G.banner) y = Math.max(y, OY + 62);   // the alert has this place first
-    const n = H.note; if (n && (n.p === me.id || G.stage) && G.time - n.at < 4.5 && !G.over) { const t = Hunter.kind(n.sp, n.ord) + (n.bond ? '  RESONANCE' : ''), u = names(n.sp) + '   PURITY ' + Math.round(Hunter.purity(n.ord) * 100) + '%', W = Math.max(textW(t, 2), textW(u, 1)) + 52; rectF(pal[2], VW / 2 - W / 2, y, W, 36); rectF(pal[0], VW / 2 - W / 2 + 2, y + 2, W - 4, 32); ctx.drawImage(gemPic(n.sp, n.ord, pal), Math.round(VW / 2 - W / 2 + 7), y + 5); T2(t, VW / 2 + 15, y + 6, 2, 2, pal, 'c'); T2(u, VW / 2 + 15, y + 24, 1, 1, pal, 'c'); }
+    const n = H.note; if (n && (n.p === me.id || G.stage) && G.time - n.at < HUNT.note && !G.over) { const t = Hunter.kind(n.sp, n.ord) + (n.bond ? '  RESONANCE' : ''), u = names(n.sp) + '   PURITY ' + Math.round(Hunter.purity(n.ord) * 100) + '%', W = Math.max(textW(t, 2), textW(u, 1)) + 52; rectF(pal[2], VW / 2 - W / 2, y, W, 36); rectF(pal[0], VW / 2 - W / 2 + 2, y + 2, W - 4, 32); ctx.drawImage(gemPic(n.sp, n.ord, pal), Math.round(VW / 2 - W / 2 + 7), y + 5); T2(t, VW / 2 + 15, y + 6, 2, 2, pal, 'c'); T2(u, VW / 2 + 15, y + 24, 1, 1, pal, 'c'); }
   },
 
   // ---------- the Grand Appraisal: the same crystals on every screen, opened from the least to the best ----------
   seat: r => !G.stage || G.players[r.p].team === 0 && !(G.players[r.p].out && !r.total && !r.n),
+  // one page for each crystal, then one for those nobody caught. It turns by itself, slowly, until somebody turns it by hand
   show_() {
-    const R = G.hunt.result; if (Hunter.A && Hunter.A.id === R.id && Hunter.A.of === R.rows.length) return Hunter.A; const L = R.show.filter(r => !G.stage || G.players[r.p].team === 0), many = Math.max(0, L.length - 12), steps = (many ? [L.slice(0, many + 1)] : []).concat(L.slice(many ? many + 1 : 0).map(r => [r]));
-    return Hunter.A = { id: R.id, of: R.rows.length, at: U.menuT, steps, len: steps.length ? clamp(10 / steps.length, .55, 1.25) : 0, lead: 1.4, heard: -1, end: false, gone: false, pos: {} };
+    const R = G.hunt.result; if (Hunter.A && Hunter.A.id === R.id && Hunter.A.of === R.rows.length) return Hunter.A; const L = R.show.filter(r => !G.stage || G.players[r.p].team === 0), steps = L.map(r => [r]); if (R.wild && R.wild.length) steps.push({ wild: R.wild });
+    return Hunter.A = { id: R.id, of: R.rows.length, steps, i: -1, top: -1, t0: U.menuT, hand: false, heard: -1, gone: false, pos: {} };
   },
   showing: () => !Hunter.show_().gone,
-  // which crystal is being opened, and how far it is
-  beat() { const A = Hunter.show_(), t = U.menuT - A.at - A.lead, k = A.end ? A.steps.length : t < 0 ? -1 : A.len ? Math.min(A.steps.length, Math.floor(t / A.len)) : A.steps.length; return { A, k, u: A.end || k < 0 ? 1 : A.len ? clamp((t - k * A.len) / A.len, 0, 1) : 1, done: k >= A.steps.length }; },
-  press() { const { A, done } = Hunter.beat(); if (!done) { A.end = true; sfx('ok'); return; } A.gone = true; if (G.stage) return stageOver(); if (!(G.quick && U.series && U.series.n > 1)) leaveResults(); else sfx('ok'); },
+  span(A) { const S = A.steps[A.i]; return A.hand ? HUNT.hand : A.i < 0 ? 1.8 : S.wild ? HUNT.wild : HUNT.shake + HUNT.show[Math.max(...S[0].sp.map(s => SPECIES[s].rare))]; },
+  turn(i, hand) { const A = Hunter.A; A.i = clamp(i, -1, A.steps.length); A.t0 = U.menuT; A.fresh = A.i > A.top; A.top = Math.max(A.top, A.i); A.hand = !!hand; },
+  // which page is open, whether its crystal has opened yet, and how far its value has been counted
+  beat() {
+    const A = Hunter.show_(), n = A.steps.length; if (A.i < n && U.menuT - A.t0 > Hunter.span(A)) Hunter.turn(A.i + 1, false); const s = U.menuT - A.t0, k = A.i, old = k >= 0 && k < n && !A.fresh;
+    return { A, k, open: old || s > HUNT.shake, u: old ? 1 : clamp(s / HUNT.shake, 0, 1), sum: old ? 1 : clamp((s - HUNT.shake) / .7, 0, 1), s, done: k >= n };
+  },
+  // A opens the crystal at once, then turns the page; LEFT and RIGHT turn it too; B goes to the outcome
+  next() { const { A, k, open, done } = Hunter.beat(); if (done) return; if (k >= 0 && !open && !A.steps[k].wild) { A.t0 = U.menuT - HUNT.shake - .01; A.hand = true; return; } Hunter.turn(k + 1, true); sfx('menu'); },
+  back() { const { A, k } = Hunter.beat(); if (k > 0) { Hunter.turn(k - 1, true); sfx('menu'); } },
+  skip() { const { A, done } = Hunter.beat(); if (!done) { Hunter.turn(A.steps.length, true); sfx('ok'); } },
+  press() { const { A, done } = Hunter.beat(); if (!done) return Hunter.next(); A.gone = true; if (G.stage) return stageOver(); if (!(G.quick && U.series && U.series.n > 1)) leaveResults(); else sfx('ok'); },
+  // the page of those that were out there and not caught
+  wild(L) {
+    const pal = G.pal; T2('OUT THERE, BUT NOT CAUGHT', VW / 2, 62, 1, 2, pal, 'c'); const n = Math.min(12, L.length), cols = Math.min(6, n), w = 112, x0 = VW / 2 - cols * w / 2;
+    L.slice(0, 12).forEach((q, i) => { const S = SPECIES[q.sp], x = x0 + i % 6 * w + w / 2, y = 82 + (i / 6 | 0) * 66, z = n > 6 ? 34 : 60; ctx.drawImage(preyPic(q.sp, pal, pal[2], 0), Math.round(x - z / 2), y, z, z); T2(S.name, x, y + z + 3, 2, 1, pal, 'c'); T2(RARITY[S.rare].name, x, y + z + 13, 1, 1, pal, 'c'); T2(q.f === 2 ? 'SLAIN' : 'GOT AWAY', x, y + z + 23, q.f === 2 ? 1 : 2, 1, pal, 'c'); });
+  },
   appraisal() {
-    const { A, k, u, done } = Hunter.beat(), R = G.hunt.result, pal = G.pal, still = Realms.still(), rows = R.rows.filter(Hunter.seat), at = {}, seen = {}; rows.forEach(r => { at[r.p] = r.bounty; seen[r.p] = []; });
-    for (let i = 0; i <= Math.min(k, A.steps.length - 1); i++) for (const c of A.steps[i]) { const open = i < k || u > .42; if (!open) continue; seen[c.p].push(c); at[c.p] += c.v * (i < k ? 1 : clamp((u - .42) / .35, 0, 1)); }
-    if (done) rows.forEach(r => at[r.p] = r.total); if (k !== A.heard && k >= 0 && k < A.steps.length) { A.heard = k; const c = A.steps[k][A.steps[k].length - 1]; sfx(c.sp.some(s => SPECIES[s].rare === 3) ? 'win' : c.sp.length > 1 && !c.ord ? 'unlock' : 'gem'); } else if (done && A.heard !== 999) { A.heard = 999; sfx('win'); }
+    const { A, k, u, sum: cnt, open: isOpen, done } = Hunter.beat(), R = G.hunt.result, pal = G.pal, still = Realms.still(), rows = R.rows.filter(Hunter.seat), at = {}, seen = {}; rows.forEach(r => { at[r.p] = r.bounty; seen[r.p] = []; });
+    for (let i = 0; i <= Math.min(A.top, A.steps.length - 1); i++) if (!A.steps[i].wild) for (const c of A.steps[i]) { const now = i === k && i === A.top; if (now && !isOpen) continue; seen[c.p].push(c); at[c.p] += c.v * (now ? cnt : 1); }
+    if (A.top >= A.steps.length) rows.forEach(r => at[r.p] = r.total); if (k > A.heard && k < A.steps.length && isOpen) { A.heard = k; const c = A.steps[k][0]; if (c) sfx(c.sp.some(s => SPECIES[s].rare === 3) ? 'win' : c.sp.length > 1 && !c.ord ? 'unlock' : 'gem'); } else if (done && A.heard !== 999) { A.heard = 999; sfx('win'); }
     rectF(pal[0], 0, 0, VW, VH); box(20, 6, 728, 532, pal); T2('THE GRAND APPRAISAL', VW / 2, 22, 2, 4, pal, 'c');
     // the crystal under the glass, or the outcome
     const M = G.stage ? rows.reduce((a, r) => a + at[r.p], 0) : 0;
     if (k < 0) { T2('ORDINARY BOUNTY', VW / 2, 116, 2, 3, pal, 'c'); T2(R.show.length ? 'THE CRYSTALS WILL NOW BE OPENED' : 'NO CRYSTAL WAS SECURED', VW / 2, 154, 1, 2, pal, 'c'); }
+    else if (!done && A.steps[k].wild) Hunter.wild(A.steps[k].wild);
     else if (!done) {
-      const S = A.steps[k], c = S[S.length - 1], open = u > .42, big = c.sp.some(s => SPECIES[s].rare === 3), X = 150, Y = 146, col = G.pcolors ? PCOL[c.p] : pal[2]; if (S.length > 1) { S.slice(-6).forEach((q, i) => ctx.drawImage(gemPic(q.sp, q.ord, pal), 60 + i % 3 * 58, 82 + (i > 2 ? 62 : 0), 52, 52)); T2(S.length + ' SMALLER CRYSTALS', 260, 96, 2, 2, pal); if (open) T2('+' + thousands(S.reduce((a, q) => a + q.v, 0)) + ' IN ALL', 260, 130, 2, 3, pal); }
-      else {
-        const z = 104, sh = !open && !still ? Math.round(Math.sin(u * 60) * 2) : 0; if (open && (big || c.bond && !c.ord || c.sp.length > 2) && !still) { const n = big ? 16 : 10, r = 62 + (u - .42) * 60; for (let i = 0; i < n; i++) { const a = i * 6.283 / n + (big ? 0 : u * 2), q = Math.min(r, 74 + i % 2 * 12); rectF(pal[i % 2 + 1], X + Math.cos(a) * q - 2, Y + Math.sin(a) * q * .85 - 2, 5, 5); } } ctx.drawImage(gemPic(open ? c.sp : [c.sp[0]], open ? c.ord : 0, pal), X - z / 2 + sh, Y - z / 2, z, z); if (!open) { rectF(pal[0], X - 26, Y - 26, 52, 52); T2('?', X, Y - 14, 2, 4, pal, 'c'); }
-        rectF(col, 260, 78, 14, 14); T2('P' + (c.p + 1) + ' ' + CLASSES[c.cls].name, 282, 78, 2, 2, pal); if (open) { const nm = names(c.sp), one = SPECIES[c.sp[0]]; T2(nm, 260, 102, 2, textW(nm, 3) < 470 ? 3 : textW(nm, 2) < 470 ? 2 : 1, pal); T2(Hunter.kind(c.sp, c.ord), 260, 134, 1, 2, pal); T2((c.sp.length === 1 ? RARITY[one.rare].name + '   ' : '') + 'PURITY ' + Math.round(Hunter.purity(c.ord) * 100) + '%' + (c.ord ? ' (' + c.ord + ' ORDINARY)' : '') + (c.bond ? '   RESONANCE +15%' : ''), 260, 158, 1, 1, pal); T2('+' + thousands(c.v), 260, 176, 2, 4, pal); c.sp.slice(0, 4).forEach((s, i) => ctx.drawImage(preyPic(s, pal, pal[2], 0), 560 + i % 2 * 62, 70 + (i > 1 ? 62 : 0), 54, 54)); }
+      const S = A.steps[k], c = S[S.length - 1], open = isOpen, big = c.sp.some(s => SPECIES[s].rare === 3), X = 150, Y = 146, col = G.pcolors ? PCOL[c.p] : pal[2];
+      {
+        const z = 104, sh = !open && !still ? Math.round(Math.sin(U.menuT * 45) * (1 + u * 2)) : 0; if (open && (big || c.bond && !c.ord || c.sp.length > 2) && !still) { const n = big ? 16 : 10, r = 62 + cnt * 34; for (let i = 0; i < n; i++) { const a = i * 6.283 / n + (big ? 0 : U.menuT), q = Math.min(r, 74 + i % 2 * 12); rectF(pal[i % 2 + 1], X + Math.cos(a) * q - 2, Y + Math.sin(a) * q * .85 - 2, 5, 5); } } ctx.drawImage(gemPic(open ? c.sp : [c.sp[0]], open ? c.ord : 0, pal), X - z / 2 + sh, Y - z / 2, z, z); if (!open) { rectF(pal[0], X - 26, Y - 26, 52, 52); T2('?', X, Y - 14, 2, 4, pal, 'c'); }
+        rectF(col, 260, 78, 14, 14); T2('P' + (c.p + 1) + ' ' + CLASSES[c.cls].name, 282, 78, 2, 2, pal); if (open) { const nm = names(c.sp), one = SPECIES[c.sp[0]]; T2(nm, 260, 102, 2, textW(nm, 3) < 320 ? 3 : textW(nm, 2) < 320 ? 2 : 1, pal); T2(Hunter.kind(c.sp, c.ord), 260, 134, 1, 2, pal); T2((c.sp.length === 1 ? RARITY[one.rare].name + '   ' : '') + 'PURITY ' + Math.round(Hunter.purity(c.ord) * 100) + '%' + (c.ord ? ' (' + c.ord + ' ORDINARY)' : '') + (c.bond ? '   RESONANCE +15%' : ''), 260, 158, 1, 1, pal); T2('+' + thousands(c.v), 260, 176, 2, 4, pal); const m = Math.min(6, c.sp.length), cols = m === 1 ? 1 : m < 5 ? 2 : 3, z2 = m === 1 ? 126 : m === 2 ? 72 : m < 5 ? 62 : 48, hop = still || cnt >= 1 ? 0 : Math.round(Math.sin(cnt * 3.14) * 6); c.sp.slice(0, 6).forEach((s, i) => ctx.drawImage(preyPic(s, pal, pal[2], 0), Math.round(650 - cols * z2 / 2 + i % cols * z2), Math.round(136 - Math.ceil(m / cols) * z2 / 2 + (i / cols | 0) * z2 - hop), z2, z2)); }
       }
-      T2((k + 1) + ' OF ' + A.steps.length, 716, 216, 1, 1, pal, 'r');
+      T2('CRYSTAL ' + (k + 1) + ' OF ' + R.show.filter(r => !G.stage || G.players[r.p].team === 0).length, 716, 208, 2, 1, pal, 'r');
     } else if (G.stage) { const ok = G.stageWin; T2(ok ? 'THE GOAL IS MET!' : G.why || 'THE HUNT IS LOST', VW / 2, 96, 2, ok ? 4 : fitK(G.why || 'THE HUNT IS LOST', 680, 2), pal, 'c'); T2(thousands(M) + ' OF ' + thousands(G.goal.need), VW / 2, 144, 2, 4, pal, 'c'); }
     else { const w = G.winner; T2(w ? (w.ai ? 'WINNER: P' : 'VICTORY! P') + (w.id + 1) + ' ' + CLASSES[w.cls].name : 'SHARED VICTORY', VW / 2, 86, 2, 4, pal, 'c'); const c = R.show[R.show.length - 1]; if (c) { ctx.drawImage(gemPic(c.sp, c.ord, pal), 90, 128, 78, 78); T2('BEST CRYSTAL OF THE HUNT', 190, 138, 1, 2, pal); T2(names(c.sp), 190, 162, 2, fitK(names(c.sp), 510, 2), pal); T2('P' + (c.p + 1) + '   ' + thousands(c.v), 190, 186, 2, 2, pal); } }
     // the standings move as the totals grow
@@ -124,6 +140,6 @@ Object.assign(Hunter, {
       const y = Math.round(A.pos[r.p]), p = G.players[r.p], i = order.indexOf(r), L = seen[r.p], place = done && G.hunt.places ? G.hunt.places[r.p] : 1 + order.filter(q => Math.round(at[q.p]) > Math.round(at[r.p])).length; rectF(pal[done && place === 1 && !G.stage ? 2 : 1], 40, y, 688, 60); rectF(pal[0], 43, y + 3, 682, 54); rectF(G.pcolors ? PCOL[r.p] : pal[2], 50, y + 9, 8, 42);
       T2((G.stage ? '' : place + '. ') + 'P' + (r.p + 1) + ' ' + CLASSES[p.cls].name, 70, y + 9, 2, 2, pal); T2('BOUNTY ' + thousands(r.bounty) + (L.length ? '   CRYSTALS ' + thousands(at[r.p] - r.bounty) : ''), 70, y + 34, 1, 1, pal); T2(thousands(at[r.p]), 716, y + 16, 2, 4, pal, 'r'); const show = L.slice(-7); show.forEach((c, j) => ctx.drawImage(gemPic(c.sp, c.ord, pal), 316 + j * 32, y + 16, 28, 28)); if (L.length > 7) T2('+' + (L.length - 7), 544, y + 26, 1, 1, pal);
     }
-    const kept = G.hunt.kept, client = typeof LAN !== 'undefined' && LAN.role === 'client'; if (done && kept && (kept.fresh.length || kept.feats.length)) { const t = kept.feats.length ? 'ACHIEVEMENT: ' + kept.feats.join(', ') : 'NEW IN YOUR COLLECTION: ' + names(kept.fresh); T2(t, VW / 2, 486, 2, fitK(t, 690, 2), pal, 'c'); } if (!client) T2(done ? 'A: CONTINUE' + (G.stage ? '' : '   B: MYSTIC COLLECTION') : 'A: SKIP', VW / 2, 508, 1, 2, pal, 'c');
+    const kept = G.hunt.kept, client = typeof LAN !== 'undefined' && LAN.role === 'client'; if (done && kept && (kept.fresh.length || kept.feats.length)) { const t = kept.feats.length ? 'ACHIEVEMENT: ' + kept.feats.join(', ') : 'NEW IN YOUR COLLECTION: ' + names(kept.fresh); T2(t, VW / 2, 486, 2, fitK(t, 690, 2), pal, 'c'); } if (!done) T2('A: NEXT   LEFT: BACK   B: TO THE RESULT', VW / 2, 508, 1, 2, pal, 'c'); else if (!client) T2('A: CONTINUE' + (G.stage ? '' : '   B: MYSTIC COLLECTION') + (A.steps.length ? '   LEFT: LOOK AGAIN' : ''), VW / 2, 508, 1, 2, pal, 'c');
   }
 });

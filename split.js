@@ -17,7 +17,7 @@ function drawSplit() {
     splitCam(cam, p, z, pw, ph); G.me = G.follow = p.id;   // what is hidden, aimed and pointed at is this player's own view
     try {
       drawField(z, Math.round(cam.x), Math.round(cam.y), x, OY, pw, ph);
-      c.save(); c.beginPath(); c.rect(x, 0, pw, VH); c.clip(); c.translate(x + pw / 2 - VW / 2, 0); if (G.stage) drawStageLine(); else drawModeHUD(); c.restore();
+      c.save(); c.beginPath(); c.rect(x, 0, pw, VH); c.clip(); c.translate(x + pw / 2 - VW / 2, 0); if (G.stage) drawStageLine(); else drawModeHUD(); drawGuide(pw - 12); c.restore();
       if (!p.alive || p.escaped || p.out) { const t = p.escaped ? 'ESCAPED' : p.out ? 'OUT' : G.stage ? 'FALLEN' : 'BACK IN ' + Math.ceil(p.respawnT), w = textW(t, 3) + 28; box(x + (pw - w) / 2, OY + ph / 2 - 20, w, 40, pal); T2(t, x + pw / 2, OY + ph / 2 - 10, 2, 3, pal, 'c'); }
     } finally { G.me = me; G.follow = follow; }
   }

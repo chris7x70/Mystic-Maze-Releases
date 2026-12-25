@@ -105,7 +105,7 @@ const Seals = {
     const S = G.seals, c = Seals.carrier(); if (S.act === 1) return S.free ? 'THE KEY LIES OPEN: TAKE IT' : S.shine ? 'HUNT THE SHINING GUARDIAN' : 'HUNT THE GUARDIANS  ' + S.down + '/' + S.need;
     const who = !c ? 'THE KEY HAS FALLEN' : c === me ? (S.act === 2 ? 'TURN THE KEY IN EACH SEAL' : 'GET TO THE GATE') : G.coop ? (S.act === 2 ? 'BRING THE KEY TO THE SEALS' : 'GET TO THE GATE') : PNAME(c) + ' HAS THE KEY'; return who;
   },
-  tip(me) { const S = G.seals; return S.act === 1 ? 'ONE OF ' + S.need + ' GUARDIANS HOLDS THE KEY. ' + S.down + ' DOWN SO FAR' : S.act === 2 ? 'USE THE KEY ON THREE SEALS OF THE ' + Realms.of().seal + '. ' + (3 - Seals.left().length) + ' BROKEN' : 'CARRY THE KEY TO THE GATE BEFORE TIME RUNS OUT'; },
+  tip(me) { const S = G.seals; return S.act === 1 ? 'ONE OF ' + S.need + ' GUARDIANS HOLDS THE KEY. ' + S.down + ' DOWN SO FAR' : S.act === 2 ? (Seals.carrier() && Seals.carrier() !== me && !G.coop ? 'TAKE THE KEY FROM ' + PNAME(Seals.carrier()) + ' BEFORE ALL THREE SEALS BREAK. ' : 'USE THE KEY ON THREE SEALS OF THE ' + Realms.of().seal + '. ') + (3 - Seals.left().length) + ' BROKEN' : Seals.carrier() && Seals.carrier() !== me && !G.coop ? 'STOP ' + PNAME(Seals.carrier()) + ' AT THE GATE AND TAKE THE KEY' : 'CARRY THE KEY TO THE GATE BEFORE TIME RUNS OUT'; },
 
   // ---------- how computer rivals play each act ----------
   beside(q, B) { let best = null, bd = 1e9; for (let d = 0; d < 4; d++) { const x = q.x + DX[d], y = q.y + DY[d], v = B ? B.dist[idx(x, y)] : 0; if (!solidT(x, y) && v >= 0 && v < bd) { bd = v; best = [x, y]; } } return best; },

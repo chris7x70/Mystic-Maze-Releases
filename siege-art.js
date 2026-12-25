@@ -20,8 +20,8 @@ Object.assign(Siege, {
   ground() {
     const S = G.siege, pal = G.pal, still = Realms.still(), on = still ? 1 : Math.floor(G.time * 6) % 2;
     if (S.rest > 0) for (const [a, b] of S.spots.slice(SIEGE.portals)) { const x = a * TS + 8, y = b * TS + 8, u = 1 - S.rest / SIEGE.rest, r = 34 - 16 * u; for (let i = 0; i < 12; i++) { const q = i * .5236 + (still ? 0 : G.time * (1 + u * 3)); glyph(SHOWS[G.worldIdx].a, x + Math.cos(q) * r, y + Math.sin(q) * r * .7, 1, pal[2], pal[1]); } beacon(x, y); const s = String(Math.ceil(S.rest)); T2(s, x, y - 7, 2, 2, pal, 'c'); }
-    if (S.act < 3) return; const [a, b] = S.breach, x = a * TS + 8, y = b * TS + 8, u = clamp(S.show / SIEGE.burst, 0, 1); if (S.show >= SIEGE.show && !S.out) return;
-    Siege.net(SHOWS[G.worldIdx].net, x, y, u, S.out && S.show >= SIEGE.show ? .6 : 1, on);
+    if (S.act < 3) return; const [a, b] = S.breach, x = a * TS + 8, y = b * TS + 8, u = clamp(S.show / SIEGE.burst, 0, 1); if (S.show >= SIEGE.show && !S.born) return;
+    Siege.net(SHOWS[G.worldIdx].net, x, y, u, S.born && S.show >= SIEGE.show ? .6 : 1, on);
   },
   net(kind, x, y, u, dim, on) {
     const pal = G.pal, hot = dim < 1 ? pal[1] : pal[on ? 2 : 1], mid = pal[1], R = 118 * u, t = Realms.still() ? 0 : G.time, arc = (r, col, th, n, sq) => { for (let i = 0; i < n; i++) { const a = i * 6.283 / n; rectF(col, x + Math.cos(a) * r, y + Math.sin(a) * r * (sq || .7), th, th); } }, jag = (n, bend, th, fork) => { for (let i = 0; i < n; i++) { const a0 = i * 6.283 / n + .3; let px = x, py = y; for (let r = 8; r <= R; r += 9) { const a = a0 + Math.sin(r * bend + i * 2.1) * .28, nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r * .75; pxLine(px, py, nx, ny, r > R - 22 ? pal[2] : hot, th); if (fork && Math.round(r) % 4 === 0) pxLine(nx, ny, nx + Math.cos(a + fork) * 11, ny + Math.sin(a + fork) * 8, mid, 1); px = nx; py = ny; } } };
@@ -41,7 +41,7 @@ Object.assign(Siege, {
   dark(X, Y, w, h) { const a = Siege.shade(); if (a <= 0) return; ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = G.pal[0]; ctx.fillRect(X, Y, w, h); ctx.restore(); },
   // above everything
   air(X, Y, w, h) {
-    const S = G.siege; if (S.act < 3 || S.show >= SIEGE.show + .01 && S.out && !Siege.veiled()) return; const pal = G.pal, H = SHOWS[G.worldIdx], [a, b] = S.breach, x = a * TS + 8, y = b * TS + 8, s = S.show, B = SIEGE.burst, q = Siege.look(), still = Realms.still(), done = S.out && s >= SIEGE.show, T = done ? G.time : s;
+    const S = G.siege; if (S.act < 3 || S.show >= SIEGE.show + .01 && S.born && !Siege.veiled()) return; const pal = G.pal, H = SHOWS[G.worldIdx], [a, b] = S.breach, x = a * TS + 8, y = b * TS + 8, s = S.show, B = SIEGE.burst, q = Siege.look(), still = Realms.still(), done = S.born && s >= SIEGE.show, T = done ? G.time : s;
     // the air fills
     const n = Math.round((done ? 9 : 34 * clamp(s / B, 0, 1)) * q); for (let i = 0; i < n; i++) { const [g, vx, vy] = H.veil, px = (((i * 97.3 + vx * T * (.6 + i % 5 * .16)) % w) + w) % w, py = (((i * 61.7 + vy * T * (.6 + i % 4 * .2)) % h) + h) % h; glyph(g, X + px, Y + py, !done && i % 6 === 0 ? 2 : 1, done ? pal[1] : pal[2], pal[1]); }
     if (done) return;
@@ -65,7 +65,7 @@ Object.assign(Siege, {
     for (let k = 0; k < 3; k++) { const r = (u - k * .22) * 175; if (r > 0 && r < 330) for (let i = 0; i < 64; i++) { const t = i * .09817; rectF(pal[k === 1 ? 1 : 2], x + Math.cos(t) * r, y - 6 + Math.sin(t) * r * .72, 4 - k, 4 - k); } }
     if (u < .5) { ctx.save(); ctx.globalAlpha = (still ? .12 : .45) * (1 - u / .5); ctx.fillStyle = pal[2]; ctx.fillRect(X, Y, w, h); ctx.restore(); }   // softer when flashing is turned down
   },
-  veiled: () => Siege.look() === 1 && G.siege.out && !G.over,
+  veiled: () => Siege.look() === 1 && G.siege.born && !G.over,
   // three portals, two gates, one lord; and what to do now
   hud() {
     const S = G.siege, pal = G.pal, s = Siege.line(), left = Siege.left(), L = S.act === 3 ? [] : left, bars = L.length * 34, title = S.act === 3 ? '' : 'ACT ' + S.act + '  ', w = textW(title + s, 2) + bars + 18, x = Math.round((VW - w) / 2); rectF(pal[0], x, HUDH, w, 19); T2(title + s, x + 8, HUDH + 3, 2, 2, pal);

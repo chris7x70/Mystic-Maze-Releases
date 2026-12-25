@@ -139,7 +139,7 @@ const Expedition = {
       case 'cursed': case 'horde': Q.have = G.killed; break;
       case 'survive': Q.have = Math.floor(G.time); G.waveT = (G.waveT || 6) - dt; if (G.waveT <= 0) { G.waveT = 9; G.budget += 4; for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .6) s.t = 0; } break;
       case 'relic': updateRelics(G); Q.have = G.relics; break;
-      case 'portals': case 'siege': Siege.tick(dt); G.lost = false; Q.have = G.siege.down + (G.siege.out && G.bossDown ? 1 : 0); break;
+      case 'portals': case 'siege': Siege.tick(dt); G.lost = false; Q.have = G.siege.down + (G.siege.born && G.bossDown ? 1 : 0); break;
       case 'king': { const [x, y] = G.kingAt; if (alive.some(p => Math.abs(tx(p) - x) <= 2 && Math.abs(ty(p) - y) <= 2)) G.zone += dt; Q.have = Math.floor(G.zone); break; }
       case 'guardian': if (G.spawnedGuard && !G.enemies.some(e => e.guardian)) Q.have = 1; if (G.enemies.some(e => e.guardian)) G.spawnedGuard = true; break;
       case 'champion': Q.have = G.players[3].alive ? 0 : 1; if (!G.players[3].alive) G.players[3].respawnT = 0; break;

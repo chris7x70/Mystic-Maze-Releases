@@ -58,7 +58,7 @@ const Siege = {
 
   // ---------- the start ----------
   setup() {
-    G.sched = G.sched.filter(e => !['guardian', 'final', 'mystickey'].includes(e[1])); const P = G.W.siege; G.siege = { act: 1, rest: 0, show: 0, down: 0, spots: P.spots, breach: P.breach, out: false }; G.siegePlan = { hard: clamp(G.dur / 300, .75, 1.3), brood: [] }; G.bossDown = 0;
+    G.sched = G.sched.filter(e => !['guardian', 'final', 'mystickey'].includes(e[1])); const P = G.W.siege; G.siege = { act: 1, rest: 0, show: 0, down: 0, spots: P.spots, breach: P.breach, born: false }; G.siegePlan = { hard: clamp(G.dur / 300, .75, 1.3), brood: [] }; G.bossDown = 0;
     for (const p of G.players) p.ms = 0; for (let i = 0; i < SIEGE.portals; i++) Siege.raise(i, 1); if (G.stage) { G.enemies = Siege.left(); G.budget = SIEGE.stage.budget; } else { G.budget += 14; G.dur = Math.round(G.dur * SIEGE.clock); announce('ACT 1: THE INVASION', 3); }   // the rest of the time has to be won from the portals
   },
   hard: () => (G.stage ? SIEGE.stage.hp * (G.hpMul || 1) : G.siegePlan.hard),
@@ -92,7 +92,7 @@ const Siege = {
   // ---------- every step ----------
   time: () => G.dur + G.bonusTime - G.time,
   tick(dt) {
-    const S = G.siege; if (G.over) return false; if (S.out && G.bossDown) return true;
+    const S = G.siege; if (G.over) return false; if (S.born && G.bossDown) return true;
     if (S.act < 3 && !S.rest && !Siege.left().length) { if (S.act === 1) { S.rest = SIEGE.rest; Siege.rally(); announce('THE INVASION IS BROKEN. SOMETHING STIRS...', 3); sfx('win'); } else Siege.breach(); }
     if (S.rest > 0) { const was = Math.ceil(S.rest); S.rest = Math.max(0, S.rest - dt); if (Math.ceil(S.rest) !== was && S.rest < 4) { sfx('warn'); G.shake = Math.max(G.shake, .12); } if (!S.rest) { S.act = 2; for (let i = 0; i < SIEGE.gates; i++) Siege.raise(SIEGE.portals + i, 2); G.shake = .5; sfx('collapse'); announce('ACT 2: THE GUARDIANS', 3); } }
     if (S.act === 3 && S.show < SIEGE.show) Siege.entrance(dt);
@@ -103,16 +103,16 @@ const Siege = {
   breach() { const S = G.siege; Siege.rally(); S.act = 3; S.show = .001; G.bonusTime += Math.max(SIEGE.grace, SIEGE.floor - Siege.time()); announce('ACT 3: THE FINAL BREACH', 3); sfx('collapse'); G.shake = .5; },
   // the clock stands still until the lord of this world is here
   entrance(dt) {
-    const S = G.siege, was = S.show, at = s => was < s && S.show >= s; S.show += dt; G.bonusTime += dt; if (!S.out) G.shake = Math.max(G.shake, .04 + .16 * S.show / SIEGE.burst * (Math.sin(S.show * 5) > 0 ? 1 : .4));
+    const S = G.siege, was = S.show, at = s => was < s && S.show >= s; S.show += dt; G.bonusTime += dt; if (!S.born) G.shake = Math.max(G.shake, .04 + .16 * S.show / SIEGE.burst * (Math.sin(S.show * 5) > 0 ? 1 : .4));
     if (at(1.2)) sfx('gate'); if (at(2.6)) { announce(SHOWS[G.worldIdx].cry, 2.8); sfx('ult_charge'); } if (at(4.2)) sfx('mon_dragon'); if (at(5.3)) sfx('ult_charge');
-    if (!at(SIEGE.burst) || S.out) return; const [x, y] = S.breach, X = x * TS + 8, Y = y * TS + 8; S.out = true; G.shake = .8; sfx('ult'); sfx('boom'); sfx('collapse');
+    if (!at(SIEGE.burst) || S.born) return; const [x, y] = S.breach, X = x * TS + 8, Y = y * TS + 8; S.born = true; G.shake = .8; sfx('ult'); sfx('boom'); sfx('collapse');
     for (const p of G.players) if (p.alive && !p.escaped && Math.hypot(p.x - X, p.y - Y) < 40) knockback(p, X, Y, 2);   // nobody is standing where the lord steps out
     const e = spawnBoss(G.worldIdx, x, y, !!G.stage && Siege.depth() < 5); if (e) { e.hp = e.maxhp = Math.round(e.maxhp * (G.stage ? 1 : SIEGE.bossHp)); e.shield = 1.6; e.cdB = 2.6; }
   },
   depth: () => { const h = Expedition.hero; return h && h.fw && h.fw.run ? h.fw.run.stage : 0; },
 
   // ---------- computer warriors ----------
-  ai(p, consider) { const well = p.hp > p.maxhp * .35; for (const e of G.enemies) if (!e.decoy) { if (e.boss) consider(tx(e), ty(e), well ? 380 : 40, 'fight'); else if (e.grade) consider(tx(e), ty(e), well ? 340 : 60, 'fight'); else if (e.guardian) consider(tx(e), ty(e), well ? 200 : 20, 'fight'); } const S = G.siege; if (S.act === 3 && !S.out) consider(S.breach[0] + (p.id % 2 ? 3 : -3), S.breach[1] + (p.id > 1 ? 2 : -2), 120, 'item'); },
+  ai(p, consider) { const well = p.hp > p.maxhp * .35; for (const e of G.enemies) if (!e.decoy) { if (e.boss) consider(tx(e), ty(e), well ? 380 : 40, 'fight'); else if (e.grade) consider(tx(e), ty(e), well ? 340 : 60, 'fight'); else if (e.guardian) consider(tx(e), ty(e), well ? 200 : 20, 'fight'); } const S = G.siege; if (S.act === 3 && !S.born) consider(S.breach[0] + (p.id % 2 ? 3 : -3), S.breach[1] + (p.id > 1 ? 2 : -2), 120, 'item'); },
   ally(p, B, foes) {
     const L = G.players[G.me]; let well = p.hp > p.maxhp * .35; const at = (x, y) => B.dist[idx(x, y)]; let near = null, nd = 4; for (const e of foes) { const d = at(tx(e), ty(e)); if (d >= 0 && d < nd && e.st !== 'dormant') { nd = d; near = e; } }
     for (const q of G.players) if (q.team === 0 && !q.alive && !q.escaped && (q.revived || 0) < 1) { const d = at(tx(q), ty(q)); if (d >= 0 && d < 24) return [tx(q), ty(q), 'revive']; }
@@ -126,8 +126,8 @@ const Siege = {
   shade() { const S = G.siege, s = S.show; if (S.act < 3) return 0; return s < SIEGE.burst ? .62 * clamp(s / 2.2, 0, 1) : .62 - .44 * clamp((s - SIEGE.burst) / 2.5, 0, 1); },
 
   // ---------- words ----------
-  marks() { const S = G.siege; return S.rest ? S.spots.slice(SIEGE.portals) : S.act === 3 && !S.out ? [S.breach] : []; },
-  line() { const S = G.siege; return S.rest ? 'GATES OPEN IN ' + Math.ceil(S.rest) : S.act === 3 ? S.out ? 'DEFEAT ' + BOSSES[G.worldIdx].name : 'THE FINAL BREACH' : S.act === 2 ? 'BREAK THE TWO GATES' : 'BREAK THE PORTALS'; },
-  tip() { const S = G.siege; return S.rest ? 'TAKE THE HOURGLASSES AND HEAL. TWO GATES OF GUARDIANS ARE COMING' : S.act === 3 ? S.out ? 'BRING THE LORD OF THIS WORLD DOWN BEFORE TIME RUNS OUT' : 'STAND BACK FROM THE BREACH' : S.act === 2 ? 'GUARDIANS KEEP COMING UNTIL BOTH GATES ARE BROKEN' : 'MONSTERS KEEP COMING UNTIL ALL THREE PORTALS ARE BROKEN. EACH GIVES TIME'; },
+  marks() { const S = G.siege; return S.rest ? S.spots.slice(SIEGE.portals) : S.act === 3 && !S.born ? [S.breach] : []; },
+  line() { const S = G.siege; return S.rest ? 'GATES OPEN IN ' + Math.ceil(S.rest) : S.act === 3 ? S.born ? 'DEFEAT ' + BOSSES[G.worldIdx].name : 'THE FINAL BREACH' : S.act === 2 ? 'BREAK THE TWO GATES' : 'BREAK THE PORTALS'; },
+  tip() { const S = G.siege; return S.rest ? 'TAKE THE HOURGLASSES AND HEAL. TWO GATES OF GUARDIANS ARE COMING' : S.act === 3 ? S.born ? 'BRING THE LORD OF THIS WORLD DOWN BEFORE TIME RUNS OUT' : 'STAND BACK FROM THE BREACH' : S.act === 2 ? 'GUARDIANS KEEP COMING UNTIL BOTH GATES ARE BROKEN' : 'MONSTERS KEEP COMING UNTIL ALL THREE PORTALS ARE BROKEN. EACH GIVES TIME'; },
   failed: () => { const S = G.siege, n = Siege.left().length; return S.act === 3 ? 'SIEGE LOST: ' + BOSSES[G.worldIdx].name + ' STANDS' : 'SIEGE LOST: ' + n + (S.act === 2 ? n === 1 ? ' GATE STANDS' : ' GATES STAND' : n === 1 ? ' PORTAL STANDS' : ' PORTALS STAND'); }
 };

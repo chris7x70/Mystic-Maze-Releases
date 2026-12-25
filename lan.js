@@ -3,7 +3,7 @@
 // Devices never stream video. A tiny relay (PC: launcher/lan-relay.js, Android: LanServer.java) passes text between them.
 const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player', split: true, duo: false, pad: false };
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net13' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net14' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
@@ -130,7 +130,7 @@ function lanFromPeer(p, m) {
   else if (m.t === 'in' && m.c) { // a stick on the move only ever needs its newest position: queued up, it would lag further and further behind
     const l = p.q[p.q.length - 1], c = m.c; if (l && ['a', 'b', 's', 'l', 'u', 'sw', 'it'].every(k => l[k] === c[k])) p.q[p.q.length - 1] = c; else p.q.push(c);
     if (p.q.length > 12) p.q.splice(0, p.q.length - 12);
-  } else if (m.t === 'go' && p.pad && LAN.G === G && U.screen === 'results') LAN.go = true;
+  } else if (m.t === 'go' && p.pad && LAN.G === G && U.screen === 'results') LAN.go = m.d === -1 ? 'back' : m.d === 2 ? 'skip' : true;
 }
 function lanGone(id) {
   const p = LAN.peers.get(id); if (!p) return; LAN.peers.delete(id); if (p.role) NET.drop(); if (LAN.quest) return Coop.gone(p);
@@ -184,7 +184,7 @@ function lanAutoStart(dt) {
 }
 function lanAutoLeave(dt) {
   LAN.seen = U.screen === 'results' ? (LAN.seen || 0) + dt : 0;
-  if (LAN.go) { LAN.go = false; if (LAN.seen > 1.2) { if (G.hunt && G.hunt.result && Hunter.showing()) Hunter.press(); else if (!LAN.quest) leaveResults(); } }   // a controller pressed A on the results
+  if (LAN.go) { const go = LAN.go; LAN.go = false; if (LAN.seen > 1.2) { if (G.hunt && G.hunt.result && Hunter.showing()) Hunter[go === 'back' ? 'back' : go === 'skip' ? 'skip' : 'press'](); else if (go === true && !LAN.quest) leaveResults(); } }   // a controller pressed A on the results
   if (!LAN.tv || U.screen !== 'results') { LAN.resT = 0; return; }
   if (G.hunt && G.hunt.result && Hunter.showing() && !Hunter.beat().done) return;   // the appraisal is shown to its end
   if ((LAN.resT += dt) > 15) { LAN.resT = 0; if (G.hunt && G.hunt.result && Hunter.showing()) Hunter.press(); if (U.screen === 'results') leaveResults(); }
@@ -437,7 +437,9 @@ function drawClientLobby() {
         if (Input.pressed('start')) { C.quit = !C.quit; sfx('menu'); }
         if (C.quit) { if (Input.pressed('attack')) { lanLeave(); U.screen = 'title'; return; } if (Input.pressed('block')) C.quit = false; }
         if (!LAN.pad) { if (Input.pressed('select')) lanZoom(); lanSpectate(); lanSmooth(); }
-      } else if (LAN.pad && U.screen === 'results' && (Input.pressed('attack') || Input.pressed('start'))) { lanUp({ t: 'go' }); sfx('ok');
+      } else if (LAN.pad && U.screen === 'results' && Input.pressed('left')) lanUp({ t: 'go', d: -1 });
+      else if (!LAN.pad && U.screen === 'results' && G.hunt && G.hunt.result && Hunter.showing() && (Input.pressed('left') || !Hunter.beat().done && ['attack', 'start', 'right', 'block'].some(b => Input.pressed(b)))) { if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('block')) Hunter.skip(); else Hunter.next();   // everybody turns the pages on their own screen
+      } else if (LAN.pad && U.screen === 'results' && (Input.pressed('right') || Input.pressed('attack') || Input.pressed('start'))) { lanUp({ t: 'go' }); sfx('ok');
       } else if (U.screen === 'results' && Input.pressed('block')) { lanLeave(); U.screen = 'title'; return; }
       lanSendInput(); return;
     }
@@ -484,7 +486,7 @@ function drawPadFace() {
   rectF(pal[0], 0, 0, VW, VH); rectF(col, 0, 0, VW, 12); rectF(col, 0, VH - 12, VW, 12);
   T2('PLAYER ' + (p.id + 1), mid, 34, 2, 6, pal, 'c'); T2(CLASSES[p.cls].name, mid, 92, 1, 4, pal, 'c');
   const spr = Spr.get('warrior', [pal[0], col, pal[2]], { cls: p.cls, cos: p.cos, dir: 2, frame: 0 }); ctx.drawImage(spr, mid - spr.width * 4, 140, spr.width * 8, spr.height * 8);
-  if (U.screen === 'results') T2('ROUND OVER   A: NEXT', mid, 310, 2, 3, pal, 'c');
+  if (U.screen === 'results') T2(G.hunt && G.hunt.result ? 'A: NEXT CRYSTAL   LEFT: BACK' : 'ROUND OVER   A: NEXT', mid, 310, 2, 3, pal, 'c');
   else if (!p.alive) T2(p.escaped ? 'ESCAPED' : C.lobby && C.lobby.quest ? 'FALLEN' : 'BACK IN ' + Math.ceil(p.respawnT || 0), mid, 310, 2, 4, pal, 'c');
   else { hudBar(134, 306, 500, 26, p.hp / p.maxhp, col, pal); hudBar(134, 340, 500, 16, p.mana / 100, pal[2], pal); }
   T2('LOOK AT THE BIG SCREEN', mid, 392, 1, 3, pal, 'c'); T2('SCORE ' + (p.ms || p.score || 0), mid, 434, 2, 3, pal, 'c'); NET.badge(pal, mid - 70, 480);

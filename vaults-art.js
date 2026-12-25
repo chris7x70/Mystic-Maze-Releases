@@ -70,7 +70,7 @@ Object.assign(Vaults, {
   marks(me) { const L = []; if (me.pouch > 0 || Vaults.left() < RUSH.warn) for (const b of G.rush.banks) L.push([b[0] * TS + 8, b[1] * TS + 8]); for (const v of G.rush.vaults) if (!v.looted && (v.open || me.key === 'vault')) L.push([v.cx * TS + 8, v.cy * TS + 8]); if (G.rush.hint) L.push(G.rush.hint); return L; },
   tip(me) {
     const R = G.rush; if (G.stage && R.met) return 'GOAL MET! KEEP LOOTING, OR FINISH IN THE MENU. IF ALL FALL, ALL IS LOST'; if (me.pouch >= 600 || me.pouch && Vaults.left() < RUSH.warn) return 'CARRY IT TO A BANK! IF YOU FALL, YOU DROP IT ALL'; if (me.key === 'vault') return 'USE THE KEY ON ANY LOCKED VAULT';
-    if (R.vaults.some(v => v.ready && !v.looted)) return 'A VAULT CHEST STANDS READY. BE THE ONE WHO OPENS IT'; if (R.vaults.some(v => v.open && !v.ready)) return 'DEFEAT THE GUARDS TO FREE THE CHEST'; return G.stage ? 'BANK ' + G.goal.need + ' TOGETHER' : 'FIND KEYS. RAID THREE VAULTS. ONLY BANKED TREASURE WINS.';
+    if (R.vaults.some(v => v.ready && !v.looted)) return 'A VAULT CHEST STANDS READY. BE THE ONE WHO OPENS IT'; if (R.vaults.some(v => v.open && !v.ready)) return 'DEFEAT THE GUARDS TO FREE THE CHEST'; if (!R.vaults.some(v => !v.open)) return 'ALL VAULTS ARE EMPTY. GATHER WHAT IS LEFT AND BANK IT'; return G.stage ? 'BANK ' + G.goal.need + ' TOGETHER' : 'FIND KEYS. RAID THREE VAULTS. ONLY BANKED TREASURE WINS.';
   },
   // banked first, then what is still at risk, the key, the three locks and the crown
   hud(me) {

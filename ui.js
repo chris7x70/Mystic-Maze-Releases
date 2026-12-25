@@ -199,16 +199,18 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
       if (L.pin === e) for (let k = 0; k < 4; k++) { rectF(pal[0], X - 4 + k, Y - r - 9 + k, 9 - k * 2, 2); rectF(pal[2], X - 3 + k, Y - r - 9 + k, 7 - k * 2, 1); }
     } }
   for (const f of G.fx) if (f.k === 'mirage') Hunter.mirage(f); else drawFx(f); if (G.hunt) Hunter.air();
-  if (G.siege) Siege.dark(cx0, cy0, vw, vh); if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh }); if (G.siege) Siege.air(cx0, cy0, vw, vh);
+  if (typeof Guide !== 'undefined' && !G.over) Guide.point(); if (G.siege) Siege.dark(cx0, cy0, vw, vh); if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh }); if (G.siege) Siege.air(cx0, cy0, vw, vh);
   c.restore();
   if (z > 1 || big) drawArrows(z, cx0, cy0, vx, vy, pw, ph);
 }
+// under the mode's own bar, and at the foot of the map while your warrior is up near the top
+function drawGuide(w) { if (G.over || G.adv) return; const p = G.players[G.follow !== undefined ? G.follow : G.me || 0], top = p && p.alive && (p.y - (G.cy || 0)) * (G.cz || 1) < 74 && !splitOn(); Guide.hud(top ? OY + AH * TS - 26 : HUDH + 21, w); }
 function drawGame() {
   if (splitOn()) return drawSplit();
   const pal = G.pal; rectF('#000', 0, 0, VW, VH);
   const z = camUpdate(); drawField(z, Math.round(G.cx), Math.round(G.cy), 0, OY, VW, AH * TS);
   drawHUD();
-  drawModeHUD(); drawBossBar();
+  drawModeHUD(); drawGuide(740); drawBossBar();
   if (G.lab) drawLab();
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + AH * TS - 14, 2, 1, pal); }
   // the alert drops to the lower part of the map when your warrior is up near the top
@@ -433,7 +435,7 @@ const SET_CATS = [
   { k: 'display', name: 'DISPLAY', desc: 'FULLSCREEN, SCALING AND ZOOM', rows: ['full', 'scale', 'zoom', 'hud'] },
   { k: 'graphics', name: 'GRAPHICS', desc: 'LOOK, LIGHTING, EFFECTS, FRAME RATE', rows: ['look', 'shake', 'flash', 'pcolors', 'light', 'part', 'fxi', 'shadow', 'dnum', 'crt', 'fps'] },
   { k: 'sound', name: 'AUDIO', desc: 'MUSIC, EFFECTS AND VOLUME', rows: ['master', 'mood', 'mix', 'fxset', 'music', 'sfx', 'amb', 'chip', 'dyn', 'jukebox', 'test', 'tune'] },
-  { k: 'controls', name: 'CONTROLS', desc: 'AUTO LOCK-ON, BATTLE RULES, BUTTON GUIDE', rows: ['alock', 'runes', 'guide'] },
+  { k: 'controls', name: 'CONTROLS', desc: 'LOCK-ON, HINTS, BATTLE RULES, BUTTONS', rows: ['alock', 'hints', 'runes', 'guide'] },
   { k: 'touch', name: 'TOUCH CONTROLS', desc: 'ARCADE PANELS AND BUTTON SIZE', rows: ['touch', 'skin', 'hand', 'bsize'] },
   { k: 'network', name: 'NETWORK', desc: 'LAN ROOM NAME AND DIAGNOSTICS', rows: ['room', 'netov', 'netlog'] },
   { k: 'updates', name: 'UPDATES', desc: 'VERSION AND CHECK FOR UPDATES', rows: ['upd', 'auto'] },
@@ -448,8 +450,8 @@ function drawSettings() {
   const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null, shown = cat || SET_CATS[U.setCur] || SET_CATS[0];
   panel(46, 70, 232, 424, s); panel(286, 70, 436, 424, s);
   SET_CATS.forEach((c, i) => { const y = 84 + i * 50, on = cat ? U.setCat === i : U.setCur === i; button(58, y, 208, 42, s, on && !cat, '', '', 2); if (on && cat) plate(58, y, 208, 42, s.gold, s.red); T2(c.name, 162, y + 14, s.l, textW(c.name, 2) > 196 ? 1 : 2, s.pal, 'c'); hit(58, y, 208, 42, () => { U.setCat = i; U.setCur = 0; sfx('ok'); }); });
-  const val = { dnum: DISP.dnum === 0 ? 'OFF' : 'ON', hud: hudMode() === 'full' ? 'FULL HUD' : 'SLIM HUD', alock: DISP.alock ? 'ON' : 'OFF', runes: DISP.runes === 0 ? 'ORIGINAL' : 'POWER RUNES', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: { decaf: 'DECAF', adventure: 'ADVENTURE' }[A.mood] || 'CAFFEINATED', jukebox: 'OPEN', fxset: A.mix === 'classic' ? 'CHIP (CLASSIC)' : (A.fxset || 'a').toUpperCase() + ' - ' + (GSX.SETS[A.fxset] || 'ARCADE'), mix: A.mix === 'classic' ? 'CLASSIC CHIP' : A.mix === 'super' ? 'SUPER' : 'SOFT MIX', look: DISP.look === 'cinematic' ? 'ULTRA' : DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'REDUCED' : 'STANDARD', dyn: A.dynamic ? 'ON' : 'OFF', test: U.tst === undefined ? 'PRESS A' : (U.tst + 1) + '/' + TESTFX().length + ' ' + TESTFX()[U.tst].toUpperCase().replace(/_/g, ' '), tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { dnum: 'DAMAGE NUMBERS', hud: 'HUD LAYOUT', alock: 'AUTO LOCK-ON', runes: 'BATTLE RULES', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', mix: 'SOUND MIX', fxset: 'SOUND EFFECTS', jukebox: 'JUKEBOX', look: 'EFFECTS QUALITY', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'FLASHING EFFECTS', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  const val = { dnum: DISP.dnum === 0 ? 'OFF' : 'ON', hud: hudMode() === 'full' ? 'FULL HUD' : 'SLIM HUD', alock: DISP.alock ? 'ON' : 'OFF', hints: DISP.hints === 0 ? 'OFF' : 'ON', runes: DISP.runes === 0 ? 'ORIGINAL' : 'POWER RUNES', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: { decaf: 'DECAF', adventure: 'ADVENTURE' }[A.mood] || 'CAFFEINATED', jukebox: 'OPEN', fxset: A.mix === 'classic' ? 'CHIP (CLASSIC)' : (A.fxset || 'a').toUpperCase() + ' - ' + (GSX.SETS[A.fxset] || 'ARCADE'), mix: A.mix === 'classic' ? 'CLASSIC CHIP' : A.mix === 'super' ? 'SUPER' : 'SOFT MIX', look: DISP.look === 'cinematic' ? 'ULTRA' : DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'REDUCED' : 'STANDARD', dyn: A.dynamic ? 'ON' : 'OFF', test: U.tst === undefined ? 'PRESS A' : (U.tst + 1) + '/' + TESTFX().length + ' ' + TESTFX()[U.tst].toUpperCase().replace(/_/g, ' '), tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { dnum: 'DAMAGE NUMBERS', hud: 'HUD LAYOUT', alock: 'AUTO LOCK-ON', hints: 'WHAT TO DO NEXT', runes: 'BATTLE RULES', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', mix: 'SOUND MIX', fxset: 'SOUND EFFECTS', jukebox: 'JUKEBOX', look: 'EFFECTS QUALITY', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'FLASHING EFFECTS', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   T2(shown.name, 504, 88, s.gold, 2, s.pal, 'c');
   shown.rows.forEach((k, i) => {
     const pit = shown.rows.length > 11 ? 29 : shown.rows.length > 8 ? 32 : 36, y = 122 + i * pit, sel = !!cat && U.setCur === i; if (sel) plate(298, y - (pit < 32 ? 7 : 10), 412, pit - 2, s.l, s.red);
@@ -498,6 +500,7 @@ function updateSettings() {
     else if (k === 'dnum') { DISP.dnum = DISP.dnum === 0 ? 1 : 0; saveDisp(); sfx('menu'); }
     else if (k === 'hud') { DISP.hud = hudMode() === 'full' ? 'slim' : 'full'; saveDisp(); sfx('menu'); }
     else if (k === 'runes') { DISP.runes = DISP.runes === 0 ? 1 : 0; saveDisp(); sfx('menu'); }   // from the next match on
+    else if (k === 'hints') { DISP.hints = DISP.hints === 0 ? 1 : 0; saveDisp(); sfx('menu'); }
     else if (k === 'alock') { DISP.alock = DISP.alock ? 0 : 1; saveDisp(); sfx('menu'); }
     else if (k === 'hand') { DISP.hand = DISP.hand === 'left' ? 'right' : 'left'; saveDisp(); sfx('menu'); }
     else if (k === 'skin') { DISP.skin = DISP.skin === 'classic' ? 'universal' : 'classic'; saveDisp(); sfx('menu'); }
@@ -731,8 +734,8 @@ function musicTick(dt) {
     if (G.over) st = (G.winner && G.winner.id === 0) ? 'victory' : 'defeat';
     else if (s === 'results') st = 'results';
     else if (G.time < 1.2) st = 'intro';
-    else if (G.siege && G.siege.act === 3 && !G.siege.out) { if (MSE.state() !== 'off') MSE.stop(); return; }   // silence before the lord arrives
-    else if (G.siege && G.siege.out) st = 'boss';
+    else if (G.siege && G.siege.act === 3 && !G.siege.born) { if (MSE.state() !== 'off') MSE.stop(); return; }   // silence before the lord arrives
+    else if (G.siege && G.siege.born) st = 'boss';
     else {
       const near = (r) => G.enemies.some(e => e.st !== 'dormant' && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < r * TS));
       const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < (e.lurk ? 5 : 11) * TS));
@@ -795,7 +798,7 @@ function updateUI(dt) {
     if (U.pauseCur === 2 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
     if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else if (U.pauseCur === 1) { openPauseSettings(); return; } else if (U.pauseCur === 2) { toggleHud(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
   } else if (U.screen === 'results') {
-    if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block') && !G.stage && Hunter.beat().done) return openMystics('results'); if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }
+    if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block')) { if (!Hunter.beat().done) Hunter.skip(); else if (!G.stage) return openMystics('results'); } else if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('right')) Hunter.next(); else if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }
     if (Input.pressed('attack') || Input.pressed('start')) leaveResults();
   }
 }

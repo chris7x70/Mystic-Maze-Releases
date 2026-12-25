@@ -4,6 +4,7 @@
 // G.hunt is what everyone may know (it is sent to other devices). G.huntPlan stays on the host: the potency of every creature, what comes next,
 // and the record of every crystal. Computer warriors read only G.hunt and what stands in the maze.
 const HUNT = {
+  note: 7, show: [3.4, 3.4, 4.4, 6], hand: 14, wild: 8, shake: .9,   // seconds: a catch on the screen, each crystal of the appraisal by rarity, after a page was turned by hand, the page of those not caught, the crystal before it opens
   start: 1, cap: 3, floor: 4, supply: 45, supplyTo: 3, chest: .35, crate: .05, elite: .5, air: 70,            // empty crystals
   flight: .4, radius: 24, bind: .8, reform: 1, tap: 3, far: 5, aimAt: .16, aimUp: 3, bump: 9, gap: .35,        // the throw
   ready: .5, low: .25, pot: [.95, 1.05], pure: [1, .75, .5, .25, .15, .1], more: .6, bond: 1.15, legendKill: 800, pay: 2,   // what it is worth
@@ -41,7 +42,7 @@ const Hunter = {
   setup() {
     const slow = Math.min(...CLASSES.map(c => c.speed || 1)) * 64, k = G.dur / 300;
     G.hunt = { throws: [], binds: [], duds: [], note: null, legend: null, came: 0, got: 0, met: false, result: null, places: null };
-    G.huntPlan = { id: G.seed.toString(36) + '-' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), pot: new Map(), book: [], n: 0, tick: 0, slow, k, next: 0, bag: [], last: [], legendAt: G.dur * HUNT.legend, supplyAt: HUNT.supply * k, airAt: HUNT.air * k, clean: !G.lab && !G.bossFight, log: { spawn: 0, legend: 0, killed: 0, lost: 0, throws: 0, duds: 0, ordinary: 0 } };
+    G.huntPlan = { id: G.seed.toString(36) + '-' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), pot: new Map(), book: [], n: 0, tick: 0, slow, k, next: 0, bag: [], last: [], legendAt: G.dur * HUNT.legend, supplyAt: HUNT.supply * k, airAt: HUNT.air * k, seen: [], clean: !G.lab && !G.bossFight, log: { spawn: 0, legend: 0, killed: 0, lost: 0, throws: 0, duds: 0, ordinary: 0 } };
     G.players.forEach((p, i) => { p.xtal = HUNT.start; p.sec = 0; p.aimT = 0; p.aimN = 0; p.thrT = 0; p.hk = null; }); const L = mrand.shuffle(HSTYLES.slice()); G.players.forEach((p, i) => { p.hk = L[i]; });
     for (let i = 0; i < HUNT.floor; i++) Hunter.supply(true); for (let i = 0; i < (G.stage ? HUNT.quest[0] : HUNT.open); i++) Hunter.arrive(false);   // three hunters on one side meet more of them, or a stage could not be won
     G.huntPlan.next = Hunter.wait();
@@ -67,7 +68,7 @@ const Hunter = {
     const B = BEST[S.base]; e.b = Object.assign({}, B, { armor: 0, frontArmor: 0, shieldCycle: 0, phase: 0, regen: 0, contact: 0, fleeHurt: 0, smash: 0, thief: 0, fireWeak: 0, heavyWeak: 0, loot: 0, sz: 1 });
     e.my = n; e.mid = ++P.n; e.sz = 1; e.hw = Math.max(5, Math.min(7, B.hw)); e.hp = e.maxhp = Math.round(S.hp * Math.min(1.25, G.hpMul || 1)); e.dmg = 1; e.tier = [2, 3, 4, 5][S.rare]; e.pts = [100, 200, 300, 800][S.rare]; e.spd = P.slow; e.st = 'move'; e.aware = false; e.home = { x: e.ttx, y: e.tty };
     e.mood = 'calm'; e.moodT = 0; e.runT = 0; e.burstCd = 0; e.skillCd = 0; e.brace = 0; e.quiet = 9; e.lost = 0;
-    P.pot.set(e.mid, HUNT.pot[0] + Math.random() * (HUNT.pot[1] - HUNT.pot[0])); P.last.unshift([e.ttx, e.tty]); P.last.length = Math.min(3, P.last.length); P.log.spawn++; G.hunt.came++;
+    P.pot.set(e.mid, HUNT.pot[0] + Math.random() * (HUNT.pot[1] - HUNT.pot[0])); P.last.unshift([e.ttx, e.tty]); P.last.length = Math.min(3, P.last.length); P.log.spawn++; G.hunt.came++; P.seen.push({ mid: e.mid, sp: n, f: 0 });
     G.fx.push({ k: 'ring', x: e.x, y: e.y, t: .35 });
     if (S.rare === 3) { P.log.legend++; G.hunt.legend = { sp: n, sec: Hunter.sector(e.ttx, e.tty), at: G.time }; announce('A LEGENDARY ' + S.name + ' WAKES IN THE ' + SECTOR[G.hunt.legend.sec] + '!', 4); sfx('secret'); } else if (G.time > 1) { announce('A MYSTIC MONSTER WANDERS IN', 1.8); sfx('secret'); }
     return e;
@@ -134,7 +135,7 @@ const Hunter = {
     if (!F.prey.length) { P.log.duds++; H.duds.push({ x: th.x, y: th.y, t: HUNT.reform }); G.fx.push({ k: 'spark', x: th.x, y: th.y, t: .2 }); sfx('block'); return null; }
     const all = F.prey.concat(F.foes), sp = F.prey.map(e => e.my), pot = F.prey.map(e => P.pot.get(e.mid)), ord = F.foes.length, rec = { id: P.id + '.' + (++P.n), p: p.id, who: th.by, cls: p.cls, sp, pot, ord, t: Math.round(G.time) };
     for (const e of all) { const i = G.enemies.indexOf(e); G.enemies.splice(i, 1); e.gone = true; e.hp = 0; P.pot.delete(e.mid); for (const q of G.players) { const L = lockOf(q); if (L.tg === e) L.tg = null; if (L.pin === e) L.pin = null; } }   // out of the fight at once: no loot, no bounty, nothing that waits for a kill
-    P.book.push(rec); P.log.ordinary += ord; p.sec = (p.sec || 0) + 1; H.got++; addScore(p, 100 * sp.length); H.binds.push({ id: rec.id, p: p.id, x: th.x, y: th.y, t: HUNT.bind, sp, ord, parts: all.slice(0, 10).map(e => ({ id: e.id, my: e.my, x: Math.round(e.x), y: Math.round(e.y) })) });
+    for (const e of F.prey) Hunter.fate(e.mid, 1); P.book.push(rec); P.log.ordinary += ord; p.sec = (p.sec || 0) + 1; H.got++; addScore(p, 100 * sp.length); H.binds.push({ id: rec.id, p: p.id, x: th.x, y: th.y, t: HUNT.bind, sp, ord, parts: all.slice(0, 10).map(e => ({ id: e.id, my: e.my, x: Math.round(e.x), y: Math.round(e.y) })) });
     H.note = { p: p.id, sp, ord, bond: Hunter.bond(sp), at: G.time }; sfx('unlock'); if (!ord) sfx('win'); G.fx.push({ k: 'ring', x: th.x, y: th.y, t: .35 }); if (sp.some(s => SPECIES[s].rare === 3)) announce(PNAME(p) + ' CAUGHT THE ' + SPECIES[sp.find(s => SPECIES[s].rare === 3)].name + '!', 3); return rec;
   },
 
@@ -148,9 +149,11 @@ const Hunter = {
     for (const it of G.items) if (it.type === 'mcrystal') { const t = tileAt(Math.floor(it.x / TS), Math.floor(it.y / TS)); if (SOLID[t] || t === T.PIT) { const [x, y] = Vaults.safe(it.x, it.y); it.x = x * TS + 8; it.y = y * TS + 8; } }
     Hunter.pace(); Hunter.stock();
   },
+  // what became of each Mystic Monster: 0 got away, 1 caught, 2 slain
+  fate(mid, f) { const s = G.huntPlan.seen.find(q => q.mid === mid); if (s) s.f = f; },
   // ordinary value for a slain Mystic: whoever kills one loses the treasure
   bounty: e => e.my === undefined ? null : SPECIES[e.my].rare === 3 ? HUNT.legendKill : BOUNTY[e.id] || 50,
-  slain(e, owner) { if (e.my !== undefined) { G.huntPlan.log.killed++; floatText(e.x, e.y - 14, 'ESSENCE LOST', 1); G.huntPlan.pot.delete(e.mid); } else if (e.elite && !e.summoned) Hunter.spill(e.x, e.y, HUNT.elite); },
+  slain(e, owner) { if (e.my !== undefined) { G.huntPlan.log.killed++; Hunter.fate(e.mid, 2); floatText(e.x, e.y - 14, 'ESSENCE LOST', 1); G.huntPlan.pot.delete(e.mid); } else if (e.elite && !e.summoned) Hunter.spill(e.x, e.y, HUNT.elite); },
 
   // ---------- creatures: peaceful until a warrior hurts them ----------
   step: (x, y) => { const t = tileAt(x, y); return !SOLID[t] && t !== T.PIT && t !== T.EXIT && !G.haz[idx(x, y)]; },
@@ -216,7 +219,7 @@ const Hunter = {
     const H = G.hunt, P = G.huntPlan; if (H.result) return H.result; const by = G.players.map(() => []);
     for (const r of P.book) by[r.p].push({ id: r.id, p: r.p, who: r.who, cls: r.cls, sp: r.sp, ord: r.ord, t: r.t, bond: Hunter.bond(r.sp), v: Hunter.worth(r.sp, r.pot, r.ord) });
     const rows = G.players.map(p => { const sum = by[p.id].reduce((a, c) => a + c.v, 0); return { p: p.id, bounty: p.ms, sum, total: p.ms + sum, n: by[p.id].length }; });
-    return H.result = { id: P.id, rows, show: by.flat().sort((a, b) => a.v - b.v || a.t - b.t || (a.id < b.id ? -1 : 1)) };   // the smallest first: the best crystal is opened last
+    return H.result = { id: P.id, rows, wild: P.seen.filter(s => s.f !== 1).map(s => ({ sp: s.sp, f: s.f })).sort((a, b) => SPECIES[b.sp].rare - SPECIES[a.sp].rare || a.sp - b.sp), show: by.flat().sort((a, b) => a.v - b.v || a.t - b.t || (a.id < b.id ? -1 : 1)) };   // the smallest first: the best crystal is opened last
   },
   rank() {
     const R = Hunter.settle(), L = G.players.slice().sort((a, b) => R.rows[b.id].total - R.rows[a.id].total || a.id - b.id), at = {}; L.forEach((p, i) => { const q = L[i - 1]; at[p.id] = q && R.rows[q.id].total === R.rows[p.id].total ? at[q.id] : i + 1; });

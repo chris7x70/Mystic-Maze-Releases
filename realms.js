@@ -132,7 +132,7 @@ const Realms = {
     const S = G.seals; if (!S.omens || G.over) return; const R = Realms.of(); if (G.omenCry > 0 && (G.omenCry -= dt) <= 0) announce(R.cry, 2.6);
     if ((G.omenT -= dt) <= 0) {
       G.omenT = OMEN.gap + (G.stage ? Math.max(0, 3.5 - Seals.depth() * .5) : 0); const live = G.players.filter(p => p.alive && !p.escaped && (!G.coop || p.team === 0)), c = Seals.carrier(), p = c && S.nOmen % 3 !== 2 ? c : live.length ? mrand.pick(live) : null;
-      if (p) { const n = S.nOmen++ % 2; if (!Realms.make(R.ev[n], p)) Realms.make(R.ev[1 - n], p); }
+      if (p) { const n = S.nOmen++ % 2, who = [p].concat(mrand.shuffle(live.filter(q => q !== p))); who.some(q => Realms.make(R.ev[n], q) || Realms.make(R.ev[1 - n], q)); }   // no room around one, at the gate itself for example: then around another
     }
     for (let i = S.omens.length - 1; i >= 0; i--) {
       const o = S.omens[i], ev = R.ev.find(e => e.k === o.k || e.k === 'sweep' && o.k === 'burst'); o.t -= dt;
