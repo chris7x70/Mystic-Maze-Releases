@@ -12,13 +12,20 @@ const Guide = {
   now(me) {
     if (!me || G.over || !me.alive || me.escaped || me.out || G.adv || G.online || G.lab) return null;
     const left = G.dur + G.bonusTime - G.time; if (left < GUIDE.low && Hour.on() && !(G.seals && G.seals.act === 3) && !(G.siege && G.siege.act === 3 && !G.siege.born)) { const h = Guide.item(me, i => i.type === 'hourglass'); if (h) return { k: 'hour', t: 'TIME IS SHORT: TAKE THE HOURGLASS', to: h }; }
-    return G.siege ? Guide.siege(me) : G.seals ? Guide.seals(me) : G.rush ? Guide.rush(me) : G.hunt ? Guide.hunt(me) : G.jail ? Guide.jail(me) : null;
+    return G.royale ? Guide.royale(me) : G.siege ? Guide.siege(me) : G.seals ? Guide.seals(me) : G.rush ? Guide.rush(me) : G.hunt ? Guide.hunt(me) : G.jail ? Guide.jail(me) : null;
   },
   siege(me) {
     const S = G.siege, L = Siege.left(), n = L.length, to = Guide.closest(me, L.map(e => [e.x, e.y]));
     if (S.rest) return { k: 'rest', t: 'HEAL UP: TWO GUARDIAN GATES ARE COMING', to: Guide.item(me, i => i.type === 'hourglass' || i.type === 'heart' && me.hp < me.maxhp) };
     if (S.act === 1) return { k: 'p' + n, t: n > 1 ? 'DESTROY THE PORTALS: ' + n + ' LEFT' : 'DESTROY THE LAST PORTAL', to }; if (S.act === 2) return { k: 'g' + n, t: n > 1 ? 'DESTROY THE GUARDIAN GATES: ' + n + ' LEFT' : 'DESTROY THE LAST GUARDIAN GATE', to };
     if (!S.born) return { k: 'breach', t: 'STAND BACK: THE BOSS IS COMING', to: null }; const e = G.enemies.find(m => m.boss && !m.decoy); return { k: 'boss', t: 'DEFEAT ' + BOSSES[G.worldIdx].name, to: e ? [e.x, e.y] : null };
+  },
+  royale(me) {
+    const S = G.royale, at = l => Guide.closest(me, l.map(a => Guide.tile([a.x, a.y]))), sleep = Royale.asleep(), mine = S.altars.filter(a => ours(me, a)), rival = S.altars.filter(a => a.lord >= 0 && !ours(me, a)), hit = mine.filter(a => G.time - a.struck < 2.5);
+    if (me.relic) return Royale.waking(me) ? { k: 'wake', t: 'STAY CLOSE: THE ALTAR AWAKENS', to: null } : sleep.length ? { k: 'carry', t: 'TAKE THE RELIC TO A SLEEPING ALTAR', to: at(sleep) } : { k: 'room', t: rival.length ? 'DESTROY A RIVAL ALTAR, THEN RAISE IT' : 'KEEP THE RELIC: ALL ALTARS ARE YOURS', to: at(rival) };
+    if (hit.length) return { k: 'defend', t: 'YOUR ALTAR IS UNDER ATTACK: DEFEND IT', to: at(hit) }; if (mine.length === S.altars.length) return { k: 'total', t: 'TOTAL DOMINION: PROTECT YOUR ALTARS', to: null };
+    const loose = Guide.item(me, i => i.type === 'artifact'), src = Guide.closest(me, G.W.chests.filter(c => c.kind === 'ancient' && !c.state).map(c => Guide.tile([c.x, c.y])).concat(G.enemies.filter(e => e.bears).map(e => [e.x, e.y])));
+    if (sleep.length) return loose ? { k: 'take', t: 'TAKE THE RELIC', to: loose } : { k: 'find', t: 'FIND A RELIC: ANCIENT CHEST OR RELIC BEARER', to: src }; return { k: 'break', t: 'DESTROY A RIVAL ALTAR', to: at(rival) };
   },
   seals(me) {
     const S = G.seals, c = Seals.carrier(), it = Seals.loose(), mine = c === me, exit = S.exit && Guide.tile([S.exit.x, S.exit.y]);

@@ -35,7 +35,7 @@ function shapeWorld(W, mode, seed) {
     case 'hunt': for (const [x, y] of [[11, 7], [35, 7], [11, 25], [35, 25], [23, 5], [23, 24]]) carve(x, y, 3, 2); W.items = W.items.filter(it => it.type !== 'gold' || r.next() < .4); break;
     case 'boss': carve(23, 24, 9, 4); for (const [x, y] of [[18, 22], [28, 22], [18, 26], [28, 26]]) if (t[I(x, y)] === T.FLOOR && !W.traps.some(q => q.x === x && q.y === y) && !W.chests.some(c => c.x === x && c.y === y)) t[I(x, y)] = T.WALL; break;
     case 'survival': loot('heart', 8); loot('crystal', 4); loot('arrows', 4); break;
-    case 'relic': for (const [x, y] of [[7, 15], [39, 15], [23, 5], [13, 25], [33, 7]]) chamber(x, y, 2); clear(23, 21, 1); W.shrine = [23, 21]; break;
+    case 'relic': open(.1, T.FLOOR); Royale.shape(W, r, clear); break;   // Relic Royale: three altars
     case 'siege': open(.04, T.FLOOR); Siege.shape(W, r, clear); break;   // Dungeon Siege: three portals, two gates, one breach
   }
   // the chest, item and secret lists must still point at open floor
@@ -45,6 +45,7 @@ function shapeWorld(W, mode, seed) {
 
 // ---------- shared pieces (the expedition uses these too) ----------
 function updatePortal(e, dt) {
+  if (e.altar) return Royale.portal(e, dt);
   if (e.grade) return Siege.portal(e, dt);
   e.x = e.hx; e.y = e.hy; e.spawnT -= dt; if (e.spawnT > 0) return;
   const left = G.enemies.filter(m => m.portal).length; e.spawnT = 4 + left;   // the survivors grow fiercer
@@ -53,6 +54,7 @@ function updatePortal(e, dt) {
   const [a, b] = mrand.pick(spots), m = spawnEnemy(mrand.pick(PORTALKINDS[e.portal - 1].ids), a, b, false); if (m) { m.aware = true; m.st = 'move'; }
 }
 function drawPortal(e) {
+  if (e.altar) return Royale.drawAltar(e);
   if (e.grade) return Siege.drawPortal(e);
   const pal = G.pal, x = Math.round(e.x), y = Math.round(e.y), f = Math.floor(G.time * 8) % 3, hit = e.flash > 0;
   // a tall stone arch around a swirling door, far larger than any floor object
@@ -65,20 +67,6 @@ function beacon(x, y) {
   const pal = G.pal, up = Math.round(Math.sin(G.time * 6) * 3), top = y - 30 + up;
   rectF(pal[0], x - 8, top - 2, 16, 14);
   for (let i = 0; i < 5; i++) rectF(pal[2], x - 6 + i, top + 4 + i, 12 - i * 2, 2); rectF(pal[2], x - 2, top, 4, 5);
-}
-function placeRelics(G, n) {
-  G.items = G.items.filter(i => i.type !== 'relic'); G.relics = 0;
-  const spots = G.W.chambers.slice(); for (let i = spots.length - 1; i > 0; i--) { const j = mrand.int(0, i); [spots[i], spots[j]] = [spots[j], spots[i]]; }
-  for (const [x, y] of spots.slice(0, n)) tileItem('artifact', x, y);
-}
-// carrying to the shrine; dropped when the carrier falls
-function updateRelics(G) {
-  const [sx, sy] = G.W.shrine;
-  for (const p of G.players) {
-    if (!p.relic) continue;
-    if (!p.alive) { spawnItem('artifact', p.safeX || p.x, p.safeY || p.y); p.relic = 0; continue; }
-    if (Math.abs(tx(p) - sx) <= 1 && Math.abs(ty(p) - sy) <= 1) { p.relic = 0; G.relics = (G.relics || 0) + 1; p.delivered = (p.delivered || 0) + 1; addScore(p, 500, true); G.haul += 8; sfx('chest'); announce(PNAME(p) + ' SECURED A RELIC!', 2.5); }
-  }
 }
 function wakeAround(p, range) { for (const e of G.enemies) if (!e.portal && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < range * TS) { e.aware = true; if (e.st === 'dormant') e.st = 'move'; } }
 
@@ -144,22 +132,7 @@ const RULES = {
     ai(p, consider) { for (const e of G.enemies) consider(tx(e), ty(e), e.boss ? 120 : 45, 'fight'); },
     hud: () => { const len = G.dur / 5, w = Math.max(1, G.wave), alive = G.players.filter(p => p.alive).length; return (G.overtime ? 'OVERTIME ' + clock(G.dur + G.bonusTime - G.time) : 'WAVE ' + w + '/5') + '   ALIVE ' + alive + '/4' + (w < 5 ? '   NEXT ' + clock(w * len - G.time) : G.overtime ? '' : '   BOSS'); }
   },
-  relic: {
-    ms: 'RELICS',
-    setup() { noEvents(['guardian', 'final', 'mystickey']); G.players.forEach(p => { p.ms = 0; p.relic = 0; p.delivered = 0; }); placeRelics(G, 5); G.wakeT = 1; },
-    tick(g, dt) {
-      updateRelics(G); for (const p of G.players) p.ms = p.delivered;
-      G.wakeT -= dt; if (G.wakeT <= 0) { G.wakeT = 1; for (const p of G.players) if (p.relic) wakeAround(p, 9); }
-      if (!G.warden && G.players.some(p => p.delivered >= 2)) { G.warden = true; G.plainGuardian = true; spawnGuardian(); }
-      return G.players.some(p => p.delivered >= 3);
-    },
-    ai(p, consider) {
-      if (p.relic) { consider(G.W.shrine[0], G.W.shrine[1], 4000, 'item'); return; }
-      for (const it of G.items) if (it.type === 'artifact') consider(Math.floor(it.x / TS), Math.floor(it.y / TS), 500, 'item');
-      for (const q of G.players) if (q !== p && q.alive && q.relic) consider(tx(q), ty(q), 220, 'fight');
-    },
-    hud: () => { const p = me(); return 'SECURED ' + p.delivered + '/3   ' + (p.relic ? 'CARRY IT TO THE SHRINE' : 'FIND A RELIC'); }
-  }
+  relic: { ms: 'DOMINION', setup() { Royale.setup(); }, tick(g, dt) { return Royale.tick(dt); }, ai(p, consider) { Royale.wish(p, consider); } }
 };
 const me = () => G.players[G.me || 0];
 const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -173,12 +146,8 @@ function setupMode(G) { G.rules = RULES[G.mode]; if (!G.rules) return; G.ms = G.
 
 // ---------- what a mode draws on the floor and under the clock ----------
 function drawModeGround() {
-  const W = G.W, pal = G.pal, on = Math.floor(G.time * 4) % 2, type = G.stage ? G.stage.type : G.mode;
-  const ring = (cx, cy, r, c) => { rectF(c, cx - r, cy - r, r * 2, 3); rectF(c, cx - r, cy + r - 3, r * 2, 3); rectF(c, cx - r, cy - r, 3, r * 2); rectF(c, cx + r - 3, cy - r, 3, r * 2); };
-  const shrine = (tx_, ty_) => { const x = tx_ * TS + 8, y = ty_ * TS + 8; rectF(pal[1], x - 20, y - 20, 40, 40); rectF(pal[0], x - 16, y - 16, 32, 32); ring(x, y, 24, pal[on ? 2 : 1]); rectF(pal[2], x - 3, y - 11, 6, 22); rectF(pal[2], x - 11, y - 3, 22, 6); };
-  if (type === 'relic') { if (W.shrine) { shrine(...W.shrine); if (G.players.some(p => p.relic)) beacon(W.shrine[0] * TS + 8, W.shrine[1] * TS + 8); }
-    for (const it of G.items) if (it.type === 'artifact') { const x = Math.round(it.x), y = Math.round(it.y); ring(x, y, on ? 14 : 12, pal[2]); ring(x, y, 9, pal[1]); beacon(x, y); } }
-  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground(); if (G.jail) Jail.ground(); if (G.siege) Siege.ground();
+  const pal = G.pal, on = Math.floor(G.time * 4) % 2;
+  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground(); if (G.jail) Jail.ground(); if (G.siege) Siege.ground(); if (G.royale) Royale.ground();
   if (G.seals) Seals.ground();
   if (G.mode === 'last' && !G.stage && G.time / G.dur >= .72) { const [zx, zy] = arenaZone(), x0 = (23 - zx) * TS, y0 = (16 - zy) * TS, w = (zx * 2 + 1) * TS, h = (zy * 2 + 1) * TS, c = pal[on ? 2 : 1]; rectF(c, x0, y0, w, 3); rectF(c, x0, y0 + h - 3, w, 3); rectF(c, x0, y0, 3, h); rectF(c, x0 + w - 3, y0, 3, h); }
 }
@@ -186,6 +155,7 @@ function drawModeHUD() {
   if (G.seals) { if (!G.stage || hudFull()) Seals.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.hunt) { if (!G.stage || hudFull()) Hunter.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.siege) { if (!G.stage || hudFull()) Siege.hud(); return; }
+  if (G.royale) { if (!G.stage || hudFull()) Royale.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.jail) { if (!G.stage || hudFull()) Jail.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.rush) { if (!G.stage || hudFull()) Vaults.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.stage || !G.rules || !G.rules.hud) return;

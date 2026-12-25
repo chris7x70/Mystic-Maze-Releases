@@ -278,7 +278,7 @@ function legend(atk, x, y, d) {
     case 11: { const lx = -DY[d], ly = DX[d], L = [[x, y]]; for (const s of [1, -1]) for (let i = 1; i <= (big ? 2 : 1); i++) { const a = Math.round(x + lx * s * i), b = Math.round(y + ly * s * i); if (solidT(a, b)) break; L.push([a, b]); } stay(L, big ? 2 : 1.4, null, 1); break; }   // flame wall
     case 12: { const L = areaTiles(x, y, 1); later(.3, () => { G.fx.push({ k: 'spec', x: X, y: Y, c, own: p, s: 0, t: .4, d: .4 }); again(L); sfx('swing'); }); break; }   // a shadow copy strikes again
     case 13: area(areaTiles(x, y, big ? 2 : 1), sub({ brk: 2 })); for (const [a, b] of areaTiles(x, y, 1)) for (let i = 0; i < 4; i++) strikeTile(a + DX[i], b + DY[i], { brk: 2, sd: 2 }, p); crack(run(big ? 3 : 2), 'lava'); break;   // small earthquake
-    case 14: for (const e of G.enemies.slice()) if (ordinary(e) && Math.hypot(e.x - X, e.y - Y) < (big ? 3.2 : 2.2) * TS && Math.hypot(e.x - X, e.y - Y) > 12 && sightClear(x, y, tx(e), ty(e))) knockback(e, 2 * e.x - X, 2 * e.y - Y, 1); area(areaTiles(x, y, 1)); wave(big ? 2 : 1); break;   // gravity
+    case 14: for (const e of G.enemies.slice()) if (ordinary(e) && !ours(p, e) && Math.hypot(e.x - X, e.y - Y) < (big ? 3.2 : 2.2) * TS && Math.hypot(e.x - X, e.y - Y) > 12 && sightClear(x, y, tx(e), ty(e))) knockback(e, 2 * e.x - X, 2 * e.y - Y, 1); area(areaTiles(x, y, 1)); wave(big ? 2 : 1); break;   // gravity
     case 15: { const L = [[x, y]].concat(run(big ? 3 : 2)); later(.35, () => { crack(L, 'soul'); again(L); sfx('swing'); }); break; }   // the shadow of the blow
   }
 }

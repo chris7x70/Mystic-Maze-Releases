@@ -70,7 +70,7 @@ D.m_golem = (g, o) => { const f = o.f; g.r(1, 2, 4, 12, 10); g.r(2, 3, 5, 10, 2)
 D.m_reaper = (g, o) => { const f = o.f; g.r(1, 4, 1, 8, 6); g.r(0, 5, 3, 6, 3); g.p(2, 6, 4); g.p(2, 9, 4); g.r(1, 3, 7, 10, 7); for (let i = 0; i < 5; i++) g.p(0, 3 + i * 2 + f, 14); g.r(2, 14, 0, 1, 14); g.r(2, 10, 0, 5, 1); g.r(2, 10, 1, 2, 2); g.r(2, 5, 8, 6, 1); };
 
 // ---------- spawning / populations ----------
-function monsterThreat() { let t = 0; for (const e of G.enemies) if (e.my === undefined) t += TIERTHREAT[e.tier]; return t; }   // Mystic Monsters are nobody's threat
+function monsterThreat() { let t = 0; for (const e of G.enemies) if (e.my === undefined && !(e.lord >= 0)) t += TIERTHREAT[e.tier]; return t; }   // Mystic Monsters and armies are not part of the maze's own threat
 // big monsters fit any corridor, so they only need an open tile to appear on
 function nearestOpen(x, y) {
   for (let r = 0; r < 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = x + i, b = y + j; if (!solidT(a, b) && tileAt(a, b) !== T.PIT) return [a, b]; }
@@ -108,7 +108,7 @@ function spawnFromSpawner(s) {
   for (let i = 0; i < c.length; i++) { r -= w[i]; if (r <= 0) { pick = c[i]; break; } }
   return !!spawnEnemy(pick, s.x + DX[s.dir], s.y + DY[s.dir], false);
 }
-function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.enemies.length) < (G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
+function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
 function populate() {
   G.budget = 36; const wp = worldPop();
   for (const s of G.W.spawners) { const id = mrand.pick(wp.p.concat(wp.e)); s.style = BEST[id].spawn; }
@@ -135,7 +135,7 @@ const voiceOf = e => VOICE[e.id] || 'mon_default';
 
 // ---------- damage and death ----------
 function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
-  const B = e.b; if (e.gone || e.my !== undefined && !(owner && owner.isPlayer)) return false;   // taken by a crystal; or a Mystic, which only a warrior can harm
+  const B = e.b; if (e.gone || e.my !== undefined && !(owner && owner.isPlayer) || e.altar && !(owner && owner.isPlayer) || ours(owner, e)) return false;   // taken by a crystal; or a Mystic or an altar, which only a warrior can harm; or your own army
   const many = opt && opt.many;   // the blows of one Ultimate share an allowance of their own, so the pause between burns does not swallow them
   if (e.hc[kind] > 0 && !many) return false;
   if (opt && opt.cap) { dmg = Math.round(dmg * (opt.mul || 1)); if (owner && owner.isPlayer && owner.cl.undead && UNDEAD[e.id]) dmg = Math.round(dmg * 1.25); dmg = Math.min(opt.cap, dmg); }   // gear and calling first, then the limit, then whatever the monster is made of
@@ -167,6 +167,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
 function killEnemy(e, owner) {
   const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1);
   if (G.quest && owner && owner.isPlayer && owner.id === 0) QuestSession.onKill(e);
+  if (G.royale && Royale.fallen(e, owner)) { G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 }); return; }
   if (G.rules && G.rules.kill) G.rules.kill(e, owner); if (G.legend && owner && owner.tl) Legends.felled(owner, e);
   if (owner && owner.isPlayer) { addScore(owner, e.pts, true); owner.stats.kills++; if (owner.cl.soul) owner.mana = Math.min(100, owner.mana + owner.cl.soul); }
   G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 }); if (G.runes) freeSpirit(e, owner);
@@ -198,6 +199,7 @@ function monsterCanEnter(e, x, y) {
   return true;
 }
 function targetInfo(e) {
+  if (G.royale) return Royale.prey(e);
   let best = null; const x = e.ttx, y = e.tty;
   for (let i = 0; i < 4; i++) {
     const p = G.players[i]; if (!p || !p.alive || p.escaped || unseen(p) || p.hideT > 0) continue; const df = G.df[i]; let d = df ? df.dist[idx(x, y)] : -1;
@@ -226,10 +228,12 @@ function tryStartAttack(e, tg) {
   if ((B.at === 'proj' || B.at === 'charge' || B.at === 'breath') && Math.abs(px - x) + Math.abs(py - y) < 2 && B.at !== 'breath') { /* too close for a shot: allow melee-ish */ }
   e.dir = dir; e.st = 'warn'; e.stT = ATKT[B.at].w; e.tele = area; e.x = x * TS + 8; e.y = y * TS + 8; return true;
 }
+// a monster's blow on a warrior; an army's lord is told when it was the last one
+function maul(e, p, dmg) { const r = hurt(p, dmg, e.x, e.y, null, 'melee'); if (e.lord >= 0 && !p.alive) Royale.credit(e.lord, p); return r; }
 function hitTiles(e, tiles, dmg) {
-  const B = e.b;
-  for (const [a, b] of tiles) for (const p of G.players) if (p.alive && !p.escaped && tx(p) === a && ty(p) === b) {
-    if (hurt(p, dmg, e.x, e.y, null, 'melee')) {
+  const B = e.b; if (G.royale) for (const o of G.enemies.slice()) if (Royale.feud(e, o) && tiles.some(([a, b]) => overTile(o, a, b))) Royale.claw(e, o, dmg);
+  for (const [a, b] of tiles) for (const p of G.players) if (p.alive && !p.escaped && tx(p) === a && ty(p) === b && !ours(p, e)) {
+    if (maul(e, p, dmg)) {
       if (B.poisonHit) p.poison = 3 * (1 - (p.res || 0)); if (B.slowHit) p.slow = 2.5 * (1 - (p.res || 0));
       if (B.drain && !e.drained) { e.drained = 1; e.hp = Math.min(e.maxhp, e.hp + 12); floatText(e.x, e.y - 12, '+1', 2); }
       if (B.at === 'punch') { const nx = a + DX[e.dir], ny = b + DY[e.dir]; if (!solidT(nx, ny)) { p.x = nx * TS + 8; p.y = ny * TS + 8; } }
@@ -238,7 +242,7 @@ function hitTiles(e, tiles, dmg) {
 }
 function resolveAttack(e) {
   const B = e.b, k = B.at, at = ATKT[k]; e.tele = null; e.cdA = 1.2 + Math.random() * .8;
-  if (k === 'proj') { G.projs.push({ x: e.x, y: e.y, vx: DX[e.dir] * 105, vy: DY[e.dir] * 105, dmg: e.dmg, own: null, team: 'e', kind: B.pk === 'bolt' ? 'bolt' : B.pk === 'water' ? 'ice' : 'ball', rng: 9 * TS, brk: 0 }); sfx('shoot'); e.st = 'recover'; e.stT = at.r; return; }
+  if (k === 'proj') { G.projs.push({ x: e.x, y: e.y, vx: DX[e.dir] * 105, vy: DY[e.dir] * 105, dmg: e.dmg, own: null, lord: e.lord, team: 'e', kind: B.pk === 'bolt' ? 'bolt' : B.pk === 'water' ? 'ice' : 'ball', rng: 9 * TS, brk: 0 }); sfx('shoot'); e.st = 'recover'; e.stT = at.r; return; }
   if (k === 'lunge') { e.st = 'dash'; e.dashSteps = 2; e.dashSpd = e.spd * 2.6; e.dashHit = false; e.after = at.r; e.ttx = e.ttx; return; }
   if (k === 'charge') { e.st = 'dash'; e.dashSteps = 14; e.dashSpd = 96; e.dashHit = false; e.after = at.r; e.charge = true; sfx('rush'); return; }
   if (k === 'breath') { const tiles = areaFor(e, 'breath', e.dir); G.fx.push({ k: 'flame', tiles, t: .6 }); sfx('fire'); hitTiles(e, tiles, e.dmg); for (const [a, b] of tiles) if (tileAt(a, b) === T.CRATE) breakTile(a, b, null); e.st = 'recover'; e.stT = at.r; return; }
@@ -265,14 +269,15 @@ function updateEnemy(e, dt) {
   if (e.my !== undefined) return Hunter.live(e, dt);
   e.fleeT = Math.max(0, e.fleeT - dt);
   // contact monsters (blob, ghost): touching hurts
-  if (B.contact && e.cdC <= 0) for (const p of G.players) if (p.alive && !p.escaped && Math.abs(p.x - e.x) < e.hw + 5 && Math.abs(p.y - e.y) < e.hw + 5) { if (hurt(p, e.dmg, e.x, e.y, null, 'melee')) e.cdC = 1; else e.cdC = .5; break; }
+  if (G.royale && B.contact && e.cdC <= 0) for (const o of G.enemies.slice()) if (Royale.feud(e, o) && Math.abs(o.x - e.x) < e.hw + o.hw + 2 && Math.abs(o.y - e.y) < e.hw + o.hw + 2) { Royale.claw(e, o, e.dmg); e.cdC = 1.4; break; }
+  if (B.contact && e.cdC <= 0) for (const p of G.players) if (p.alive && !p.escaped && !ours(p, e) && Math.abs(p.x - e.x) < e.hw + 5 && Math.abs(p.y - e.y) < e.hw + 5) { if (maul(e, p, e.dmg)) e.cdC = 1; else e.cdC = .5; break; }
   if (e.st === 'warn') { e.stT -= dt; if (e.stT <= 0) { if (e.boss) bossRelease(e); else resolveAttack(e); } return; }
   if (e.st === 'recover') { e.stT -= dt; if (e.stT <= 0) e.st = 'move'; return; }
   if (e.pauseT > 0) { e.pauseT -= dt; return; }
   if (e.st === 'dormant') { const tg = targetInfo(e); if (tg && tg.dist <= B.det) { e.st = 'move'; e.aware = true; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .2 }); sfx(voiceOf(e)); } return; }
   const dashing = e.st === 'dash';
   const cx = e.ttx * TS + 8, cy = e.tty * TS + 8, dx = cx - e.x, dy = cy - e.y, dist = Math.hypot(dx, dy), sp = (e.root > 0 ? 0 : (dashing ? e.dashSpd : e.spd * (e.fleeT > 0 ? 1.6 : 1) * (G.frenzy ? 1.1 : 1)) * (e.chill > 0 ? .75 : 1)), step = sp * dt;
-  if (dist > step) { e.x += dx / dist * step; e.y += dy / dist * step; if (!dashing) e.dir = dirOf(dx, dy); if (dashing && !e.dashHit) for (const p of G.players) if (p.alive && !p.escaped && Math.abs(p.x - e.x) < e.hw + 4 && Math.abs(p.y - e.y) < e.hw + 4) { if (hurt(p, e.dmg, e.x, e.y, null, 'melee')) { e.dashHit = true; if (B.poisonHit) p.poison = 3; } } }
+  if (dist > step) { e.x += dx / dist * step; e.y += dy / dist * step; if (!dashing) e.dir = dirOf(dx, dy); if (dashing && !e.dashHit && G.royale) for (const o of G.enemies.slice()) if (Royale.feud(e, o) && Math.abs(o.x - e.x) < e.hw + o.hw && Math.abs(o.y - e.y) < e.hw + o.hw) { Royale.claw(e, o, e.dmg); e.dashHit = true; break; } if (dashing && !e.dashHit) for (const p of G.players) if (p.alive && !p.escaped && !ours(p, e) && Math.abs(p.x - e.x) < e.hw + 4 && Math.abs(p.y - e.y) < e.hw + 4) { if (maul(e, p, e.dmg)) { e.dashHit = true; if (B.poisonHit) p.poison = 3; } } }
   else {
     e.x = cx; e.y = cy;
     if (dashing) {
@@ -291,7 +296,7 @@ const fearless = e => e.guardian || e.elite || e.sz >= 2 || e.tier >= 4 || /zomb
 function fleeAwakened(e) {
   if (fearless(e)) return false;
   let df = null, bd = CFG.awaken.fear + 1;
-  for (let i = 0; i < 4; i++) { const p = G.players[i]; if (!p || !p.aw || !p.alive || p.escaped || !G.df[i]) continue; const d = G.df[i].dist[idx(e.ttx, e.tty)]; if (d >= 0 && d < bd) { bd = d; df = G.df[i].dist; } }
+  for (let i = 0; i < 4; i++) { const p = G.players[i]; if (!p || !p.aw || !p.alive || p.escaped || !G.df[i] || ours(p, e)) continue; const d = G.df[i].dist[idx(e.ttx, e.tty)]; if (d >= 0 && d < bd) { bd = d; df = G.df[i].dist; } }
   if (!df) return false;
   let best = -1, bv = df[idx(e.ttx, e.tty)] - .5;
   for (let d = 0; d < 4; d++) { const x = e.ttx + DX[d], y = e.tty + DY[d]; if (!monsterCanEnter(e, x, y)) continue; const v = df[idx(x, y)] < 0 ? 99 : df[idx(x, y)]; if (v > bv) { bv = v; best = d; } }
@@ -302,14 +307,14 @@ function chooseStep(e) {
   if (fleeAwakened(e)) return;
   const B = e.b, x = e.ttx, y = e.tty, tg = targetInfo(e);
   if (tg) { const lim = e.aware ? (B.lose || B.det * 1.8) : B.det; if (tg.dist <= lim && B.det > 0) { if (!e.aware && !(e.voT > G.time)) { e.voT = G.time + 8; sfx(voiceOf(e)); } e.aware = true; } else if (e.aware && tg.dist > (B.lose || B.det * 2.2)) e.aware = false; } else e.aware = false;
-  if (e.guardian && tg && !e.lurk) e.aware = true;
+  if (tg && tg.sure || e.guardian && tg && !e.lurk) e.aware = true;
   if (e.aware && tg && tryStartAttack(e, tg)) return;
   const opts = []; for (let d = 0; d < 4; d++) if (monsterCanEnter(e, x + DX[d], y + DY[d])) opts.push(d);
   if (!opts.length) return;
-  let mode = e.aware ? B.act : e.lurk || e.vg !== undefined ? 'guard' : B.idle; if (e.fleeT > 0) mode = 'flee';
-  else if (e.guardian && tg && mode === 'intercept') mode = 'chase';
+  let mode = e.aware ? B.act : e.lurk || e.duty || e.vg !== undefined ? 'guard' : B.idle; if (e.fleeT > 0) mode = 'flee';
+  else if (e.guardian && tg && mode === 'intercept' || tg && tg.sure && !tg.p.isPlayer && mode === 'intercept') mode = 'chase';
   // the shared paths only reach 24 tiles from a warrior; a Guardian maps the whole maze
-  const cur = tg && e.guardian && !e.lurk ? bfs(tx(tg.p), ty(tg.p), (a, b) => monsterCanEnter(e, a, b)).dist : tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
+  const cur = tg && tg.field ? tg.field : tg && e.guardian && !e.lurk ? bfs(tx(tg.p), ty(tg.p), (a, b) => monsterCanEnter(e, a, b)).dist : tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
   const val = (d) => { const nx = x + DX[d], ny = y + DY[d]; if (e.phasing || B.phase && !cur) return Math.abs(tx(tg.p) - nx) + Math.abs(ty(tg.p) - ny); const v = cur ? cur[idx(nx, ny)] : -1; return v < 0 ? 999 : v; };
   const farFromHome = (d) => { const h = e.home; return Math.abs(x + DX[d] - h.x) + Math.abs(y + DY[d] - h.y); };
   let d = -1;
@@ -338,12 +343,12 @@ function chooseStep(e) {
     case 'charge': {
       const lineP = tg && (tx(tg.p) === x || ty(tg.p) === y) && lineClear(x, y, tx(tg.p), ty(tg.p)) && tg.man <= B.det;
       if (lineP) { const dir0 = dirTo(x, y, tx(tg.p), ty(tg.p)); if (e.cdA <= 0 && monsterCanEnter(e, x + DX[dir0], y + DY[dir0])) { e.dir = dir0; e.st = 'warn'; e.stT = ATKT.charge.w; e.tele = areaFor(e, 'charge', dir0); return; } }
-      if (e.guardian && tg) { d = opts.reduce((a, b) => val(b) < val(a) ? b : a); break; }
+      if ((e.guardian || tg && tg.sure) && tg) { d = opts.reduce((a, b) => val(b) < val(a) ? b : a); break; }
       const inside = opts.filter(o => farFromHome(o) <= (B.R || 6)); d = inside.length ? inside[Math.floor(Math.random() * inside.length)] : opts[0]; break;
     }
     case 'intercept': case 'chase': default: {
       if (B.erratic && Math.random() < B.erratic * .6) { d = wander(); break; }
-      let choices = opts; if (e.lurk || e.vg !== undefined || B.leash && !e.guardian) { const ok = opts.filter(o => farFromHome(o) <= (e.lurk ? SEALS.leash : e.vg !== undefined ? RUSH.leash : B.leash)); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
+      let choices = opts; if (e.lurk || e.vg !== undefined || B.leash && !e.guardian && !(tg && tg.sure)) { const ok = opts.filter(o => farFromHome(o) <= (e.lurk ? SEALS.leash : e.vg !== undefined ? RUSH.leash : B.leash)); choices = ok.length ? ok : [opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a)]; }
       if (mode === 'intercept' && tg) { const pdx = DX[tg.p.dir] * 2, pdy = DY[tg.p.dir] * 2; const gx = tx(tg.p) + pdx, gy = ty(tg.p) + pdy; const good = choices.filter(o => val(o) <= val(choices.reduce((a, b) => val(b) < val(a) ? b : a)) + 1); d = good.reduce((a, b) => (Math.abs(x + DX[b] - gx) + Math.abs(y + DY[b] - gy)) < (Math.abs(x + DX[a] - gx) + Math.abs(y + DY[a] - gy)) ? b : a); }
       else d = choices.reduce((a, b) => val(b) < val(a) ? b : a);
     }
@@ -356,7 +361,7 @@ function chooseStep(e) {
 function drawEnemy(e) {
   if (e.portal) return drawPortal(e);
   if (e.boss) return drawBossEnemy(e); if (e.my !== undefined) return Hunter.drawPrey(e);
-  const B = e.b, pal0 = G.pal, c = ctx; let pal = pal0;
+  const B = e.b, pal0 = G.pal, c = ctx; let pal = e.lord >= 0 ? [pal0[0], PCOL[e.lord], pal0[2]] : G.royale ? [pal0[0], '#77747c', pal0[2]] : pal0; if (e.lord >= 0) Royale.mark(e);
   if (e.flash > 0) pal = [pal0[2], pal0[0], pal0[1]]; else if (e.frz > 0) pal = [pal0[0], pal0[2], pal0[2]]; else if (e.st === 'dormant' && B.dormantRes) pal = [pal0[0], pal0[1], pal0[1]];
   else if (e.shield > 0 && Math.floor(G.time * 12) % 2) pal = [pal0[0], pal0[2], pal0[2]];
   if (e.tele && e.st === 'warn') { const on = Math.floor(G.time * 14) % 2; for (const [a, b] of e.tele) { rectF(pal0[1], a * TS, b * TS, TS, 1); rectF(pal0[1], a * TS, b * TS + 15, TS, 1); rectF(pal0[1], a * TS, b * TS, 1, TS); rectF(pal0[1], a * TS + 15, b * TS, 1, TS); if (on) { rectF(pal0[1], a * TS + 3, b * TS + 3, 10, 10); } } }
@@ -364,7 +369,7 @@ function drawEnemy(e) {
   const s = e.sz, sz = [16, 16, 20, 24][s], bob = B.fly ? Math.round(Math.sin(G.time * 10 + e.x) * 1) : 0; let sh = 0; if (e.st === 'warn') sh = Math.floor(G.time * 30) % 2 ? 1 : -1;
   const X = Math.round(e.x - sz / 2) + sh, Y = Math.round(e.y - sz / 2 - (s === 1 ? 1 : 0) + bob);
   if (e.dir === 3 && s === 1 && id !== 'ghost') blit(c, spr, X, Y, true); else c.drawImage(spr, X, Y, sz, sz);
-  if (e.elite) c.drawImage(Spr.get('crown', pal0), X, Y - 2, sz, sz); if (e.sg) Seals.mark(e, Y);
+  if (e.elite) c.drawImage(Spr.get('crown', pal0), X, Y - 2, sz, sz); if (e.bears) Royale.carried(e.x, Y - 11); if (e.sg) Seals.mark(e, Y);
   if (e.hp < e.maxhp || e.elite) { const w = Math.max(12, sz - 4); rectF(pal0[0], e.x - w / 2 - 1, Y - 4, w + 2, 4); rectF(pal0[2], e.x - w / 2, Y - 3, Math.max(1, Math.round(w * e.hp / e.maxhp)), 2); }
   if (e.st === 'warn') { rectF(pal0[2], e.x - 1, Y - 9, 3, 4); rectF(pal0[2], e.x - 1, Y - 4, 3, 2); }
   if (e.loot && e.loot.length) rectF(pal0[2], X + 1, Y + sz - 3, 3, 3);

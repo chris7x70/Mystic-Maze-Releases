@@ -4,7 +4,7 @@
 const HOUR = { chest: .28, elite: .4, low: 45, rescue: 1.7, cap: { siege: 60, other: 60, stage: 50 } };
 const Hour = {
   // not where time decides who survives longest, nor where the clock only ends a race for points
-  on: () => !G.adv && !G.lab && !G.quest && !G.bossFight && (G.stage ? G.stage.type !== 'survive' : ['key', 'relic', 'jail', 'siege'].includes(G.mode)),
+  on: () => !G.adv && !G.lab && !G.quest && !G.bossFight && (G.stage ? G.stage.type !== 'survive' : ['key', 'jail', 'siege'].includes(G.mode)),
   cap: () => G.siege ? HOUR.cap.siege : G.stage ? HOUR.cap.stage : HOUR.cap.other,
   give(px, py, v, sure) { if (!Hour.on() || !sure && (G.hourSum || 0) + v > Hour.cap()) return false; if (!sure) G.hourSum = (G.hourSum || 0) + v; Vaults.drop('hourglass', px, py, { v }); G.fx.push({ k: 'ring', x: px, y: py, t: .35 }); return true; },
   chance(px, py, v, c) { const low = G.dur + G.bonusTime - G.time < HOUR.low; if (mrand.chance(Math.min(1, c * (low ? HOUR.rescue : 1)))) Hour.give(px, py, v); },   // kinder when there is little left

@@ -132,14 +132,14 @@ const Legends = {
   },
   // the best a companion close by lends this warrior
   lent(t, k, tiles) { let b = 0; if (t.team === 0) for (const q of G.players) if (q !== t && q.tl && q.tl.K && q.tl.K[k] && q.alive && !q.escaped && allied(q, t) && Math.hypot(q.x - t.x, q.y - t.y) <= tiles * TS) b = Math.max(b, q.tl.K[k][0].v); return b; },
-  foes: (p, tiles) => G.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) <= tiles * TS),
+  foes: (p, tiles) => G.enemies.filter(e => e.hp > 0 && !ours(p, e) && Math.hypot(e.x - p.x, e.y - p.y) <= tiles * TS),
   // once for one press of a button; ready again after some seconds
   first(p, id, atk) { const D = p.did || (p.did = {}); if (D[id] === atk.n) return false; D[id] = atk.n; return true; },
   ready(p, id, wait) { const T_ = p.skT || (p.skT = {}); if (T_[id] > 0) return false; T_[id] = wait; return true; },
   extra: (atk, part, more) => Object.assign(childAtk(atk, Mods.extra(atk, part), Object.assign({ skill: 1 }, more)), { hit: new Set(), U: undefined }),   // a blow a skill adds. It never sets off another skill
   later(t, fn) { const g = G; G.acts.push({ t, fn: () => { if (G === g) fn(); } }); },
   // others near a foe and in its sight, the nearest first
-  around: (e, n, tiles) => G.enemies.filter(o => o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) <= tiles * TS && sightClear(tx(e), ty(e), tx(o), ty(o))).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)).slice(0, n),
+  around: (e, n, tiles) => G.enemies.filter(o => o !== e && o.hp > 0 && !(o.lord >= 0 && o.lord === e.lord) && Math.hypot(o.x - e.x, o.y - e.y) <= tiles * TS && sightClear(tx(e), ty(e), tx(o), ty(o))).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)).slice(0, n),
   sicken(o, d, p) { if (G.enemies.includes(o)) o.wound = { t: 3, n: 1, d: Math.max(d, o.wound ? o.wound.d : 0), own: p }; },   // never adds up: the stronger one stays
   // pulled over open floor, tile by tile, until beside the spot. Only ordinary monsters
   drag(e, X, Y, n) {
@@ -253,7 +253,7 @@ const Legends = {
         if (w.wave) { const L = lineTiles(tip[0], tip[1], d, w.wave[0]).tiles; if (L.length) later(.12, () => { const a = childAtk(atk, w.wave[1], { skill: 1 }); hitArea(a, L, tip[0] * TS + 8, tip[1] * TS + 8, true); G.fx.push({ k: 'crk', tiles: L, d, c: 5, w: 'bolt', t: .6, d_: .6 }); sfx('slam'); }); }
         if (w.echo) { const X = p.x, Y = p.y; later(.38, () => { hitArea(Legends.extra(atk, w.echo), f, X, Y, true); G.fx.push({ k: 'slash', x: X, y: Y, d, t: .24, dur: .24, w: 'hammer', flip: 1, pw: 5, len: ab.r, cls: 5 }, { k: 'zone', tiles: f.slice(1), t: .2 }); sfx('swing'); }); }
         if (w.pillars && !(p.wrathT > 0)) {
-          const L = G.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 5.5 * TS && sightClear(x, y, tx(e), ty(e))).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, w.pillars).map(e => [tx(e), ty(e)]);
+          const L = G.enemies.filter(e => e.hp > 0 && !ours(p, e) && Math.hypot(e.x - p.x, e.y - p.y) < 5.5 * TS && sightClear(x, y, tx(e), ty(e))).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, w.pillars).map(e => [tx(e), ty(e)]);
           if (L.length) { p.wrathT = 3; G.warns.push({ tiles: L, t: .5 }); later(.5, () => { const a = Legends.extra(atk, .4); hitArea(a, L, p.x, p.y, true); for (const [a_, b_] of L) G.fx.push({ k: 'splat', x: a_ * TS + 8, y: b_ * TS + 8, c: 5, w: 'light', t: .55, d: .55 }, { k: 'wv', x: a_ * TS + 8, y: b_ * TS + 8, r: 1, c: 5, t: .35, d: .35 }); sfx('heart'); }); }
         }
       }
@@ -371,7 +371,7 @@ const Legends = {
   // --- as time passes, once per warrior and once for the maze ---
   timers(p, dt) {
     for (const k of ['furyT', 'wrathT', 'bashT', 'mercyT', 'comboT', 'strideT', 'ripT', 'hideT', 'richT', 'crownT', 'ambT', 'loomT', 'graftT', 'bankT']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
-    if (p.tl.rest && p.alive) { p.calmT = p.hp < (p.calmHp || 0) || G.enemies.some(e => e.aware && Math.hypot(e.x - p.x, e.y - p.y) < 6 * TS) ? 0 : (p.calmT || 0) + dt; if (p.calmT > 4 && p.hp < p.maxhp * p.tl.rest[1]) p.hp = Math.min(p.maxhp * p.tl.rest[1], p.hp + p.tl.rest[0] * dt); p.calmHp = p.hp; }
+    if (p.tl.rest && p.alive) { p.calmT = p.hp < (p.calmHp || 0) || G.enemies.some(e => e.aware && !ours(p, e) && Math.hypot(e.x - p.x, e.y - p.y) < 6 * TS) ? 0 : (p.calmT || 0) + dt; if (p.calmT > 4 && p.hp < p.maxhp * p.tl.rest[1]) p.hp = Math.min(p.maxhp * p.tl.rest[1], p.hp + p.tl.rest[0] * dt); p.calmHp = p.hp; }
     if (p.tl.K) Legends.tick(p, dt);
     // a companion with Healing Pulse looks after the others
     if (p.ai && (p.tl.pulse || Legends.K(p, 'aid').some(q => q.on === 'magic')) && !p.aw && !(p.mercyT > 0) && p.alive && p.mana >= 25 && p.cd <= 0 && p.frozen <= 0 && !p.blocking && Legends.near(p, 3).some(q => q.hp < q.maxhp * .6)) { p.mercyT = 4; useAbility(p, 'magic'); }

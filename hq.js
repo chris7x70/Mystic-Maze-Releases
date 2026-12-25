@@ -275,7 +275,7 @@ HQD.hall = {
     if (!L.length) wrap('NO EXPEDITION HAS FINISHED YET. YOUR STORY STARTS AT THE GATE.', 360).forEach((l, i) => T2(l, 538, 300 + i * 20, s.dim, 2, s.pal, 'c'));
     for (let i = f; i < Math.min(L.length, f + vis); i++) { const h = L[i], y = 166 + (i - f) * 56, sel = i === cur; plate(330, y, 416, 52, sel ? s.l : s.stone, sel ? s.red : s.lo);
       if (h.adv) { const [a, b] = Adventure.hallLine(h); T2(a, 342, y + 7, s.l, fitK(a, 396, 2), s.pal); T2(b, 342, y + 30, s.dim, 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); continue; }
-      T2('EXPEDITION ' + h.n + (h.win ? '  RETURNED HOME' : '  LOST AT STAGE ' + (h.stages + 1)), 342, y + 7, s.l, 2, s.pal); T2('SCORE ' + h.score + '   ' + h.stages + '/8 STAGES   ' + h.party.map(cname).join(', '), 342, y + 30, s.dim, fitK('SCORE ' + h.score + '   ' + h.stages + '/8 STAGES   ' + h.party.map(cname).join(', '), 396, 2) > 1 ? 1 : 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); }
+      T2('EXPEDITION ' + h.n + (h.win ? '  RETURNED HOME' : '  LOST AT STAGE ' + (h.stages + 1)), 342, y + 7, s.l, 2, s.pal); T2('SCORE ' + h.score + '   ' + h.stages + '/' + (h.of || 8) + ' STAGES   ' + h.party.map(cname).join(', '), 342, y + 30, s.dim, fitK('SCORE ' + h.score + '   ' + h.stages + '/' + (h.of || 8) + ' STAGES   ' + h.party.map(cname).join(', '), 396, 2) > 1 ? 1 : 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); }
     scrollMarks(s, 736, 166, 492, f, vis, L.length); return 'UP/DOWN: SCROLL   A: MYSTIC COLLECTION   B: BACK';
   }
 };
@@ -302,7 +302,7 @@ HQD.bestiary = {
     return 'UP/DOWN: BROWSE   LEFT/RIGHT: PAGE   B: BACK';
   }
 };
-// EXPEDITION GATE: last look before the eight stages
+// EXPEDITION GATE: last look before the six stages
 HQD.gate = {
   scene: 'gate', title: 'EXPEDITION GATE',
   go(p) { Expedition.begin(p); openRoad(); },
@@ -313,7 +313,7 @@ HQD.gate = {
       T2(cname(cl), x + 170, 156, s.l, fitK(cname(cl), 112, 2), s.pal, 'c'); T2('LEVEL ' + m.level, x + 170, 176, s.gold, 1, s.pal, 'c'); T2(Fellow.maxhp(p, cl) / 20 + ' HEARTS', x + 170, 190, s.dim, 1, s.pal, 'c');
       SLOTS.forEach((slot, k) => { const g = gearById(m.gear[slot]), yy = 206 + k * 15; T2(slot.toUpperCase(), x + 124, yy, s.dim, 1, s.pal); T2(g ? Equip.rarity(g).n : '-', x + 230, yy, g ? Equip.rarity(g).c : s.dim, 1, s.pal, 'r'); rectF(g ? Equip.rarity(g).c : s.stone, x + 112, yy, 6, 8); });
       T2(i ? 'COMPANION' : 'LEADER', x + 62, 262, s.dim, 1, s.pal, 'c'); });
-    panel(12, 354, 744, 154, s); T2('EXPEDITION ' + F.exp, 384, 362, s.l, 3, s.pal, 'c'); T2('FOES ' + (10 * (F.exp - 1)) + '% TOUGHER   EIGHT STAGES   ONE ROAD HOME', 384, 388, s.gold, 1, s.pal, 'c');
+    panel(12, 354, 744, 154, s); T2('EXPEDITION ' + F.exp + ': ' + rankOf(F.exp), 384, 362, s.l, 3, s.pal, 'c'); T2('FOES ' + (10 * (F.exp - 1)) + '% TOUGHER   SIX STAGES   ONE ROAD HOME', 384, 388, s.gold, 1, s.pal, 'c');
     journey(s, null, -1, 404); T2('EACH WORLD IS REVEALED WHEN YOU REACH IT', 384, 450, s.dim, 1, s.pal, 'c');
     actBtn(s, 214, 466, 340, 38, 'SET OUT', true, () => HQD.gate.go(p));
     return 'A: SET OUT   B: BACK   PARTY LOCKS ONCE YOU GO';
@@ -341,7 +341,7 @@ const openRoad = () => { const H = hqs(); H.dest = 'road'; H.rb = 0; U.abandon =
 const openReport = () => { const H = hqs(); H.dest = 'report'; U.screen = 'hq'; sfx('page'); };
 HQD.road = {
   scene: 'gate',
-  get title() { const R = hero().fw.run; return R ? 'STAGE ' + (R.stage + 1) + ' OF 8' : 'THE ROAD'; },
+  get title() { const R = hero().fw.run; return R ? 'STAGE ' + (R.stage + 1) + ' OF ' + Expedition.long(R) : 'THE ROAD'; },
   acts(p) { return [
     () => Expedition.play(p),
     () => { U.screen = 'title'; sfx('ok'); },
@@ -351,7 +351,7 @@ HQD.road = {
     const R = F.run; if (!R) return 'B: BACK'; const S = R.route[R.stage], O = OBJ[S.type], fam = FAMILY(O.family), party = Fellow.party(p);
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
     panel(12, 170, 360, 170, s); T2(WORLDS[S.world].name, 192, 180, s.gold, fitK(WORLDS[S.world].name, 340, 3), s.pal, 'c');
-    T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip + (S.type === 'treasure' ? '. BANK ' + RUSH.goal[R.stage] + ' IN 5 MINUTES' : ''), 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
+    T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip + (S.type === 'treasure' ? '. BANK ' + Expedition.aim('treasure', R.stage, F.exp) + ' IN 5 MINUTES' : S.type === 'relic' ? '. REACH ' + Expedition.aim('relic', R.stage, F.exp) + ' POINTS IN 5 MINUTES' : ''), 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
     if (S.mods.length) { plate(40, 306, 304, 24, s.gold, s.red); T2('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 192, 312, s.l, fitK('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 290, 1), s.pal, 'c'); }
     panel(380, 170, 376, 170, s);
     party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[i]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');
@@ -372,8 +372,8 @@ HQD.report = {
     const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.win ? '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; plate(x, 170, 168, 64, s.stone, s.lo); T2(k, x + 84, 178, s.dim, 1, s.pal, 'c'); T2(String(v), x + 84, 198, s.l, 3, s.pal, 'c'); });
     const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS TO SPEND', w.join(', ') + ' - AT THE TRAINING GROUNDS']); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
-    if (r.done) { L.push([r.win || r.adv ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win || r.adv ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
-    let y = 244; L.forEach(([k, v]) => { T2(k, 384, y, s.gold, 2, s.pal, 'c'); const ls = wrap(v, 700).slice(0, 2); ls.forEach((l, i) => T2(l, 384, y + 20 + i * 16, s.l, 1, s.pal, 'c')); y += 28 + ls.length * 16; });
+    if (r.done) { L.push([r.win || r.adv ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win || r.adv ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD AND ALL EXPERIENCE']); if (r.crown) L.push(['EXPEDITION COMPLETE', 'A BONUS OF ' + r.crown + ' GOLD. NEXT TITLE: ' + rankOf(p.fw.exp)]); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
+    const two = L.length > 4, half = Math.ceil(L.length / 2); let y = 244; L.forEach(([k, v], n) => { if (two && n === half) y = 244; const x = !two ? 384 : n < half ? 200 : 568, w = two ? 350 : 700; T2(k, x, y, s.gold, fitK(k, w, 2), s.pal, 'c'); const ls = wrap(v, w).slice(0, two ? 3 : 2); ls.forEach((l, i) => T2(l, x, y + 20 + i * 16, s.l, 1, s.pal, 'c')); y += 28 + ls.length * 16; });   // many things to tell: two columns, clear of the button
     if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 300, s.dim, 2, s.pal, 'c');
     actBtn(s, 264, 458, 240, 46, 'CONTINUE', true, () => HQD.report.go()); return 'A: CONTINUE';
   }

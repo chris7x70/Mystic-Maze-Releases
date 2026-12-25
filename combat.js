@@ -64,7 +64,7 @@ function chargeTime(p, btn) {
 
 // ---------- targets: monsters, rival warriors, rival summons ----------
 function hostiles(own) {
-  const out = G.enemies.slice();
+  const out = G.royale ? G.enemies.filter(e => !ours(own, e)) : G.enemies.slice();
   for (const q of G.players) if (q !== own && q.alive && !q.escaped && !allied(own, q)) out.push(q);
   for (const m of G.minions) if (m.own !== own && m.hp > 0) out.push(m);
   return out;
@@ -102,7 +102,7 @@ const childAtk = (atk, part, more) => Object.assign({}, atk, { ab: Object.assign
 const ordinary = e => !e.isPlayer && !e.minion && !e.boss && !e.guardian && !e.portal && !(e.sz >= 2);
 // the nearest monster this attack has not touched yet, in plain sight of a spot
 function nextMonster(atk, from, reach) {
-  let best = null, bd = reach * TS; for (const o of G.enemies) { const d = Math.hypot(o.x - from.x, o.y - from.y); if (o !== from && o.hp > 0 && !atk.hit.has(o) && d < bd && sightClear(tx(from), ty(from), tx(o), ty(o))) { bd = d; best = o; } }
+  let best = null, bd = reach * TS; for (const o of G.enemies) { const d = Math.hypot(o.x - from.x, o.y - from.y); if (o !== from && o.hp > 0 && !atk.hit.has(o) && !ours(atk.own, o) && d < bd && sightClear(tx(from), ty(from), tx(o), ty(o))) { bd = d; best = o; } }
   return best;
 }
 // a skeleton's shield takes one blow as heavy as an ordinary monster's (12) and breaks
@@ -238,7 +238,7 @@ function areaTiles(cx, cy, rad, walls) { // Manhattan radius, never through soli
   return out;
 }
 function hitArea(atk, tiles, sx, sy, monsters) {
-  for (const e of monsters ? G.enemies.slice() : hostiles(atk.own)) if (tiles.some(([x, y]) => overTile(e, x, y))) strike(atk, e, sx, sy);
+  for (const e of monsters ? G.enemies.filter(e => !ours(atk.own, e)) : hostiles(atk.own)) if (tiles.some(([x, y]) => overTile(e, x, y))) strike(atk, e, sx, sy);
 }
 // where a line at this angle starts, in tiles: the exact spot the warrior stands on, or the middle of the tile for the eight grid directions
 const fromOf = (p, d) => d >= 8 ? [(p.x - 8) / TS, (p.y - 8) / TS] : [tx(p), ty(p)];
@@ -638,7 +638,7 @@ function stepAbilityProj(q, dt) {
     const sx = q.vx * dt / n, sy = q.vy * dt / n; const ox = Math.floor(q.x / TS), oy = Math.floor(q.y / TS); q.x += sx; q.y += sy; q.rng -= q.eu ? Math.hypot(sx, sy) : Math.abs(sx) + Math.abs(sy);
     const x = Math.floor(q.x / TS), y = Math.floor(q.y / TS), slant = sx && sy, v = slant ? Math.hypot(sx, sy) : 1;
     if (slant ? solidT(x, y) ? !grazes(q.x, q.y, sx / v, sy / v) : x !== ox && y !== oy && solidT(x, oy) && solidT(ox, y) : solidT(x, y)) { strikeTile(solidT(x, y) ? x : ox, y, ab, q.own); if (q.own && q.own.tl) Legends.walled(q.own, atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (isLegend(ab) && !ab.rad) legend(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
-    for (const e of q.mon ? G.enemies.slice() : hostiles(q.own)) {
+    for (const e of q.mon ? G.enemies.filter(e => !ours(q.own, e)) : hostiles(q.own)) {
       const near = Math.max(Math.abs(e.x - q.x), Math.abs(e.y - q.y)) - hwOf(e) - 3; if (atk.hit.has(e) || near >= (q.fat || 0)) continue;
       if (near >= 0 && !sightClear(x, y, Math.floor(e.x / TS), Math.floor(e.y / TS))) continue;   // the wide edge of a shot does not reach around a wall
       if (G.runes && e.isPlayer && !e.aw) { const g = guardShot(e, q); if (g) return g === 1; }

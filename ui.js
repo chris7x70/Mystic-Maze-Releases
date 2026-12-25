@@ -112,8 +112,8 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   if (G.siege) for (const q of Siege.marks()) targets.push([q[0] * TS + 8, q[1] * TS + 8, pal[2], fl]);
   if (G.jail) for (const q of Jail.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.seals) for (const q of Seals.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
-  for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
-  if (G.W.shrine && G.players[G.follow !== undefined ? G.follow : G.me || 0].relic) targets.push([G.W.shrine[0] * TS + 8, G.W.shrine[1] * TS + 8, pal[2], 1]);
+  for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal && !e.altar) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
+  if (G.royale) for (const q of Royale.marks(me)) targets.push([q[0], q[1], q[2], fl]);
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
   if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
   if (me.cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - me.x, ch.y * TS + 8 - me.y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
@@ -164,7 +164,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
     else if (tr.type === 'fall') { if (tr.s !== 'gone') c.drawImage(S('fall', { v, s: tr.s }), X + (tr.s === 'cracking' && !Realms.still() ? Math.floor(G.time * 30) % 2 : 0), Y); else if (tr.t < HOLE_END) c.drawImage(tr.t < HOLE_END / 2 ? S('fall', { v, s: 'cracking' }) : S('pit', { c: 1 }), X, Y); }   // it closes from the edges, and is a crack once more
     else if (tr.type === 'gate') { const h = !(solidT(tr.x - 1, tr.y) && solidT(tr.x + 1, tr.y)); c.drawImage(S('gate', { s: G.t[idx(tr.x, tr.y)] === T.GATEC ? 'closed' : tr.s === 'warning' ? 'warning' : 'open', h, f: fl }), X, Y); }
   }
-  for (const ch of G.W.chests) if (see(ch.x, ch.y)) c.drawImage(S('chest', { s: ch.state === 0 ? 0 : 2 }), ch.x * TS, ch.y * TS);
+  for (const ch of G.W.chests) if (see(ch.x, ch.y)) if (ch.kind === 'ancient') Royale.drawChest(ch); else c.drawImage(S('chest', { s: ch.state === 0 ? 0 : 2 }), ch.x * TS, ch.y * TS);
   // drop markers
   for (const d of G.drops) {
     const X = d.tx * TS, Y = d.ty * TS;
@@ -187,8 +187,9 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   for (const e of G.enemies) if (see(tx(e), ty(e))) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
   if (G.rush) G.rush.vaults.forEach((v, i) => { if (v.open) ents.push({ hoard: i + 1, y: v.cy * TS + 8 }); });
   if (G.jail) { G.jail.cells.forEach((q, i) => ents.push({ cell: i + 1, y: q.y * TS + 8 })); G.jail.men.forEach(m => { if (m.st === 1 || m.st === 2) ents.push({ man: m, y: m.y - .1 }); }); }
+  if (G.royale) G.royale.altars.forEach((q, i) => { if (q.lord < 0) ents.push({ slab: i + 1, y: q.y * TS + 8 }); });
   if (G.seals) G.seals.pillars.forEach((q, i) => ents.push({ pillar: i + 1, y: q.y * TS - 9 })); for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
-  for (const e of ents) e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.cell ? Jail.cage(e.cell - 1) : e.man ? Jail.captive(e.man) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
+  for (const e of ents) e.slab ? Royale.drawDormant(G.royale.altars[e.slab - 1]) : e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.cell ? Jail.cage(e.cell - 1) : e.man ? Jail.captive(e.man) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
   for (const q of G.projs) drawProj(q);
   // auto lock-on: brackets around the foe your next blow goes to; a pinned one gets a mark overhead as well
@@ -199,7 +200,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
       if (L.pin === e) for (let k = 0; k < 4; k++) { rectF(pal[0], X - 4 + k, Y - r - 9 + k, 9 - k * 2, 2); rectF(pal[2], X - 3 + k, Y - r - 9 + k, 7 - k * 2, 1); }
     } }
   for (const f of G.fx) if (f.k === 'mirage') Hunter.mirage(f); else drawFx(f); if (G.hunt) Hunter.air();
-  if (typeof Guide !== 'undefined' && !G.over) Guide.point(); if (G.siege) Siege.dark(cx0, cy0, vw, vh); if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh }); if (G.siege) Siege.air(cx0, cy0, vw, vh);
+  if (typeof Guide !== 'undefined' && !G.over) Guide.point(); if (G.siege) Siege.dark(cx0, cy0, vw, vh); if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh }); if (G.siege) Siege.air(cx0, cy0, vw, vh); if (G.royale) Royale.air(cx0, cy0, vw, vh);
   c.restore();
   if (z > 1 || big) drawArrows(z, cx0, cy0, vx, vy, pw, ph);
 }
@@ -307,7 +308,7 @@ function drawPlayer(p) {
   else if (p.key) { c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) + 3, Math.round(p.y) - 22, 10, 10); }
   if (G.rush) Vaults.wear(p);
   if (p.gateT > 0) { rectF(G.pal[0], p.x - 12, p.y + 10, 25, 5); rectF(G.pal[2], p.x - 11, p.y + 11, Math.round(23 * Math.min(1, p.gateT / SEALS.gate)), 3); }
-  if (p.relic) c.drawImage(Spr.get('relic', G.pal), Math.round(p.x) - 6, Math.round(p.y) - 24, 12, 12);
+  if (p.relic) Royale.carried(p.x, p.y - 27);
   if (p.opening) { const w = 14; rectF(G.pal[0], p.x - 8, p.y - 15, w + 2, 4); rectF(G.pal[2], p.x - 7, p.y - 14, Math.round(w * (1 - p.opening.t / (p.opening.d || p.chestT))), 2); }
 }
 // the mark of each calling, seven by seven: drawn where a strong blow lands and behind strong shots
@@ -695,13 +696,13 @@ function drawResults() {
   const pal = G.pal; box(114, 90, 540, 380, pal);
   T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
   const w = G.winner; const up = G.players.filter(p => p.alive).length;
-  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.siege ? Siege.failed() : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms && !G.siege ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
+  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.siege ? Siege.failed() : G.mode === 'relic' ? 'NO ALTAR WAS RAISED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms && !G.siege ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
     rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? PCOL[p.id] : pal[2], 144, y, 16, 16);
     T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
-    if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else if (G.jail) T2(Jail.result(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
+    if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else if (G.jail) T2(Jail.result(p), 170, y + 20, 1, 1, pal); else if (G.royale) T2(Royale.result(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
   });
   if (G.quest && QuestSession.cur) { const S = QuestSession.cur; T2('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 418, 2, 1, pal, 'c'); }
   else if (U.post) T2(U.post, VW / 2, 418, 2, 1, pal, 'c');

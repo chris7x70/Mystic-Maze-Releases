@@ -1,13 +1,14 @@
 'use strict';
-// ===== The Endless Expedition: eight stages, objectives, companion AI, switching warriors =====
-const STAGES = 8;
+// ===== The Endless Expedition: six stages, objectives, companion AI, switching warriors =====
+const STAGES = 6;   // each of the six signature modes once; the siege is always the finale
+const SIX = ['treasure', 'escape', 'relic', 'hunt', 'key'];   // the first five, in a new order every time
 const OBJ = {
   treasure: { family: 'rush', name: 'TREASURE RUSH', tip: 'RAID THE VAULTS, BANK IT TOGETHER', dur: 300 },
   key: { family: 'key', name: 'MYSTIC KEY', tip: 'HUNT GUARDIANS, BREAK THREE SEALS, ESCAPE', dur: 330 },
   hunt: { family: 'hunt', name: 'MONSTER HUNTER', tip: 'EARN BOUNTY AND CATCH A MYSTIC MONSTER', dur: 300 },
   survive: { family: 'survival', name: 'SURVIVAL', tip: 'STAY ALIVE UNTIL TIME RUNS OUT', dur: 80 },
   guardian: { family: 'boss', name: 'GUARDIAN BATTLE', tip: 'DEFEAT THE GUARDIAN', dur: 210 },
-  relic: { family: 'relic', name: 'RELIC RECOVERY', tip: 'CARRY THREE RELICS TO THE SHRINE', dur: 250 },
+  relic: { family: 'relic', name: 'RELIC ROYALE', tip: 'FIND RELICS, RAISE ALTARS, EARN DOMINION', dur: 300 },
   siege: { family: 'siege', name: 'DUNGEON SIEGE', tip: 'BREAK PORTALS AND GATES, THEN FACE THE LORD', dur: 270 },
   horde: { family: 'survival', name: 'THE HORDE', tip: 'BREAK THE MONSTER INVASION', dur: 220 },
   king: { family: 'relic', name: 'KING OF THE MAZE', tip: 'HOLD THE MARKED GROUND', dur: 210 },
@@ -21,32 +22,26 @@ const OBJ = {
 Object.defineProperty(OBJ, 'portals', { value: OBJ.siege, enumerable: false });   // a road drawn before 9.6 may still name the old Portal Siege
 // the family of the two fights that are no Arcade mode of their own any more
 const FAMILY = id => MODES.find(m => m.id === id) || { id, name: 'BOSS BATTLE' };
-// the adventure (adventure.js) shares the stage screens and companion orders. Hidden from the lists the eight stages are drawn from
+// the adventure (adventure.js) shares the stage screens and companion orders. Not one of the six stages
 Object.defineProperty(OBJ, 'adventure', { value: { family: 'adventure', name: 'THE HAUNTED CRYPT', tip: 'FIND THE WAY NORTH' }, enumerable: false });
 const CURSES = { burning: 'THE DUNGEON BURNS', swift: 'MONSTERS ARE SWIFT', famine: 'NO HEARTS APPEAR', swarm: 'MORE MONSTERS', tough: 'MONSTERS ARE TOUGHER', elite: 'ELITE INVASION', nomagic: 'MAGIC IS FADING', storm: 'A MYSTIC STORM', golden: 'GOLDEN MAZE: DOUBLE GOLD' };
-const RISE = [1, 1.1, 1.2, 1.35, 1.4, 1.55, 1.7, 1.85];   // how hard each of the eight stages presses
+const RISE = [1, 1.1, 1.25, 1.4, 1.6, 1.85], RISE8 = [1, 1.1, 1.2, 1.35, 1.4, 1.55, 1.7, 1.85];   // how hard each stage presses; the second list is for a road of eight stages begun before 9.8
+// what an expedition is called: the number is all that counts, and it never ends
+const RANKS = ['ADVENTURER', 'VETERAN', 'CHAMPION', 'HEROIC', 'LEGENDARY', 'MYTHIC', 'ASCENDANT'], rankOf = exp => RANKS[clamp(exp, 1, RANKS.length) - 1];
+const GOALUP = .04, GOALMAX = .32;   // each further expedition asks a little more of every goal that is counted in points
 const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'CAREFUL', 'HOLD'];
 const ORDER_TIP = { FOLLOW: 'STAY CLOSE, FIGHT WHAT COMES', ATTACK: 'HUNT FOES DOWN, FIGHT HARD', DEFEND: 'GUARD YOU, BLOCK OFTEN', CAREFUL: 'AVOID TRAPS, KEEP DISTANCE', HOLD: 'STAND GROUND HERE' };
 // how each order tunes a companion: eagerness to strike, chance to raise a guard, whether it dodges and avoids traps
 const ORDER_TUNE = { FOLLOW: { aggr: 1, block: .07, dodge: .5 }, ATTACK: { aggr: 1.5, block: .03, dodge: .3 }, DEFEND: { aggr: 1, block: .16, dodge: .6 }, CAREFUL: { aggr: .85, block: .22, dodge: 1, traps: 1, kite: 1 }, HOLD: { aggr: 1, block: .1, dodge: .6 } };
 const Expedition = {
-  // the route: stage 4 is always a Guardian, stage 8 the boss, the rest are drawn at random
+  // the road: every mode exactly once, the first five in any order, the siege at the end. A curse may lie on a stage from the third expedition on
   plan(exp) {
-    const worlds = mrand.shuffle(WORLDS.map((w, i) => i)), route = [], used = {}; let last = '';
-    for (let n = 0; n < STAGES; n++) {
-      let type = n === 3 ? 'guardian' : n === STAGES - 1 ? 'boss' : null;
-      if (!type) {
-        // a weighted draw: modes not yet met are likelier, none twice running, none more than twice
-        const fams = MODES.map(m => m.id).filter(f => f !== last && (used[f] || 0) < 2 && !(n === 0 && ['last', 'siege', 'survival'].includes(f)));
-        const bag = fams.flatMap(f => used[f] ? [f] : [f, f, f]), f = mrand.pick(bag);
-        const kinds = Object.keys(OBJ).filter(k => OBJ[k].family === f && !route.some(s => s.type === k)); type = mrand.pick(kinds.length ? kinds : Object.keys(OBJ).filter(k => OBJ[k].family === f));
-      }
-      last = OBJ[type].family; used[last] = (used[last] || 0) + 1;
-      const mods = []; if (type === 'cursed' || (exp >= 3 && n >= 2 && mrand.chance(Math.min(.6, .1 * exp)))) mods.push(mrand.pick(Object.keys(CURSES)));
-      route.push({ type, world: worlds[n], seed: 1 + mrand.int(0, 999999), mods });
-    }
-    return route;
+    const worlds = mrand.shuffle(WORLDS.map((w, i) => i)), kinds = [...mrand.shuffle(SIX.slice()), 'siege'];
+    return kinds.map((type, n) => ({ type, world: worlds[n], seed: 1 + mrand.int(0, 999999), mods: exp >= 3 && n >= 2 && mrand.chance(Math.min(.6, .1 * exp)) ? [mrand.pick(Object.keys(CURSES))] : [] }));
   },
+  long: R => R && R.route ? R.route.length : STAGES,   // a road of eight stages that was begun earlier is walked to its end
+  // the points a stage asks for, 0 when it is not about points
+  aim(type, n, exp) { const L = type === 'treasure' ? RUSH.goal : type === 'hunt' ? HUNT.goal : type === 'relic' ? ROYALE.stage.goal : null; return L ? Math.round(L[Math.min(n, L.length - 1)] * (1 + Math.min(GOALMAX, GOALUP * ((exp || 1) - 1))) / 100) * 100 : 0; },
   begin(p) {
     const F = p.fw, party = [p.cls, ...F.comps];
     F.run = { stage: 0, comps: F.comps.slice(), route: Expedition.plan(F.exp), hp: party.map(() => 1), gold: 0, loot: [], score: 0, kills: 0, log: [] };
@@ -60,11 +55,11 @@ const Expedition = {
   },
   // called by newGame() once the maze exists: swap in the party and set the objective
   setup(G, S) {
-    const p = Expedition.hero, F = p.fw, R = F.run, n = R.stage, exp = F.exp, party = Fellow.party(p), O = OBJ[S.type];
+    const p = Expedition.hero, F = p.fw, R = F.run, n = R.stage, exp = F.exp, party = Fellow.party(p), O = OBJ[S.type], rise = (Expedition.long(R) > STAGES ? RISE8 : RISE)[n] || 1.85;
     G.stage = S; G.coop = true; G.me = 0; G.order = 0; G.dur = O.dur; G.exitOpen = false; G.haul = 0; G.killed = 0; G.zone = 0; G.stageGold = 0;
-    G.hpMul = 1.3 * (1 + (RISE[n] - 1) * .6 + .1 * (exp - 1) + (S.mods.includes('tough') ? .4 : 0));   // 1.3: since auto lock-on blows land about twice as often, so monsters take more of them
+    G.hpMul = 1.3 * (1 + (rise - 1) * .6 + .1 * (exp - 1) + (S.mods.includes('tough') ? .4 : 0));   // 1.3: since auto lock-on blows land about twice as often, so monsters take more of them
     G.spdMul = 1 + Math.min(.25, .02 * (exp - 1)) + (S.mods.includes('swift') ? .2 : 0);
-    G.budgetBase = Math.min(70, Math.round(30 * RISE[n]) + 3 * (exp - 1) + (S.mods.includes('swarm') ? 16 : 0));
+    G.budgetBase = Math.min(70, Math.round(30 * rise) + 3 * (exp - 1) + (S.mods.includes('swarm') ? 16 : 0));
     G.players = [];
     party.forEach((cls, i) => {
       const b = Fellow.bonus(p, cls), q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
@@ -77,14 +72,14 @@ const Expedition = {
     // only the events that suit an expedition
     G.sched = [[14, 'drop', 'supply'], [30, 'drop', 'weapon'], [62, 'drop', 'armor'], [95, 'drop', 'mystery'], [140, 'drop', 'legendary']];
     const far = () => { const reach = bfs(STARTS[0].x, STARTS[0].y, (x, y) => !solidT(x, y) || tileAt(x, y) === T.CRATE || tileAt(x, y) === T.BARREL); const pool = dropPool(false).filter(([x, y]) => reach.dist[idx(x, y)] > 18); return pool.length ? mrand.pick(pool) : mrand.pick(dropPool(false)); };
-    const Q = G.goal = { have: 0, need: 1 };
+    const Q = G.goal = { have: 0, need: 1, n };
     switch (S.type) {
-      case 'treasure': Q.need = RUSH.goal[n]; Vaults.setup(); break;
-      case 'hunt': Q.need = HUNT.goal[n]; G.rules = RULES.hunt; G.ms = 'BOUNTY'; RULES.hunt.setup(); break;
+      case 'treasure': Q.need = Expedition.aim('treasure', n, exp); Vaults.setup(); break;
+      case 'hunt': Q.need = Expedition.aim('hunt', n, exp); G.rules = RULES.hunt; G.ms = 'BOUNTY'; RULES.hunt.setup(); break;
       case 'cursed': Q.need = 10 + n + Math.min(8, exp); break;
       case 'horde': Q.need = 18 + 2 * n + Math.min(12, exp * 2); G.frenzy = true; G.budget += 12; break;
       case 'survive': Q.need = O.dur; break;
-      case 'relic': Q.need = 3; placeRelics(G, 3); break;
+      case 'relic': Q.need = Expedition.aim('relic', n, exp); G.ms = 'DOMINION'; Royale.setup(); break;
       case 'portals': case 'siege': Q.need = SIEGE.portals + SIEGE.gates + 1; G.rules = RULES.siege; G.ms = 'SIEGE'; Siege.setup(); break;
       case 'king': { const [x, y] = far(); G.kingAt = [x, y]; Q.need = 20; break; }
       case 'goblin': { const [x, y] = far(), e = spawnEnemy('gremlin', x, y, true); if (e) { e.quarry = true; e.aware = true; e.st = 'move'; e.hp = e.maxhp = Math.round(e.maxhp * (3 + n * .4)); e.spd *= .85; } break; }
@@ -130,15 +125,13 @@ const Expedition = {
     Expedition.care(dt, party, alive);
     // a companion never walks off with the key: it passes to whoever you control
     if (!G.rush && !G.jail) for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && !p.friend && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
-    // relics pass to whoever you control, just as the key does
-    for (const p of party) if (p.relic && p !== G.players[G.me] && !p.friend && G.players[G.me].alive && !G.players[G.me].relic) { G.players[G.me].relic = 1; p.relic = 0; }
     if (S.mods.includes('famine')) G.items = G.items.filter(i => i.type !== 'heart');
     switch (S.type) {
       case 'treasure': Vaults.tick(dt); Q.have = Vaults.banked(); if (Q.have >= Q.need && !G.rush.met) { G.rush.met = true; sfx('win'); announce('GOAL MET! KEEP LOOTING OR FINISH IN THE MENU', 4); } break;
       case 'hunt': RULES.hunt.tick(G, dt); Q.have = Hunter.shared(); if (Hunter.caught() && !G.hunt.met) { G.hunt.met = true; announce('A CRYSTAL IS SECURED. KEEP HUNTING, OR FINISH IN THE MENU', 4); } break;
       case 'cursed': case 'horde': Q.have = G.killed; break;
       case 'survive': Q.have = Math.floor(G.time); G.waveT = (G.waveT || 6) - dt; if (G.waveT <= 0) { G.waveT = 9; G.budget += 4; for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .6) s.t = 0; } break;
-      case 'relic': updateRelics(G); Q.have = G.relics; break;
+      case 'relic': Royale.tick(dt); Q.have = Royale.sum(); break;
       case 'portals': case 'siege': Siege.tick(dt); G.lost = false; Q.have = G.siege.down + (G.siege.born && G.bossDown ? 1 : 0); break;
       case 'king': { const [x, y] = G.kingAt; if (alive.some(p => Math.abs(tx(p) - x) <= 2 && Math.abs(ty(p) - y) <= 2)) G.zone += dt; Q.have = Math.floor(G.zone); break; }
       case 'guardian': if (G.spawnedGuard && !G.enemies.some(e => e.guardian)) Q.have = 1; if (G.enemies.some(e => e.guardian)) G.spawnedGuard = true; break;
@@ -182,17 +175,18 @@ const Expedition = {
     if (win) for (let i = 0; i < (G.stageFind || 0); i++) { const id = Fellow.loot(p, false); R.loot.push(id); rep.loot.push(gearById(id).name); }   // carried by a Guardian of the seals
     if (win && G.rush && G.rush.best >= 0) { const id = Vaults.prize(p, G.rush.best); R.loot.push(id); rep.loot.push(gearById(id).name); }   // from the best chest the Fellowship opened
     if (win) R.stage++;
-    if (!win || R.stage >= STAGES) Expedition.close(win, rep);
+    if (!win || R.stage >= Expedition.long(R)) Expedition.close(win, rep);
     SaveManager.save();
   },
   // the expedition is over, won or lost
   close(win, rep) {
     const p = Expedition.hero, F = p.fw, R = F.run; if (!R) return;
+    if (win) { const id = Fellow.loot(p, true); R.loot.push(id); if (rep.loot) rep.loot.push(gearById(id).name); R.gold += rep.crown = 60 + 40 * F.exp; }   // coming home is worth something of its own, more each time
     const kept = win ? R.gold : Math.floor(R.gold * .25);
     F.bank += kept; p.gold = F.bank;
     if (win) { F.inv.push(...R.loot); for (const id of R.loot) if (gearById(id).tier >= 5) F.total.legend++; for (const c of R.comps) if (!F.recruited.includes(c)) { F.recruited.push(c); rep.recruited.push(CLASSES[c].name); } F.total.done++; F.exp++; }
     F.total.score += R.score; F.total.best = Math.max(F.total.best, R.score);
-    F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world) }); F.hall.length = Math.min(F.hall.length, 20);
+    F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world) }); F.hall.length = Math.min(F.hall.length, 20);
     rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : 0;
     F.run = null; SaveManager.save();
   }
@@ -216,11 +210,10 @@ function allyThink(p) {
     if (B.dist[idx(g[0], g[1])] <= 4) p.holdAt = undefined; else if (p.holdAt === undefined || G.time - p.holdSeen > 2) p.holdAt = G.time; p.holdSeen = G.time;
     const L = G.players[G.me]; if (p.holdAt !== undefined && G.time - p.holdAt > 8 && L && L.alive && L !== p && Math.hypot(L.x - p.x, L.y - p.y) > 5 * TS) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = L.x; p.y = p.py = p.safeY = L.y; p.holdAt = undefined; p.aiPath = []; p.aiT = 0; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); return; }   // wanted on a plate but lost on the way: catch up with the leader
     p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
-  const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
-  if ((G.rush || G.hunt || G.jail || G.siege) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.siege ? Siege : G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
+  const foes = [...G.enemies.filter(e => !ours(p, e)), ...G.players.filter(q => q.team !== 0 && q.alive)];
+  if ((G.rush || G.hunt || G.jail || G.siege || G.royale) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.royale ? Royale : G.siege ? Siege : G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';
-  if (p.relic) { p.aiGoal = { x: G.W.shrine[0], y: G.W.shrine[1], kind: 'item' }; p.aiPath = []; let c = idx(G.W.shrine[0], G.W.shrine[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; }
   const ranged = BEST && kitOf(p) && abilityFor(p, 'normal').g !== 'melee';
   if (order === 'HOLD') { const hx = p.holdX === undefined ? x : p.holdX, hy = p.holdY === undefined ? y : p.holdY; const e = nearTo(hx, hy, 3); goal = e ? [tx(e), ty(e)] : [hx, hy]; }
   else {
