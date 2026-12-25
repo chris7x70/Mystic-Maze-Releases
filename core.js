@@ -3,6 +3,7 @@
 const TS = 16, AW = 48, AH = 32, VW = AW * TS;   // AW x AH: the arena, which is also the part of any maze the screen can show at once
 let MW = AW, MH = AH;                            // the size of the maze being played: an adventure is far larger than the arena
 function setDims(w, h) { MW = w; MH = h; }
+let SW = VW;   // how wide the picture is: wider than the arena only while two players share the screen
 let HUDH = 32, VH = AH * TS + HUDH, OY = HUDH;   // the HUD layout (hud.js) can make the screen taller while a match is on
 // directions 0..3 = up, right, down, left (facing, movement, sprites); 4..7 = up-right, down-right, down-left, up-left (aim only)
 const DX = [0, 1, 0, -1, 1, 1, -1, -1], DY = [-1, 0, 1, 0, -1, 1, 1, -1];

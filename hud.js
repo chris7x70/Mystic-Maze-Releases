@@ -14,8 +14,9 @@ const hudFull = () => OY === HUD_TOP;
 function applyHudLayout() {
   let top = 32, bot = 0;
   if ((U.screen === 'game' || U.screen === 'pause') && typeof G !== 'undefined' && G && G.players && hudMode() === 'full') { top = HUD_TOP; bot = (hudSlots()[2] || hudSlots()[3] || G.stage) ? HUD_BOT : 0; }
+  const two = splitOn(), sw = two ? SPLIT.W : VW; if (two) { top = SPLIT.TOP; bot = 0; }
   const vh = AH * TS + top + bot;
-  if (top !== HUDH || vh !== VH) { HUDH = OY = top; VH = vh; cv.height = VH; fit(); }
+  if (top !== HUDH || vh !== VH || sw !== SW) { HUDH = OY = top; VH = vh; SW = sw; if (cv.width !== SW) cv.width = SW; cv.height = VH; fit(); }
 }
 const hudBottomY = () => OY + AH * TS;
 

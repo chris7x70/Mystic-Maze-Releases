@@ -1,9 +1,9 @@
 'use strict';
 // ===== Mystic Arcade: local-network play. The host runs the only simulation; other devices send buttons and draw its state. =====
 // Devices never stream video. A tiny relay (PC: launcher/lan-relay.js, Android: LanServer.java) passes text between them.
-const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player' };
+const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player', split: true, duo: false, pad: false };
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net9' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net10' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
@@ -44,6 +44,9 @@ function lanApply(s) {
   for (const k of ['lost', 'failed', 'overtime', 'wave', 'time', 'bonusTime', 'over', 'endT', 'frenzy', 'shake', 'banner', 'paused']) G[k] = s[k];
   G.winner = s.winner === null ? null : P[s.winner]; G.ranking = s.ranking ? s.ranking.map(i => P[i]) : undefined; if (G.hunt && G.hunt.result && !G.hunt.kept) Hunter.keep();   // this device keeps what its own player caught
 }
+// what a controller shows: its own warrior, nothing about the maze
+const PADKEYS = ['x', 'y', 'dir', 'hp', 'maxhp', 'mana', 'alive', 'escaped', 'out', 'respawnT', 'weapons', 'wi', 'uses', 'power', 'boots', 'rangeB', 'score', 'ms', 'key', 'stones', 'aw', 'shieldE', 'shieldMax', 'shieldBreak', 'charge', 'sCharge', 'cd', 'gCd', 'xtal', 'aimT', 'pouch', 'bank'];
+function lanPadCard(p) { const o = {}; for (const k of PADKEYS) if (p[k] !== undefined && typeof p[k] !== 'function') o[k] = typeof p[k] === 'number' ? Math.round(p[k] * 100) / 100 : p[k]; if (o.aw) o.aw = { t: Math.round((p.aw.t || 0) * 10) / 10, used: !!p.aw.used }; return o; }
 function lanSmooth() {
   for (const list of [G.players, G.enemies, G.projs, G.minions]) for (const e of list) {
     if (e.nx === undefined) continue; const dx = e.nx - e.x, dy = e.ny - e.y;
@@ -66,7 +69,7 @@ function lanLeave() {
   lanCloseSocket(); clearTimeout(LAN.retry);
   const n = MN(); if (LAN.role === 'host' && n && n.lanStop) n.lanStop();
   if (LAN.role === 'host' && DESK()) DESK().closeScreens(); LAN.arena = LAN.board = 0; LAN.stopAsk = 0; LAN.help = false; clearTimeout(LAN.slow);
-  LAN.wasUp = false; NET.end(); LAN.role = null; LAN.G = null; LAN.peers.clear(); LAN.status = ''; LAN.msg = ''; LAN.rtt = null; LAN.room = '';
+  LAN.wasUp = false; NET.end(); LAN.role = null; LAN.pad = false; LAN.G = null; LAN.peers.clear(); LAN.status = ''; LAN.msg = ''; LAN.rtt = null; LAN.room = '';
 }
 function lanLost() {
   if (LAN.role === 'host') { // the server went away without being asked to: start it again, the lobby stays
@@ -85,9 +88,9 @@ const lanTo = (id, o) => { if (LAN.ws && LAN.ws.readyState === 1) LAN.ws.send(id
 const lanUp = o => { if (LAN.ws && LAN.ws.readyState === 1) LAN.ws.send(JSON.stringify(o)); };
 
 // ---------- host ----------
-const newSlot = i => ({ kind: 'cpu', cls: [0, 2, 9, 7][i], cos: i, ready: false, peer: 0, token: '' });
-function lanHost() {
-  lanLeave(); LAN.role = 'host'; LAN.opened = false; LAN.ips = []; LAN.status = 'STARTING...';
+const newSlot = i => ({ kind: 'cpu', pad: false, cls: [0, 2, 9, 7][i], cos: i, ready: false, peer: 0, token: '' });
+function lanHost(duo) {
+  lanLeave(); LAN.duo = !!duo; LAN.handed = false; if (duo) { LAN.tv = false; LAN.split = true; } LAN.role = 'host'; LAN.opened = false; LAN.ips = []; LAN.status = 'STARTING...';
   LAN.room = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
   LAN.slots = [0, 1, 2, 3].map(newSlot); if (!LAN.tv) Object.assign(LAN.slots[0], { kind: 'host', cls: U.sel, cos: U.cos });
   lanServe();
@@ -107,29 +110,42 @@ function lanFromPeer(p, m) {
   if (m.t === 'ping') { p.rtt = m.rtt; lanTo(p.id, { t: 'pong', at: m.at }); return; }
   if (m.t === 'hello') {
     if (m.ver !== LAN_VER) { lanTo(p.id, { t: 'no', why: 'ALL PLAYERS MUST UPDATE TO THE SAME VERSION' }); return; }
-    p.role = m.role === 'tv' ? 'tv' : 'player'; p.token = String(m.token).slice(0, 20);
+    p.role = m.role === 'tv' ? 'tv' : 'player'; p.pad = m.role === 'pad'; p.token = String(m.token).slice(0, 20);
     if (p.role === 'player') {
       let i = LAN.slots.findIndex(s => s.token === p.token);
+      if (i < 0 && !LAN.G && p.pad && LAN.duo && !LAN.tv && LAN.slots.some(s => s.pad)) { lanSeat(false); LAN.handed = true; }   // the second controller takes over from the PC, which becomes the shared screen
       if (i < 0 && !LAN.G) i = LAN.slots.findIndex(s => s.kind === 'cpu');
       if (i < 0) { lanTo(p.id, { t: 'no', why: LAN.G ? 'MATCH IN PROGRESS - TRY AFTER IT' : 'ALL FOUR PLAYER SLOTS ARE OCCUPIED' }); return; }
       for (const o of LAN.peers.values()) if (o !== p && o.slot === i) o.slot = -1;   // the same tablet reconnecting
-      const s = LAN.slots[i]; p.slot = i; s.peer = p.id; s.token = p.token; s.kind = 'human';
+      const s = LAN.slots[i]; p.slot = i; s.peer = p.id; s.token = p.token; s.kind = 'human'; s.pad = p.pad;
       if (!LAN.G) { s.cls = clamp(m.cls | 0, 0, 15); s.cos = clamp(m.cos | 0, 0, 3); s.ready = false; }
       else { const q = G.players[i]; q.ai = false; q.net = p; }
     }
     if (LAN.G) lanSendStart(p.id);
     lanSendLobby();
   } else if (m.t === 'pick' && p.slot >= 0 && !LAN.G) { const s = LAN.slots[p.slot]; s.cls = clamp(m.cls | 0, 0, 15); s.cos = clamp(m.cos | 0, 0, 3); s.ready = !!m.ready; lanSendLobby(); }
-  else if (m.t === 'in') { p.q.push(m.c); if (p.q.length > 30) p.q.splice(0, p.q.length - 30); }
+  else if (m.t === 'in' && m.c) { // a stick on the move only ever needs its newest position: queued up, it would lag further and further behind
+    const l = p.q[p.q.length - 1], c = m.c; if (l && ['a', 'b', 's', 'l', 'u', 'sw', 'it'].every(k => l[k] === c[k])) p.q[p.q.length - 1] = c; else p.q.push(c);
+    if (p.q.length > 12) p.q.splice(0, p.q.length - 12);
+  } else if (m.t === 'go' && p.pad && LAN.G === G && U.screen === 'results') LAN.go = true;
 }
 function lanGone(id) {
   const p = LAN.peers.get(id); if (!p) return; LAN.peers.delete(id); if (p.role) NET.drop();
   if (p.slot >= 0) {
     const s = LAN.slots[p.slot]; s.peer = 0;
     if (LAN.G) { const q = G.players[p.slot]; q.ai = true; q.net = null; q.plan = null; s.kind = 'away'; announce('P' + (p.slot + 1) + ' DROPPED - CPU TAKES OVER', 2.5); }
-    else Object.assign(s, newSlot(p.slot));
+    else { Object.assign(s, newSlot(p.slot)); if (LAN.handed && LAN.slots.filter(q => q.pad).length < 2) { LAN.handed = false; lanSeat(true); } }
     lanSendLobby();
   }
+}
+// the host's own seat: taken (this PC plays) or given up (this PC only shows the match). Whoever sat in the first place moves along
+function lanSeat(play) {
+  if (play) {
+    const a = LAN.slots[0];
+    if (a.kind === 'human') { const j = LAN.slots.findIndex((s, i) => i && s.kind === 'cpu'); if (j < 0) return false; LAN.slots[j] = Object.assign({}, a); const p = LAN.peers.get(a.peer); if (p) p.slot = j; }
+    LAN.slots[0] = Object.assign(newSlot(0), { kind: 'host', cls: U.sel, cos: U.cos });
+  } else if (LAN.slots[0].kind === 'host') LAN.slots[0] = newSlot(0);
+  LAN.tv = !play; return true;
 }
 const lanTvHere = () => LAN.tv || [...LAN.peers.values()].some(p => p.role === 'tv');
 function lanSendLobby() {
@@ -144,14 +160,16 @@ function lanStartMatch() {
   LAN.msg = ''; const me = LAN.tv ? -1 : 0;
   if (LAN.tv && LAN.slots[0].kind === 'host') Object.assign(LAN.slots[0], newSlot(0));
   if (!LAN.tv) LAN.slots[0].kind = 'host';
-  startMatch({ cls: LAN.slots[0].cls, cos: LAN.slots[0].cos, seed: 0 });
+  startMatch({ cls: LAN.slots[0].cls, cos: LAN.slots[0].cos, seed: 0, roster: LAN.slots.map(s => ({ cls: s.cls, cos: s.cos })) });   // the mode sets up these very warriors, so they are never replaced afterwards
   LAN.slots.forEach((s, i) => {
     const human = s.kind === 'host' || s.kind === 'human';
-    const q = G.players[i] = makePlayer(i, s.cls, s.cos, !human);
+    const q = G.players[i]; q.ai = !human;
     if (s.kind === 'human') q.net = LAN.peers.get(s.peer) || null;
     if (s.kind === 'human' && !q.net) q.ai = true;
   });
-  G.me = me < 0 ? 0 : me; G.tv = me < 0; if (G.tv) U.zoom = 0; LAN.G = G; LAN.base = null; lanBase();
+  const here = LAN.slots.map((s, i) => s.kind === 'host' || s.kind === 'human' && s.pad ? i : -1).filter(i => i >= 0);   // who plays by looking at this screen
+  G.split = LAN.split && here.length === 2 ? here : null;
+  G.me = me < 0 ? 0 : me; G.tv = me < 0; if (G.split) U.zoom = 1; else if (here.length > 1 || G.tv && here.length !== 1) U.zoom = 0; else if (G.tv) { U.zoom = 1; G.follow = here[0]; } LAN.G = G; LAN.base = null; lanBase();
   for (const p of LAN.peers.values()) { p.q.length = 0; p.last = null; p.sw = p.it = undefined; if (p.role) lanSendStart(p.id); }
 }
 // when this screen is only the TV nobody needs to stand at it: two or more ready players start the match, and the results go back to the lobby
@@ -162,6 +180,8 @@ function lanAutoStart(dt) {
   else if (was) { LAN.msg = ''; if (LAN.auto < 0) { LAN.auto = 0; lanStartMatch(); } }
 }
 function lanAutoLeave(dt) {
+  LAN.seen = U.screen === 'results' ? (LAN.seen || 0) + dt : 0;
+  if (LAN.go) { LAN.go = false; if (LAN.seen > 1.2) { if (G.hunt && G.hunt.result && Hunter.showing()) Hunter.press(); else leaveResults(); } }   // a controller pressed A on the results
   if (!LAN.tv || U.screen !== 'results') { LAN.resT = 0; return; }
   if (G.hunt && G.hunt.result && Hunter.showing() && !Hunter.beat().done) return;   // the appraisal is shown to its end
   if ((LAN.resT += dt) > 15) { LAN.resT = 0; if (G.hunt && G.hunt.result && Hunter.showing()) Hunter.press(); if (U.screen === 'results') leaveResults(); }
@@ -188,7 +208,7 @@ function lanControl(p) {
 // ---------- client ----------
 const C = { addr: lanStore('mm_lan_host') || (location.protocol.startsWith('http') ? location.hostname : '192.168.1.'), lobby: null, cls: 0, cos: 0, ready: false, cur: 0, sw: 0, it: 0, sent: '', since: 0, quit: false };
 function lanJoin(addr, kind) {
-  lanLeave(); LAN.role = 'client'; LAN.kind = kind; LAN.refused = false; C.addr = addr; C.lobby = null; C.ready = false; C.cls = U.sel; C.cos = U.cos; C.quit = false;
+  lanLeave(); LAN.role = 'client'; LAN.kind = kind; LAN.pad = kind === 'pad'; LAN.refused = false; C.addr = addr; C.lobby = null; C.ready = false; C.cls = U.sel; C.cos = U.cos; C.quit = false;
   if (!LAN.view) lanStore('mm_lan_host', addr); LAN.noHost = false; U.screen = 'arclobby'; lanConnect();
 }
 function lanConnect() {
@@ -208,7 +228,10 @@ function lanConnect() {
       LAN.status = ''; LAN.tvHere = m.tv; Spr.cache.clear();
       newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: m.mode, seed: m.seed, pcolors: m.pcolors, runes: m.runes });
       G.players = m.players.map((q, i) => makePlayer(i, q.cls, q.cos, false));
-      G.enemies.length = 0; G.items.length = 0; G.me = Math.max(0, m.you); G.tv = LAN.kind === 'tv'; if (G.tv) U.zoom = 0; initLayer(); LAN.G = G; startVersus(); C.sent = '';
+      G.enemies.length = 0; G.items.length = 0; G.me = Math.max(0, m.you); G.tv = LAN.kind === 'tv'; if (G.tv) U.zoom = 0; if (!LAN.pad) initLayer(); LAN.G = G; if (LAN.pad) U.screen = 'game'; else startVersus(); C.sent = ''; C.done = false;
+    } else if (m.t === 'p' && LAN.G === G && G) {
+      const q = G.players[G.me], aw = q.aw; Object.assign(q, m.p); if (q.aw && aw) q.aw = Object.assign(aw, m.p.aw); G.time = m.time; G.over = m.over; G.paused = m.paused; C.done = m.done;
+      if (U.screen !== 'game' && U.screen !== 'results') U.screen = 'game'; if (m.done) U.screen = 'results'; else if (U.screen === 'results') U.screen = 'game';
     } else if (m.t === 's' && LAN.G === G) {
       NET.snap(); lanApply(JSON.parse(m.s)); for (const n of m.fx) sfx(n);
       if (U.screen === 'versus' || U.screen === 'arclobby') U.screen = 'game';
@@ -234,11 +257,11 @@ function lanSpectate() { // TV screens and fallen warriors can follow anyone
 }
 
 // ---------- menus ----------
-const ARC = { cur: typeof window !== 'undefined' && window.MMNative ? 1 : 0, addrEdit: false, found: [], tap: false };   // a tablet usually joins, a PC usually hosts
+const ARC = { cur: 0, addrEdit: false, found: [], tap: false };
 // a tap on a row chooses it and presses A
 const arcTap = (y, h, set) => hit(84, y, 600, h, () => { if (U.ed) return; set(); ARC.tap = true; });
 const arcGo = () => ARC.tap || Input.pressed('attack') || Input.pressed('start');
-const arcRows = () => ['HOST GAME', 'FIND GAMES', 'CONNECT MANUALLY', 'ARENA DISPLAY'];
+const arcRows = () => MN() ? ['USE AS CONTROLLER', 'FIND GAMES', 'HOST GAME', 'CONNECT MANUALLY', 'ARENA DISPLAY'] : ['TWO PLAYERS - SPLIT SCREEN', 'HOST GAME', 'FIND GAMES', 'USE AS CONTROLLER', 'CONNECT MANUALLY', 'ARENA DISPLAY'];
 const canSearch = () => { const n = MN(); return !!(DESK() || (n && n.lanFound)) || location.protocol.startsWith('http'); };
 // hosts heard on the network: [{ip, info}] where info is the host's room card (null from older hosts)
 function lanRooms() {
@@ -259,12 +282,12 @@ function lanCard() {
 function updateArcade() {
   if (U.ed) { const r = edUpdate(); if (r === 'ok') { C.addr = edText().trim(); U.ed = null; if (C.addr) lanJoin(C.addr, 'player'); } else if (r === 'cancel') U.ed = null; return; }
   if (Input.pressed('block') || Input.pressed('select')) { lanLeave(); U.screen = 'play'; sfx('menu'); return; }
-  const d = menuNav(); if (d) { ARC.cur = (ARC.cur + d + 4) % 4; sfx('menu'); }
+  const rows = arcRows(), pick = rows[ARC.cur], d = menuNav(); if (d) { ARC.cur = (ARC.cur + d + rows.length) % rows.length; sfx('menu'); return; }
   if (arcGo()) {
     sfx('ok');
-    if (ARC.cur === 0) { lanHost(); U.screen = 'archost'; LAN.cur = 0; }
-    else if (ARC.cur === 2) edStart('addr', C.addr, 15, ' .0123456789');
-    else { ARC.kind = ARC.cur === 3 ? 'tv' : 'player'; ARC.found = []; ARC.pick = 0; lanRooms(); U.screen = 'arcfind'; }
+    if (pick === 'HOST GAME' || pick[0] === 'T') { lanHost(pick[0] === 'T'); U.screen = 'archost'; LAN.cur = 0; }
+    else if (pick === 'CONNECT MANUALLY') edStart('addr', C.addr, 15, ' .0123456789');
+    else { ARC.kind = pick === 'ARENA DISPLAY' ? 'tv' : pick === 'USE AS CONTROLLER' ? 'pad' : 'player'; ARC.auto = ARC.kind === 'pad' ? 90 : 0; ARC.found = []; ARC.pick = 0; lanRooms(); U.screen = 'arcfind'; }
   }
 }
 // ---------- searching for a host ----------
@@ -279,6 +302,7 @@ function updateFind() {
     ARC.pick = Math.max(0, Math.min(findRows() - 1, ARC.pick));
   }
   ARC.rows = ARC.found.length;
+  if (ARC.auto > 0 && ARC.found.length === 1 && ARC.found[0].info && ARC.found[0].info.v === LAN_VER && --ARC.auto === 0) { sfx('ok'); return lanJoin(ARC.found[0].ip, 'pad'); }   // one game in the house: join it
   const d = menuNav(); if (d) { ARC.pick = (ARC.pick + d + findRows()) % findRows(); sfx('menu'); }
   if (arcGo()) {
     sfx('ok'); const r = ARC.found[ARC.pick];
@@ -303,7 +327,7 @@ function drawFind() {
   if (U.ed) { box(150, 300, 468, 96, pal); T2('HOST ADDRESS', VW / 2, 312, 2, 2, pal, 'c'); drawEd(219, 342, pal); T2('UP/DOWN: DIGIT   LEFT/RIGHT: MOVE   A: OK', VW / 2, 378, 1, 1, pal, 'c'); }
   T2('A (ATTACK): SELECT   B (GUARD): BACK', VW / 2, 478, 1, 1, pal, 'c');
 }
-const HOSTBASE = ['START MATCH', 'ROOM NAME', 'MODE', 'WORLD', 'THIS SCREEN', 'MY WARRIOR', 'MY COSTUME'];
+const HOSTBASE = ['START MATCH', 'ROOM NAME', 'MODE', 'WORLD', 'THIS SCREEN', 'SPLIT SCREEN', 'MY WARRIOR', 'MY COSTUME'];
 const hostRows = () => DESK() ? HOSTBASE.concat('ARENA WINDOW', 'SCORE WINDOW') : HOSTBASE;
 function updateHostLobby() {
   if (U.ed) { const r = edUpdate(); if (r === 'ok') { LAN.name = edText().trim() || 'MYSTIC ARCADE'; lanStore('mm_lan_name', LAN.name); U.ed = null; lanCard(); } else if (r === 'cancel') U.ed = null; return; }
@@ -323,7 +347,8 @@ function updateHostLobby() {
   else if (step) {
     if (k === 'MODE') U.mode = (U.mode + step + MODES.length) % MODES.length;
     else if (k === 'WORLD') U.world = (U.world + step + WORLDS.length) % WORLDS.length;
-    else if (k === 'THIS SCREEN') { LAN.tv = !LAN.tv; Object.assign(me, newSlot(0), LAN.tv ? {} : { kind: 'host', cls: U.sel, cos: U.cos }); }
+    else if (k === 'THIS SCREEN') { LAN.handed = false; if (!lanSeat(LAN.tv)) LAN.msg = 'ALL FOUR PLACES ARE TAKEN'; }
+    else if (k === 'SPLIT SCREEN') LAN.split = !LAN.split;
     else if (k === 'MY WARRIOR' && !LAN.tv) me.cls = U.sel = (me.cls + step + 16) % 16;
     else if (k === 'MY COSTUME' && !LAN.tv) me.cos = U.cos = (me.cos + step + 4) % 4;
     sfx('menu'); lanSendLobby();
@@ -346,9 +371,9 @@ function arcRow(pal, y, sel, label, value) { if (sel) rectF(pal[1], 84, y - 4, 6
 function drawArcade() {
   const pal = arcFrame('LOCAL ARCADE');
   T2('PLAY ON THE SAME WI-FI. NO INTERNET NEEDED.', VW / 2, 100, 1, 2, pal, 'c');
-  arcRows().forEach((r, i) => { arcRow(pal, 150 + i * 34, ARC.cur === i, r, i === 2 ? C.addr : undefined); arcTap(142 + i * 34, 34, () => { ARC.cur = i; }); });
+  arcRows().forEach((r, i) => { arcRow(pal, 132 + i * 30, ARC.cur === i, r, r === 'CONNECT MANUALLY' ? C.addr : undefined); arcTap(125 + i * 30, 30, () => { ARC.cur = i; }); });
   if (U.ed) { box(150, 310, 468, 96, pal); T2('HOST ADDRESS', VW / 2, 322, 2, 2, pal, 'c'); drawEd(219, 352, pal); T2('UP/DOWN: DIGIT   LEFT/RIGHT: MOVE   A: OK', VW / 2, 388, 1, 1, pal, 'c'); }
-  else ['ONE DEVICE: HOST GAME (THE PC IS BEST)', 'EVERY OTHER DEVICE: FIND GAMES', 'UP TO 4 PLAYERS. THE CPU FILLS EMPTY PLACES'].forEach((l, i) => T2(l, VW / 2, 320 + i * 30, i === 2 ? 1 : 2, 2, pal, 'c'));
+  else (MN() ? ['CONTROLLER: LOOK AT THE BIG SCREEN', 'FIND GAMES: PLAY ON THIS SCREEN', 'START THE GAME ON THE PC FIRST'] : ['PC AND ONE CONTROLLER, OR TWO CONTROLLERS', 'ON THE OTHER DEVICE: USE AS CONTROLLER', 'THE CPU FILLS THE EMPTY PLACES']).forEach((l, i) => T2(l, VW / 2, 340 + i * 30, i === 2 ? 1 : 2, 2, pal, 'c'));
   T2('A (ATTACK): OK   B (GUARD): BACK', VW / 2, 478, 1, 1, pal, 'c');
 }
 const SLOTNAME = { host: 'HOST', human: 'PLAYER', cpu: 'CPU', away: 'CPU (AWAY)' };
@@ -359,19 +384,19 @@ function drawHostLobby() {
   const pal = arcFrame('HOSTING - ACTIVE'), me = LAN.slots[0], rows = hostRows();
   T2(LAN.status || LAN.name, VW / 2, 88, 2, LAN.status ? 2 : 3, pal, 'c');
   const win = k => !LAN[k] ? 'OFF' : 'MONITOR ' + LAN[k];
-  const val = { 'ROOM NAME': 'CHANGE', MODE: MODES[U.mode].name, WORLD: WORLDS[U.world].name, 'THIS SCREEN': LAN.tv ? 'TV ARENA ONLY' : 'I PLAY', 'MY WARRIOR': LAN.tv ? '-' : CLASSES[me.cls].name, 'MY COSTUME': LAN.tv ? '-' : String(me.cos + 1), 'ARENA WINDOW': win('arena'), 'SCORE WINDOW': win('board') };
-  rows.forEach((r, i) => { arcRow(pal, 118 + i * 22, LAN.cur === i, r, val[r]); arcTap(114 + i * 22, 22, () => { LAN.cur = i; }); });
-  const y = 118 + rows.length * 22 + 8;
-  LAN.slots.forEach((s, i) => { const Y = y + i * 20; rectF(PCOL[i], 92, Y, 14, 14); T2('P' + (i + 1) + '  ' + (s.kind === 'cpu' ? 'OPEN SLOT' : CLASSES[s.cls].name), 116, Y, 2, 2, pal); T2(s.kind === 'host' ? 'HOST - READY' : s.kind === 'human' ? (s.ready ? 'READY' : 'CHOOSING') + lanMs(s.peer) : s.kind === 'away' ? 'CPU (AWAY)' : 'CPU IF EMPTY', 676, Y, s.kind === 'cpu' ? 1 : 2, 2, pal, 'r'); });
+  const val = { 'ROOM NAME': 'CHANGE', MODE: MODES[U.mode].name, WORLD: WORLDS[U.world].name, 'THIS SCREEN': LAN.tv ? 'ONLY SHOWS THE GAME' : 'I PLAY TOO', 'SPLIT SCREEN': LAN.split ? 'ON FOR TWO PLAYERS' : 'OFF', 'MY WARRIOR': LAN.tv ? '-' : CLASSES[me.cls].name, 'MY COSTUME': LAN.tv ? '-' : String(me.cos + 1), 'ARENA WINDOW': win('arena'), 'SCORE WINDOW': win('board') };
+  const rh = rows.length > 9 ? 20 : 22; rows.forEach((r, i) => { arcRow(pal, 118 + i * rh, LAN.cur === i, r, val[r]); arcTap(114 + i * rh, rh, () => { LAN.cur = i; }); });
+  const y = 118 + rows.length * rh + 6;
+  LAN.slots.forEach((s, i) => { const Y = y + i * 20; rectF(PCOL[i], 92, Y, 14, 14); T2('P' + (i + 1) + '  ' + (s.kind === 'cpu' ? 'OPEN SLOT' : CLASSES[s.cls].name), 116, Y, 2, 2, pal); T2(s.kind === 'host' ? 'HOST - READY' : s.kind === 'human' ? (s.pad ? 'CONTROLLER ' : '') + (s.ready ? 'READY' : 'CHOOSING') + lanMs(s.peer) : s.kind === 'away' ? 'CPU (AWAY)' : 'CPU IF EMPTY', 676, Y, s.kind === 'cpu' ? 1 : 2, 2, pal, 'r'); });
   const tvs = [...LAN.peers.values()].filter(p => p.role === 'tv').length, joined = LAN.slots.filter(s => s.kind === 'human').length;
-  T2('SAME WI-FI: LOCAL ARCADE > FIND GAMES', VW / 2, 418, 2, 2, pal, 'c');
+  T2(LAN.duo ? 'OTHER DEVICE: LOCAL ARCADE > USE AS CONTROLLER' : 'SAME WI-FI: LOCAL ARCADE > FIND GAMES', VW / 2, 420, 2, 2, pal, 'c');
   T2(LAN.ips.length ? 'OR CONNECT MANUALLY: ' + LAN.ips.slice(0, 2).join(' OR ') : 'NO WI-FI ADDRESS FOUND', VW / 2, 440, 1, 2, pal, 'c');
   T2(LAN.msg || (joined || tvs ? joined + ' PLAYER' + (joined === 1 ? '' : 'S') + ' JOINED' + (tvs ? ' + ' + tvs + ' SCREEN' + (tvs === 1 ? '' : 'S') : '') : 'WAITING FOR PLAYERS TO JOIN. NO TIME LIMIT'), VW / 2, 462, 1, 1, pal, 'c');
   T2(performance.now() < LAN.stopAsk ? 'PRESS B AGAIN TO STOP HOSTING' : 'LEFT/RIGHT: CHANGE   A: OK   B: STOP HOSTING', VW / 2, 478, performance.now() < LAN.stopAsk ? 2 : 1, 1, pal, 'c');
   if (U.ed) { box(150, 250, 468, 96, pal); T2('ROOM NAME', VW / 2, 262, 2, 2, pal, 'c'); drawEd(208, 292, pal); T2('UP/DOWN: LETTER   LEFT/RIGHT: MOVE   A: OK', VW / 2, 328, 1, 1, pal, 'c'); }
 }
 function drawClientLobby() {
-  const pal = arcFrame(LAN.kind === 'tv' ? 'TV ARENA' : 'ARCADE LOBBY'), L = C.lobby;
+  const pal = arcFrame(LAN.kind === 'tv' ? 'TV ARENA' : LAN.pad ? 'CONTROLLER' : 'ARCADE LOBBY'), L = C.lobby;
   if (LAN.status) T2(LAN.status, VW / 2, 120, 2, 2, pal, 'c');
   if (LAN.help && !L) ['KEEP THE HOST LOBBY OPEN', 'CHECK THE ADDRESS: ' + C.addr, 'USE THE SAME WI-FI', 'ON A PC HOST, ALLOW MYSTIC MAZE', 'ON PRIVATE NETWORKS IN THE FIREWALL', '', 'STILL TRYING...'].forEach((t, i) => T2(t, VW / 2, 180 + i * 28, 1, 2, pal, 'c'));
   if (L) {
@@ -388,7 +413,7 @@ function drawClientLobby() {
 {
   const update = updateUI, draw = render, music = musicTick;
   musicTick = dt => { // with a TV in the room the tablets leave the soundtrack to it
-    if (LAN.role === 'client' && LAN.kind === 'player' && LAN.tvHere && LAN.G) { if (MSE.state() !== 'off') MSE.stop(); return; }
+    if (LAN.role === 'client' && (LAN.pad || LAN.kind === 'player' && LAN.tvHere) && LAN.G) { if (MSE.state() !== 'off') MSE.stop(); return; }
     music(dt);
   };
   updateUI = dt => {
@@ -403,12 +428,12 @@ function drawClientLobby() {
       if (U.screen === 'game') {
         if (Input.pressed('start')) { C.quit = !C.quit; sfx('menu'); }
         if (C.quit) { if (Input.pressed('attack')) { lanLeave(); U.screen = 'title'; return; } if (Input.pressed('block')) C.quit = false; }
-        if (Input.pressed('select')) lanZoom();
-        lanSpectate(); lanSmooth();
+        if (!LAN.pad) { if (Input.pressed('select')) lanZoom(); lanSpectate(); lanSmooth(); }
+      } else if (LAN.pad && U.screen === 'results' && (Input.pressed('attack') || Input.pressed('start'))) { lanUp({ t: 'go' }); sfx('ok');
       } else if (U.screen === 'results' && Input.pressed('block')) { lanLeave(); U.screen = 'title'; return; }
       lanSendInput(); return;
     }
-    if (LAN.role === 'host' && LAN.G === G && U.screen === 'game') lanSpectate();
+    if (LAN.role === 'host' && LAN.G === G && U.screen === 'game' && !G.split) lanSpectate();
     const was = U.screen;
     update(dt);
     if (LAN.role !== 'host') return;
@@ -417,12 +442,15 @@ function drawClientLobby() {
       LAN.G = null; LAN.slots.forEach((s, i) => { if (s.kind === 'away') Object.assign(s, newSlot(i)); s.ready = false; }); U.screen = 'archost'; lanSendLobby();
     }
     if (LAN.G && (U.screen === 'game' || U.screen === 'pause' || U.screen === 'results') && ++LAN.tick % 3 === 0 && LAN.peers.size) {
-      lanTo(0, { t: 's', s: lanPack(), fx: LAN.sfx }); LAN.sfx = [];
+      const all = [...LAN.peers.values()].filter(p => p.role), see = all.filter(p => !p.pad);   // controllers get no match, only their own warrior now and then
+      if (see.length) { const m = { t: 's', s: lanPack(), fx: LAN.sfx }; if (see.length === all.length) lanTo(0, m); else for (const p of see) lanTo(p.id, m); } LAN.sfx = [];
+      if (LAN.tick % 12 === 0) for (const p of all) if (p.pad && G.players[p.slot]) lanTo(p.id, { t: 'p', p: lanPadCard(G.players[p.slot]), time: Math.round(G.time), over: G.over, paused: U.screen === 'pause', done: U.screen === 'results' });
     } else if (LAN.tick % 3 === 0) ++LAN.tick;
     if (U.screen === 'versus' && ++LAN.tick % 60 === 0) lanSendLobby();   // keeps quiet connections alive
   };
   const arcDraw = f => { HITS = []; f(); for (const h of HITS) h.scr = U.screen; };
   render = () => {
+    if (LAN.pad && LAN.G === G && /^(game|results|versus|pause)$/.test(U.screen)) return drawPadFace();
     if (U.screen === 'arcade') return arcDraw(drawArcade);
     if (U.screen === 'archost') return arcDraw(drawHostLobby);
     if (U.screen === 'arclobby') return arcDraw(drawClientLobby);
@@ -439,6 +467,21 @@ function drawClientLobby() {
       if (U.screen === 'results') T2(C.lobby && C.lobby.auto ? 'NEXT ROUND SOON    B: LEAVE' : 'WAITING FOR THE HOST    B: LEAVE', VW / 2, 524, 2, 1, pal, 'c');
     }
   };
+}
+// ---------- a controller's own screen: who you are and how you are doing. Drawn five times a second, so nothing gets in the way of the buttons ----------
+let padT = 0, padWas = '';
+function drawPadFace() {
+  const p = G.players[G.me], now = performance.now(), sig = [U.screen, C.quit, G.paused, LAN.status, p.alive].join(); if (now - padT < 200 && sig === padWas) return; padT = now; padWas = sig;
+  applyHudLayout(); ctx.imageSmoothingEnabled = false; HITS = []; const pal = G.pal, col = PCOL[p.id], mid = VW / 2;
+  rectF(pal[0], 0, 0, VW, VH); rectF(col, 0, 0, VW, 12); rectF(col, 0, VH - 12, VW, 12);
+  T2('PLAYER ' + (p.id + 1), mid, 34, 2, 6, pal, 'c'); T2(CLASSES[p.cls].name, mid, 92, 1, 4, pal, 'c');
+  const spr = Spr.get('warrior', [pal[0], col, pal[2]], { cls: p.cls, cos: p.cos, dir: 2, frame: 0 }); ctx.drawImage(spr, mid - spr.width * 4, 140, spr.width * 8, spr.height * 8);
+  if (U.screen === 'results') T2('ROUND OVER   A: NEXT', mid, 310, 2, 3, pal, 'c');
+  else if (!p.alive) T2(p.escaped ? 'ESCAPED' : 'BACK IN ' + Math.ceil(p.respawnT || 0), mid, 310, 2, 4, pal, 'c');
+  else { hudBar(134, 306, 500, 26, p.hp / p.maxhp, col, pal); hudBar(134, 340, 500, 16, p.mana / 100, pal[2], pal); }
+  T2('LOOK AT THE BIG SCREEN', mid, 392, 1, 3, pal, 'c'); T2('SCORE ' + (p.ms || p.score || 0), mid, 434, 2, 3, pal, 'c'); NET.badge(pal, mid - 70, 480);
+  if (C.quit) { box(184, 230, 400, 90, pal); T2('LEAVE THE MATCH?', mid, 248, 2, 3, pal, 'c'); T2('A: LEAVE   B: STAY', mid, 292, 1, 2, pal, 'c'); }
+  else if (LAN.status || G.paused) { box(134, 240, 500, 56, pal); T2(LAN.status || 'PAUSED', mid, 260, 2, 2, pal, 'c'); }
 }
 // ---------- scoreboard for an extra monitor ----------
 function drawBoard() {

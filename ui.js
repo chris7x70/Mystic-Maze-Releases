@@ -14,9 +14,9 @@ function fit() {
   document.documentElement.style.setProperty('--ph', sh + 'px');
   document.documentElement.style.setProperty('--bs', ([.85, 1, 1.15][DISP.bsize] ?? 1) * clamp(Math.min(prw / 170, sh / 400), .85, 1.4));
   document.body.classList.toggle('lefty', DISP.hand === 'left');
-  let w, h; const ax = iw / VW, ay = sh / VH;
+  let w, h; const ax = iw / SW, ay = sh / VH;
   if (DISP.scale === 'stretch') { w = iw; h = sh; }
-  else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(VW * s); h = Math.floor(VH * s); }
+  else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(SW * s); h = Math.floor(VH * s); }
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   cv.style.marginLeft = (DISP.hand === 'left' ? prw - pw : 0) + 'px'; cv.style.marginRight = (DISP.hand === 'left' ? 0 : prw - pw) + 'px';   // centred between the panels
   crtFit();
@@ -101,7 +101,7 @@ function camUpdate() {
   return z;
 }
 // edge arrows for things that are off-screen when zoomed in: drops, rivals, guardians, keys
-function drawArrows(z, cx, cy) {
+function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   const pal = G.pal, fl = Math.floor(G.time * 6) % 2, targets = [];
   for (const d of G.drops) targets.push([d.tx * TS + 8, d.ty * TS + 8, pal[2], fl]);
   const me = G.players[G.follow !== undefined ? G.follow : G.me || 0];
@@ -116,11 +116,11 @@ function drawArrows(z, cx, cy) {
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
   if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
   if (me.cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - me.x, ch.y * TS + 8 - me.y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
-  const vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS, m = 10;
+  const m = 10;
   for (const [wx, wy, col, blink] of targets) {
-    const sx = (wx - cx) * z, sy = OY + (wy - cy) * z;
-    if (sx >= 0 && sx < vw && sy >= OY && sy < OY + vh) continue;
-    const ccx = vw / 2, ccy = OY + vh / 2, dx = sx - ccx, dy = sy - ccy;
+    const sx = vx0 + (wx - cx) * z, sy = vy0 + (wy - cy) * z;
+    if (sx >= vx0 && sx < vx0 + vw && sy >= vy0 && sy < vy0 + vh) continue;
+    const ccx = vx0 + vw / 2, ccy = vy0 + vh / 2, dx = sx - ccx, dy = sy - ccy;
     const k = Math.min((vw / 2 - m) / Math.abs(dx || 1e-6), (vh / 2 - m) / Math.abs(dy || 1e-6));
     const ax = Math.round(ccx + dx * k), ay = Math.round(ccy + dy * k);
     rectF(pal[0], ax - 6, ay - 6, 13, 13); rectF(col, ax - 5, ay - 5, 11, 11); rectF(pal[0], ax - 3, ay - 3, 7, 7); rectF(blink ? pal[2] : col, ax - 2, ay - 2, 5, 5);
@@ -144,13 +144,12 @@ function itemSprite(it) {
   if (t === 'cursed') return Spr.get('gem', pal);
   return Spr.get(t, pal);
 }
-function drawGame() {
+// the maze and everything in it, seen through a window on the screen (vx, vy, pw, ph) from the camera corner (cx0, cy0)
+function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   const pal = G.pal, fl = Math.floor(G.time * 8) % 2, c = ctx;
-  rectF('#000', 0, 0, VW, VH);
-  const z = camUpdate(), cx0 = Math.round(G.cx), cy0 = Math.round(G.cy);
-  c.save(); c.beginPath(); c.rect(0, OY, VW, AH * TS); c.clip(); c.translate(0, OY); c.scale(z, z); c.translate(-cx0, -cy0);
+  c.save(); c.beginPath(); c.rect(vx, vy, pw, ph); c.clip(); c.translate(vx, vy); c.scale(z, z); c.translate(-cx0, -cy0);
   if (G.shake > 0 && DISP.shake !== 0) { const k = 4 * (DISP.shake === undefined ? 1 : DISP.shake) + (G.shake > .2 && DISP.shake !== .5 ? 2 : 0); c.translate(Math.round((Math.random() - .5) * k), Math.round((Math.random() - .5) * k)); }
-  const vw = VW / z, vh = AH * TS / z, big = G.layer.width > VW || G.layer.height > AH * TS, see = (x, y) => !big || (x * TS > cx0 - 24 && y * TS > cy0 - 24 && x * TS < cx0 + vw + 8 && y * TS < cy0 + vh + 8 && (!G.seen || G.seen[idx(x, y)]));
+  const vw = pw / z, vh = ph / z, big = pw !== VW || G.layer.width > VW || G.layer.height > AH * TS, see = (x, y) => !big || (x * TS > cx0 - 24 && y * TS > cy0 - 24 && x * TS < cx0 + vw + 8 && y * TS < cy0 + vh + 8 && (!G.seen || G.seen[idx(x, y)]));
   if (G.layer.draw) G.layer.draw(c, cx0, cy0, vw, vh); else if (big) c.drawImage(G.layer, cx0, cy0, vw, vh, cx0, cy0, vw, vh); else c.drawImage(G.layer, 0, 0);
   const S = (n, o) => Spr.get(n, pal, o);
   // torches & dynamic wall objects
@@ -193,9 +192,14 @@ function drawGame() {
   // Battle Lock reticle: four small corners around the foe you are facing
   if ((DISP.lock || G.lockPin) && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hx = X + sx * r - (sx > 0 ? 4 : 0), vy = Y + sy * r - (sy > 0 ? 4 : 0); rectF(pal[0], hx - 1, Y + sy * r - 1 + (sy > 0 ? 0 : 0), 7, 4); rectF(pal[0], X + sx * r - 1, vy - 1, 4, 7); rectF(col, hx, Y + sy * r - (sy > 0 ? 1 : 0), 5, 2); rectF(col, X + sx * r - (sx > 0 ? 1 : 0), vy, 2, 5); } }
   for (const f of G.fx) if (f.k === 'mirage') Hunter.mirage(f); else drawFx(f); if (G.hunt) Hunter.air();
-  if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: VW / z, h: AH * TS / z });
+  if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh });
   c.restore();
-  if (z > 1 || big) drawArrows(z, cx0, cy0);
+  if (z > 1 || big) drawArrows(z, cx0, cy0, vx, vy, pw, ph);
+}
+function drawGame() {
+  if (splitOn()) return drawSplit();
+  const pal = G.pal; rectF('#000', 0, 0, VW, VH);
+  const z = camUpdate(); drawField(z, Math.round(G.cx), Math.round(G.cy), 0, OY, VW, AH * TS);
   drawHUD();
   drawModeHUD(); drawBossBar();
   if (G.lab) drawLab();
