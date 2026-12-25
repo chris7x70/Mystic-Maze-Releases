@@ -8,7 +8,7 @@ const OBJ = {
   survive: { family: 'survival', name: 'SURVIVAL', tip: 'STAY ALIVE UNTIL TIME RUNS OUT', dur: 80 },
   guardian: { family: 'boss', name: 'GUARDIAN BATTLE', tip: 'DEFEAT THE GUARDIAN', dur: 210 },
   relic: { family: 'relic', name: 'RELIC RECOVERY', tip: 'CARRY THREE RELICS TO THE SHRINE', dur: 250 },
-  portals: { family: 'portal', name: 'PORTAL SIEGE', tip: 'ATTACK THE PORTALS UNTIL THEY BREAK', dur: 260 },
+  siege: { family: 'siege', name: 'DUNGEON SIEGE', tip: 'BREAK PORTALS AND GATES, THEN FACE THE LORD', dur: 270 },
   horde: { family: 'survival', name: 'THE HORDE', tip: 'BREAK THE MONSTER INVASION', dur: 220 },
   king: { family: 'relic', name: 'KING OF THE MAZE', tip: 'HOLD THE MARKED GROUND', dur: 210 },
   goblin: { family: 'rush', name: 'TREASURE GOBLIN', tip: 'CATCH THE THIEF BEFORE HE TIRES OF YOU', dur: 150 },
@@ -18,6 +18,9 @@ const OBJ = {
   cursed: { family: 'hunt', name: 'CURSED MAZE', tip: 'HUNT THE MONSTERS UNDER A CURSE', dur: 210 },
   boss: { family: 'boss', name: 'FINAL BOSS', tip: 'DEFEAT THE LORD OF THIS WORLD', dur: 300 }
 };
+Object.defineProperty(OBJ, 'portals', { value: OBJ.siege, enumerable: false });   // a road drawn before 9.6 may still name the old Portal Siege
+// the family of the two fights that are no Arcade mode of their own any more
+const FAMILY = id => MODES.find(m => m.id === id) || { id, name: 'BOSS BATTLE' };
 // the adventure (adventure.js) shares the stage screens and companion orders. Hidden from the lists the eight stages are drawn from
 Object.defineProperty(OBJ, 'adventure', { value: { family: 'adventure', name: 'THE HAUNTED CRYPT', tip: 'FIND THE WAY NORTH' }, enumerable: false });
 const CURSES = { burning: 'THE DUNGEON BURNS', swift: 'MONSTERS ARE SWIFT', famine: 'NO HEARTS APPEAR', swarm: 'MORE MONSTERS', tough: 'MONSTERS ARE TOUGHER', elite: 'ELITE INVASION', nomagic: 'MAGIC IS FADING', storm: 'A MYSTIC STORM', golden: 'GOLDEN MAZE: DOUBLE GOLD' };
@@ -34,7 +37,7 @@ const Expedition = {
       let type = n === 3 ? 'guardian' : n === STAGES - 1 ? 'boss' : null;
       if (!type) {
         // a weighted draw: modes not yet met are likelier, none twice running, none more than twice
-        const fams = MODES.map(m => m.id).filter(f => f !== 'boss' && f !== last && (used[f] || 0) < 2 && !(n === 0 && ['last', 'portal', 'survival'].includes(f)));
+        const fams = MODES.map(m => m.id).filter(f => f !== last && (used[f] || 0) < 2 && !(n === 0 && ['last', 'siege', 'survival'].includes(f)));
         const bag = fams.flatMap(f => used[f] ? [f] : [f, f, f]), f = mrand.pick(bag);
         const kinds = Object.keys(OBJ).filter(k => OBJ[k].family === f && !route.some(s => s.type === k)); type = mrand.pick(kinds.length ? kinds : Object.keys(OBJ).filter(k => OBJ[k].family === f));
       }
@@ -82,7 +85,7 @@ const Expedition = {
       case 'horde': Q.need = 18 + 2 * n + Math.min(12, exp * 2); G.frenzy = true; G.budget += 12; break;
       case 'survive': Q.need = O.dur; break;
       case 'relic': Q.need = 3; placeRelics(G, 3); break;
-      case 'portals': placePortals(G); Q.need = G.enemies.filter(e => e.portal).length; break;
+      case 'portals': case 'siege': Q.need = SIEGE.portals + SIEGE.gates + 1; G.rules = RULES.siege; G.ms = 'SIEGE'; Siege.setup(); break;
       case 'king': { const [x, y] = far(); G.kingAt = [x, y]; Q.need = 20; break; }
       case 'goblin': { const [x, y] = far(), e = spawnEnemy('gremlin', x, y, true); if (e) { e.quarry = true; e.aware = true; e.st = 'move'; e.hp = e.maxhp = Math.round(e.maxhp * (3 + n * .4)); e.spd *= .85; } break; }
       case 'champion': { const q = G.players[3], s = STARTS[3]; q.alive = true; q.out = false; q.maxhp = q.hp = Math.round(220 * G.hpMul); q.x = q.safeX = s.x * TS + 8; q.y = q.safeY = s.y * TS + 8; q.aiSkill = .9; q.dmgMul = .8; break; }
@@ -136,7 +139,7 @@ const Expedition = {
       case 'cursed': case 'horde': Q.have = G.killed; break;
       case 'survive': Q.have = Math.floor(G.time); G.waveT = (G.waveT || 6) - dt; if (G.waveT <= 0) { G.waveT = 9; G.budget += 4; for (const s of G.W.spawners) if (!s.sealed && s.state === 'dormant' && Math.random() < .6) s.t = 0; } break;
       case 'relic': updateRelics(G); Q.have = G.relics; break;
-      case 'portals': Q.have = Q.need - G.enemies.filter(e => e.portal).length; break;
+      case 'portals': case 'siege': Siege.tick(dt); G.lost = false; Q.have = G.siege.down + (G.siege.out && G.bossDown ? 1 : 0); break;
       case 'king': { const [x, y] = G.kingAt; if (alive.some(p => Math.abs(tx(p) - x) <= 2 && Math.abs(ty(p) - y) <= 2)) G.zone += dt; Q.have = Math.floor(G.zone); break; }
       case 'guardian': if (G.spawnedGuard && !G.enemies.some(e => e.guardian)) Q.have = 1; if (G.enemies.some(e => e.guardian)) G.spawnedGuard = true; break;
       case 'champion': Q.have = G.players[3].alive ? 0 : 1; if (!G.players[3].alive) G.players[3].respawnT = 0; break;
@@ -170,12 +173,12 @@ const Expedition = {
     R.score += score; R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
     Fellow.party(p).forEach((cls, i) => {
       const m = Fellow.entry(p, cls), up = Experience.add(m, xp); if (up.length) rep.levels.push(CLASSES[cls].name + ' ' + m.level);
-      m.kills += G.killed; m.gold += gold; if (win) { m.stages++; if (S.type === 'boss') m.bosses++; }
+      m.kills += G.killed; m.gold += gold; if (win) { m.stages++; if (S.type === 'boss' || G.siege) m.bosses++; }
       R.hp[i] = party[i].alive ? Math.min(1, party[i].hp / party[i].maxhp + .35) : .4; (R.power || (R.power = []))[i] = win && party[i].alive ? Math.min(CFG.power.carry, powerOf(party[i])) : 0;
       const g = GOALS[cls]; if (!m.goal && m[g[2]] >= g[3]) { m.goal = 1; F.inv.push('L' + cls); F.total.legend++; rep.goals.push(g[4]); }
     });
     const hm = Fellow.entry(p, p.cls); p.level = hm.level; p.xp = hm.xp; p.sp = hm.sp; p.stats.kills += G.killed; p.stats.matches++;
-    if (win) { const big = S.type === 'boss' || S.type === 'guardian'; for (let i = big ? 2 : Math.random() < .6 ? 1 : 0; i > 0; i--) { const id = Fellow.loot(p, big); R.loot.push(id); rep.loot.push(gearById(id).name); } }   // two pieces from a boss or a Guardian
+    if (win) { const big = S.type === 'boss' || S.type === 'guardian' || !!G.siege; for (let i = big ? 2 : Math.random() < .6 ? 1 : 0; i > 0; i--) { const id = Fellow.loot(p, big); R.loot.push(id); rep.loot.push(gearById(id).name); } }   // two pieces from a boss or a Guardian
     if (win) for (let i = 0; i < (G.stageFind || 0); i++) { const id = Fellow.loot(p, false); R.loot.push(id); rep.loot.push(gearById(id).name); }   // carried by a Guardian of the seals
     if (win && G.rush && G.rush.best >= 0) { const id = Vaults.prize(p, G.rush.best); R.loot.push(id); rep.loot.push(gearById(id).name); }   // from the best chest the Fellowship opened
     if (win) R.stage++;
@@ -214,7 +217,7 @@ function allyThink(p) {
     const L = G.players[G.me]; if (p.holdAt !== undefined && G.time - p.holdAt > 8 && L && L.alive && L !== p && Math.hypot(L.x - p.x, L.y - p.y) > 5 * TS) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = L.x; p.y = p.py = p.safeY = L.y; p.holdAt = undefined; p.aiPath = []; p.aiT = 0; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); return; }   // wanted on a plate but lost on the way: catch up with the leader
     p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const foes = [...G.enemies, ...G.players.filter(q => q.team !== 0 && q.alive)];
-  if ((G.rush || G.hunt || G.jail) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
+  if ((G.rush || G.hunt || G.jail || G.siege) && order !== 'HOLD' && order !== 'DEFEND') { const g = (G.siege ? Siege : G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';
   if (p.relic) { p.aiGoal = { x: G.W.shrine[0], y: G.W.shrine[1], kind: 'item' }; p.aiPath = []; let c = idx(G.W.shrine[0], G.W.shrine[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; }

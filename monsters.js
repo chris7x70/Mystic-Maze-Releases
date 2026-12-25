@@ -173,7 +173,7 @@ function killEnemy(e, owner) {
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
   if (e.decoy) return;
   if (e.boss) { announce(B.name + ' HAS FALLEN!', 3); G.bossDown = e.boss; for (const m of G.enemies) if (m.decoy) m.hp = 0; G.enemies = G.enemies.filter(m => !m.decoy); if (canStone()) placeStone(e.x, e.y); }
-  if (G.stageKill) G.stageKill(e, owner); if (e.vg !== undefined) return;   // the guards of a vault carry nothing of their own
+  Hour.slain(e); if (G.stageKill) G.stageKill(e, owner); if (e.vg !== undefined) return;   // the guards of a vault carry nothing of their own
   for (const it of e.loot) spawnItem(it, e.x + (Math.random() - .5) * 8, e.y + (Math.random() - .5) * 8);
   if (B.loot === 'hoard') { for (let k = 0; k < 6; k++) tileItem('gold', tX, tY, true); for (let k = 0; k < 4; k++) tileItem('gem', tX, tY, true); tileItem('heart', tX, tY, true); }
   else if (mrand.chance(LOOTCH[e.tier])) {
@@ -182,7 +182,7 @@ function killEnemy(e, owner) {
     else lootDrop(e.x, e.y, e.tier >= 4);
   }
   if (e.tier >= 4) { lootDrop(e.x, e.y, true); if ((e.elite || e.guardian) && canStone()) placeStone(e.x, e.y); }
-  if (e.guardian && !e.boss) { if (!G.seals) announce('THE GUARDIAN HAS FALLEN!', 2.5); G.budget = Math.max(36, G.budget - TIERTHREAT[e.tier]); }
+  if (e.guardian && !e.boss) { if (!G.seals) announce(G.siege ? 'A GUARDIAN HAS FALLEN!' : 'THE GUARDIAN HAS FALLEN!', 2.5); G.budget = Math.max(36, G.budget - TIERTHREAT[e.tier]); }
 }
 
 // ---------- movement and behaviors ----------

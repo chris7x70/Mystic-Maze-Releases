@@ -348,7 +348,7 @@ HQD.road = {
     () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; Expedition.close(false, { win: false }); openKeep(U.qSlot); }]; },
   up(H, p, F, n, lr, A) { if (!F.run) return openKeep(U.qSlot); if (lr) { H.rb = (H.rb + lr + 3) % 3; U.abandon = 0; sfx('menu'); } if (A) HQD.road.acts(p)[H.rb](); },
   draw(s, p, F, H) {
-    const R = F.run; if (!R) return 'B: BACK'; const S = R.route[R.stage], O = OBJ[S.type], fam = MODES.find(m => m.id === O.family), party = Fellow.party(p);
+    const R = F.run; if (!R) return 'B: BACK'; const S = R.route[R.stage], O = OBJ[S.type], fam = FAMILY(O.family), party = Fellow.party(p);
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
     panel(12, 170, 360, 170, s); T2(WORLDS[S.world].name, 192, 180, s.gold, fitK(WORLDS[S.world].name, 340, 3), s.pal, 'c');
     T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip + (S.type === 'treasure' ? '. BANK ' + RUSH.goal[R.stage] + ' IN 5 MINUTES' : ''), 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));

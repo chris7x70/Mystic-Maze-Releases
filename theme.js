@@ -160,7 +160,7 @@ function drawMenu() {
 function drawQuick() {
   const s = scene(U.world), mayhem = QUICK.rounds[QUICK.r] === MODES.length;
   banner('QUICK MATCH', 16, s);
-  const vals = [mayhem ? 'ALL NINE' : MODES[U.mode].name, WORLDS[U.world].name, QUICK.diff[QUICK.d][0], mayhem ? 'MAYHEM  9' : String(QUICK.rounds[QUICK.r]), QUICK.time[QUICK.t] + ' MIN'];
+  const vals = [mayhem ? 'ALL EIGHT' : MODES[U.mode].name, WORLDS[U.world].name, QUICK.diff[QUICK.d][0], mayhem ? 'MAYHEM  8' : String(QUICK.rounds[QUICK.r]), QUICK.time[QUICK.t] + ' MIN'];
   vals.forEach((v, i) => {
     const y = 80 + i * 76, sel = QUICK.cur === i; button(52, y, 400, 66, s, sel, '');
     T2(QROWS[i], 252, y + 9, sel ? s.l : s.dim, 2, s.pal, 'c');
@@ -171,7 +171,7 @@ function drawQuick() {
   const L = previewLayer(U.world, U.tseed), px = 476, py = 112, pw = 228, ph = 180;
   ctx.drawImage(L, 0, 0, 304, 240, px, py, pw, ph); warrior(U.world, U.sel, U.cos, px + 60, py + 60, 32);
   const nk = textW(WORLDS[U.world].name, 2) > 230 ? 1 : 2; T2(WORLDS[U.world].name, 590, 92, s.gold, nk, s.pal, 'c');
-  const text = mayhem ? 'NINE ROUNDS, A NEW OBJECTIVE EACH TIME. PLACING SCORES 5, 3, 2, 1.' : MODES[U.mode].desc;
+  const text = mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME. PLACING SCORES 5, 3, 2, 1.' : MODES[U.mode].desc;
   wrap(text, 226).forEach((l, i) => T2(l, 590, 306 + i * 22, s.l, 2, s.pal, 'c'));
   const sel = QUICK.cur === 5; button(204, 466, 360, 46, s, sel, 'SELECT WARRIOR'); hit(204, 466, 360, 46, () => quickPick());
   hints('LEFT/RIGHT: CHANGE   B: BACK', s);

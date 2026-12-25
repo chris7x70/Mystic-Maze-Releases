@@ -3,15 +3,16 @@
 // Only navigation lives here; every destination is a screen that already existed.
 const QUICK = {
   diff: [['EASY', .25], ['NORMAL', null], ['HARD', 1.05]],   // null = the usual mix of CPU skill
-  rounds: [1, 3, 5, 9], time: [3, 5, 8],
+  rounds: [1, 3, 5, 8], time: [3, 5, 8],
   d: 1, r: 0, t: 1, cur: 5
 };
-const quickStore = () => { try { localStorage.setItem('mm_quick', JSON.stringify({ mode: U.mode, world: U.world, d: QUICK.d, r: QUICK.r, t: QUICK.t, cls: U.sel, cos: U.cos, pcolors: U.pcolors })); } catch (e) { } };
+const quickStore = () => { try { localStorage.setItem('mm_quick', JSON.stringify({ mode: MODES[U.mode].id, world: U.world, d: QUICK.d, r: QUICK.r, t: QUICK.t, cls: U.sel, cos: U.cos, pcolors: U.pcolors })); } catch (e) { } };
 try { // the last Quick Match comes back exactly as it was left
   const s = JSON.parse(localStorage.getItem('mm_quick') || 'null');
   if (s) {
     const n = (v, len, d) => Number.isInteger(v) && v >= 0 && v < len ? v : d;
-    U.mode = n(s.mode, MODES.length, 0); U.world = n(s.world, WORLDS.length, 0); U.sel = n(s.cls, 16, 0); U.cos = n(s.cos, 4, 0);
+    const old = ['key', 'last', 'rush', 'hunt', 'siege', 'survival', 'relic', 'siege', 'jail'];   // before 9.6 the place in the list was kept, not the name
+    U.mode = Math.max(0, MODES.findIndex(m => m.id === (typeof s.mode === 'string' ? s.mode : old[s.mode]))); U.world = n(s.world, WORLDS.length, 0); U.sel = n(s.cls, 16, 0); U.cos = n(s.cos, 4, 0);
     QUICK.d = n(s.d, 3, 1); QUICK.r = n(s.r, 4, 0); QUICK.t = n(s.t, 3, 1); U.pcolors = s.pcolors !== false;
   }
 } catch (e) { }

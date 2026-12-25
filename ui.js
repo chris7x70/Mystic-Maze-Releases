@@ -109,6 +109,7 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   for (const p of G.players) if (p !== me && p.alive && !p.escaped && !(G.seals && p.key === 'mystic' && !G.coop)) targets.push([p.x, p.y, G.pcolors ? PCOL[p.id] : pal[1], 0]);
   if (G.hunt) for (const q of Hunter.marks()) targets.push([q[0], q[1], pal[2], fl]);
   if (G.rush) for (const q of Vaults.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
+  if (G.siege) for (const q of Siege.marks()) targets.push([q[0] * TS + 8, q[1] * TS + 8, pal[2], fl]);
   if (G.jail) for (const q of Jail.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.seals) for (const q of Seals.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
@@ -139,7 +140,7 @@ function itemSprite(it) {
   if (t === 'power' || t === 'range') return Spr.get('rune', pal, { k: t });
   if (t === 'shieldrune' || t === 'divine') return Spr.get('rune', pal, { k: 'shield' });
   if (t === 'quest') return Adventure.sprite(it);
-  if (t === 'key') return Spr.get('key', pal, { k: it.k });
+  if (t === 'key') return Spr.get('key', pal, { k: it.k }); if (t === 'hourglass') return Spr.get('hourglass', pal, { v: it.v || 20 });
   if (t === 'artifact') return Spr.get('relic', pal);
   if (t === 'cursed') return Spr.get('gem', pal);
   return Spr.get(t, pal);
@@ -198,7 +199,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
       if (L.pin === e) for (let k = 0; k < 4; k++) { rectF(pal[0], X - 4 + k, Y - r - 9 + k, 9 - k * 2, 2); rectF(pal[2], X - 3 + k, Y - r - 9 + k, 7 - k * 2, 1); }
     } }
   for (const f of G.fx) if (f.k === 'mirage') Hunter.mirage(f); else drawFx(f); if (G.hunt) Hunter.air();
-  if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh });
+  if (G.siege) Siege.dark(cx0, cy0, vw, vh); if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh }); if (G.siege) Siege.air(cx0, cy0, vw, vh);
   c.restore();
   if (z > 1 || big) drawArrows(z, cx0, cy0, vx, vy, pw, ph);
 }
@@ -691,7 +692,7 @@ function drawResults() {
   const pal = G.pal; box(114, 90, 540, 380, pal);
   T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
   const w = G.winner; const up = G.players.filter(p => p.alive).length;
-  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.mode === 'portal' ? 'SIEGE FAILED: ' + G.enemies.filter(e => e.portal).length + ' PORTALS STAND' : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
+  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.siege ? Siege.failed() : G.mode === 'relic' ? 'NO RELIC WAS SECURED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms && !G.siege ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
@@ -730,7 +731,8 @@ function musicTick(dt) {
     if (G.over) st = (G.winner && G.winner.id === 0) ? 'victory' : 'defeat';
     else if (s === 'results') st = 'results';
     else if (G.time < 1.2) st = 'intro';
-    else if (G.mode === 'boss' && !G.stage) st = 'boss';
+    else if (G.siege && G.siege.act === 3 && !G.siege.out) { if (MSE.state() !== 'off') MSE.stop(); return; }   // silence before the lord arrives
+    else if (G.siege && G.siege.out) st = 'boss';
     else {
       const near = (r) => G.enemies.some(e => e.st !== 'dormant' && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < r * TS));
       const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < (e.lurk ? 5 : 11) * TS));
