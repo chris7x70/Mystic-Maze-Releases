@@ -108,13 +108,17 @@ const Hunter = {
     return { x: lx, y: ly, wall: hit, met };
   },
   reach: p => p.aimT > HUNT.aimAt ? Math.min(HUNT.far, HUNT.tap + (p.aimT - HUNT.aimAt) * HUNT.aimUp) : HUNT.tap,
+  // auto lock-on for the throw: the nearest weakened Mystic a crystal could reach, and just the strength to reach it
+  mark_: p => { if (!lockOn(p)) return null; let best = null, bd = (HUNT.far + .3) * TS; for (const e of G.enemies) if (Hunter.ready(e)) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < bd && d > 1 && rayClear(p.x, p.y, e.x, e.y)) { bd = d; best = e; } } return best; },
+  throwFar(p) { const e = Hunter.mark_(p), n = Hunter.reach(p); return e ? clamp(Math.hypot(e.x - p.x, e.y - p.y) / TS + .3, 1, HUNT.far) : n; },
   // what USE does here: something to open or seal comes first
   other(p) { if (G.W.chests.some(c => c.state === 0 && Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y) < 18)) return true; const x = tx(p) + DX[p.dir], y = ty(p) + DY[p.dir]; return tileAt(x, y) === T.SPAWN && G.W.spawners.some(s => s.x === x && s.y === y && !s.sealed); },
   hand(p, ctl, canAct, dt) {
     p.thrT = Math.max(0, (p.thrT || 0) - dt);
     if (ctl.interact && canAct && !(p.aimT > 0)) { if (p.ai || Hunter.other(p)) { interact(p); return; } if (!(p.xtal > 0)) { if (!(p.lockT > G.time)) { p.lockT = G.time + .8; sfx('locked'); floatText(p.x, p.y - 14, 'NO EMPTY CRYSTAL', 2); } return; } p.aimT = 1e-4; }
     if (!(p.aimT > 0)) return; if (!canAct || p.blocking || p.frozen > 0) { p.aimT = 0; return; }
-    if (ctl.use) { p.aimT += dt; return; } const n = Hunter.reach(p); p.aimT = 0; Hunter.toss(p, aimOf(p), n);
+    const mark = Hunter.mark_(p); if (mark) { setAim(p, dirTo360(mark.x - p.x, mark.y - p.y)); p.aimLock = true; }
+    if (ctl.use) { p.aimT += dt; return; } const n = Hunter.throwFar(p); p.aimT = 0; Hunter.toss(p, aimOf(p), n);
   },
   toss(p, d, n) {
     if (G.over || !p.alive || !(p.xtal > 0) || p.thrT > 0) return false; const P = G.huntPlan, q = Hunter.path(p, d, n); p.xtal--; p.thrT = HUNT.gap; P.log.throws++;
@@ -129,7 +133,7 @@ const Hunter = {
     const H = G.hunt, P = G.huntPlan, p = G.players[th.p], F = Hunter.field(th.x, th.y); for (const e of F.wild) { e.flash = .15; floatText(e.x, e.y - 12, 'RESISTS', 2); }
     if (!F.prey.length) { P.log.duds++; H.duds.push({ x: th.x, y: th.y, t: HUNT.reform }); G.fx.push({ k: 'spark', x: th.x, y: th.y, t: .2 }); sfx('block'); return null; }
     const all = F.prey.concat(F.foes), sp = F.prey.map(e => e.my), pot = F.prey.map(e => P.pot.get(e.mid)), ord = F.foes.length, rec = { id: P.id + '.' + (++P.n), p: p.id, who: th.by, cls: p.cls, sp, pot, ord, t: Math.round(G.time) };
-    for (const e of all) { const i = G.enemies.indexOf(e); G.enemies.splice(i, 1); e.gone = true; e.hp = 0; P.pot.delete(e.mid); if (G.lockT === e) G.lockT = null; if (G.lockPin === e) G.lockPin = null; }   // out of the fight at once: no loot, no bounty, nothing that waits for a kill
+    for (const e of all) { const i = G.enemies.indexOf(e); G.enemies.splice(i, 1); e.gone = true; e.hp = 0; P.pot.delete(e.mid); for (const q of G.players) { const L = lockOf(q); if (L.tg === e) L.tg = null; if (L.pin === e) L.pin = null; } }   // out of the fight at once: no loot, no bounty, nothing that waits for a kill
     P.book.push(rec); P.log.ordinary += ord; p.sec = (p.sec || 0) + 1; H.got++; addScore(p, 100 * sp.length); H.binds.push({ id: rec.id, p: p.id, x: th.x, y: th.y, t: HUNT.bind, sp, ord, parts: all.slice(0, 10).map(e => ({ id: e.id, my: e.my, x: Math.round(e.x), y: Math.round(e.y) })) });
     H.note = { p: p.id, sp, ord, bond: Hunter.bond(sp), at: G.time }; sfx('unlock'); if (!ord) sfx('win'); G.fx.push({ k: 'ring', x: th.x, y: th.y, t: .35 }); if (sp.some(s => SPECIES[s].rare === 3)) announce(PNAME(p) + ' CAUGHT THE ' + SPECIES[sp.find(s => SPECIES[s].rare === 3)].name + '!', 3); return rec;
   },
@@ -267,7 +271,7 @@ const Hunter = {
     if (p.hp < p.maxhp * .55) { let h = null, hd = 18; for (const it of G.items) if (it.type === 'heart') { const d = D(Math.floor(it.x / TS), Math.floor(it.y / TS)); if (d >= 0 && d < hd) { hd = d; h = it; } } if (h) return [Math.floor(h.x / TS), Math.floor(h.y / TS), 'item']; if (!well && lead !== p) return null; }
     const prey = G.enemies.filter(e => e.my !== undefined && D(tx(e), ty(e)) >= 0); let best = null, bs = 0; const offer = (x, y, v, kind) => { const d = D(x, y); if (d < 0 || p !== lead && lead.alive && Math.abs(x - tx(lead)) + Math.abs(y - ty(lead)) > (kind === 'fight' ? 11 : 15)) return;   // the Fellowship hunts together
       const s = v / (d + 5); if (s > bs) { bs = s; best = [x, y, kind]; } };
-    if (well) for (const e of prey) { const taken = mates.some(q => q.ai && q.preyId === e.mid), v = [160, 230, 320, 600][SPECIES[e.my].rare] * (Hunter.ready(e) ? 2 : 1); for (const o of Hunter.company(e, 44)) if (o.st !== 'dormant') offer(tx(o), ty(o), v * 1.1, 'fight'); if (p.xtal > 0 && !taken && !(e === G.lockPin)) { const s = bs; offer(tx(e), ty(e), v, 'fight'); if (bs > s) p.nextPrey = e.mid; } }
+    if (well) for (const e of prey) { const taken = mates.some(q => q.ai && q.preyId === e.mid), v = [160, 230, 320, 600][SPECIES[e.my].rare] * (Hunter.ready(e) ? 2 : 1); for (const o of Hunter.company(e, 44)) if (o.st !== 'dormant') offer(tx(o), ty(o), v * 1.1, 'fight'); if (p.xtal > 0 && !taken && !G.players.some(q => lockOf(q).pin === e)) { const s = bs; offer(tx(e), ty(e), v, 'fight'); if (bs > s) p.nextPrey = e.mid; } }
     p.preyId = best && p.nextPrey && prey.some(e => e.mid === p.nextPrey && tx(e) === best[0] && ty(e) === best[1]) ? p.nextPrey : undefined;
     if (p.xtal < HUNT.cap) for (const it of G.items) if (it.type === 'mcrystal' && !mates.some(q => q.ai && q.aiGoal && q.aiGoal.x === Math.floor(it.x / TS) && q.aiGoal.y === Math.floor(it.y / TS)) && !(lead.xtal < 1 && Math.hypot(lead.x - it.x, lead.y - it.y) < 5 * TS)) offer(Math.floor(it.x / TS), Math.floor(it.y / TS), p.xtal ? 60 : 200, 'item');
     if (well) for (const e of foes) if (e.my === undefined && e.st !== 'dormant') offer(tx(e), ty(e), 40 + Math.min(120, BOUNTY[e.id] || 20) * .7, 'fight'); for (const c of G.W.chests) if (c.state === 0 && !mates.some(q => q.ai && q.aiGoal && q.aiGoal.x === c.x && q.aiGoal.y === c.y)) offer(c.x, c.y, 90, 'chest'); return best;

@@ -193,13 +193,13 @@ const Equip = {
     if (v.act === 'ring') { Legends.ring(a, tx(p), ty(p), v.rad, p.cls); G.fx.push({ k: 'blades', x: p.x, y: p.y, r: v.rad, t: .45, d: .45 }); sfx('swing'); }
     else if (v.act === 'chain') { on(Legends.around(e, v.count, 4)); sfx('zap'); }
     else if (v.act === 'stars') { const L = [e, ...Legends.around(e, v.count - 1, 6)].filter(o => G.enemies.includes(o)); for (const o of L) G.fx.push({ k: 'drop', x: o.x, y: o.y, c: p.cls, w: 'bolt', t: .35, d: .35 }); Legends.later(.3, () => { for (const o of L) if (G.enemies.includes(o)) strike(a, o, o.x, o.y); sfx('lightning'); }); }
-    else if (v.act === 'twin') Legends.later(.2, () => { if (!G.enemies.includes(e)) return; G.fx.push({ k: 'slash', x: e.x + DX[atk.dir] * 12, y: e.y + DY[atk.dir] * 12, d: (atk.dir + 2) % 4, t: .2, dur: .2, w: 'dagger', flip: 1, pw: 0, len: 1, cls: -1 }); strike(a, e, e.x + DX[atk.dir] * 12, e.y + DY[atk.dir] * 12); sfx('swing'); });
+    else if (v.act === 'twin') Legends.later(.2, () => { if (!G.enemies.includes(e)) return; G.fx.push({ k: 'slash', x: e.x + DX[atk.dir] * 12, y: e.y + DY[atk.dir] * 12, d: turnDir(atk.dir, 180), t: .2, dur: .2, w: 'dagger', flip: 1, pw: 0, len: 1, cls: -1 }); strike(a, e, e.x + DX[atk.dir] * 12, e.y + DY[atk.dir] * 12); sfx('swing'); });
     else if (v.act === 'heal') { for (const q of [p, ...Legends.near(p, 5)]) if (Legends.mend(q, v.hp, 1)) Legends.glow(q); sfx('heart'); }
     else if (v.act === 'drink') { if (Legends.mend(p, v.hp, 1)) Legends.glow(p); }
     else if (v.act === 'root') { for (const o of [e, ...Legends.around(e, 99, v.rad)]) if (G.enemies.includes(o)) applyStatus(o, { root: v.t }); G.fx.push({ k: 'wv', x: e.x, y: e.y, r: v.rad, c: p.cls, t: .5, d: .5 }); sfx('summon'); }
     else if (v.act === 'crack') { const T_ = lineTiles(ex, ey, atk.dir, v.r).tiles; hitArea(a, T_, e.x, e.y, true); if (T_.length) G.fx.push({ k: 'crk', tiles: T_, d: atk.dir, c: p.cls, w: 'rock', t: .6, d_: .6 }); sfx('slam'); }
     else if (v.act === 'cross') { Legends.rays(a, ex, ey, [0, 1, 2, 3], v.r); sfx('zap'); }
-    else if (v.act === 'shot') { a.hit.add(e); a.ab = Object.assign({}, a.ab, { g: 'proj', kind: v.kind || 'arrow', spd: 14, r: v.r, pierce: 2, rad: 0, st: null }); shootAbility(p, a, a.ab, atk.dir, tx(p), ty(p)); sfx('cannon'); }
+    else if (v.act === 'shot') { a.hit.add(e); a.ab = Object.assign({}, a.ab, { g: 'proj', kind: v.kind || 'arrow', spd: 14, r: v.r, pierce: 2, rad: 0, st: null }); shootAbility(p, a, a.ab, atk.dir, ...fromOf(p, atk.dir)); sfx('cannon'); }
   },
   felled(p, e) {
     if (Legends.K(p, 'grow').length) { if (p.growG !== G) { p.growG = G; p.growN = 0; } p.growN++; }

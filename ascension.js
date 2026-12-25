@@ -38,12 +38,11 @@ const lasting = p => 1 + .06 * powerOf(p);
 // a blow struck by a defense: small, grows with the rank like everything else
 function guardBlow(p, d, more) {
   const r = powerOf(p), ab = Object.assign({ id: 'guard_' + DEFENSES[p.cls].k, n: DEFENSES[p.cls].n, g: 'burst', d, r: 1, cat: 'normal', slot: 'normal', rank: r, kit: p.cls, cap: [40, 30], guard_: 1 }, more);
-  return { n: ++atkSerial, own: p, ab, d, dm: Math.floor(d * (1 + .1 * r) + .5), dr: Math.floor(d * (1 + .06 * r) + .5), mul: p.dmgMul || 1, dir: p.dir, hit: new Set(), healed: 0 };
+  return { n: ++atkSerial, own: p, ab, d, dm: Math.floor(d * (1 + .1 * r) + .5), dr: Math.floor(d * (1 + .06 * r) + .5), mul: p.dmgMul || 1, dir: aimOf(p), hit: new Set(), healed: 0 };
 }
 const nearFoe = (p, tiles) => { let best = null, bd = tiles * TS; for (const e of hostiles(p)) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < bd && !unseen(e) && sightClear(tx(p), ty(p), tx(e), ty(e))) { bd = d; best = e; } } return best; };
-function leapBack(p, tiles) { // over safe ground only
-  const d = (p.dir + 2) % 4; let moved = 0;
-  while (moved < tiles * TS && tileAt(Math.floor((p.x + DX[d] * 7) / TS), Math.floor((p.y + DY[d] * 7) / TS)) !== T.PIT) { const ox = p.x, oy = p.y; moveEnt(p, DX[d] * 4, DY[d] * 4, 5); if (Math.abs(p.x - ox) + Math.abs(p.y - oy) < .5) break; moved += 4; }
+function leapBack(p, tiles) { // straight away from where the warrior aims, at any angle; round an obstacle if need be
+  const back = turnDir(aimOf(p), 180); for (const by of [0, 40, -40, 80, -80]) if (slide(p, by ? turnDir(back, by) : back, tiles) >= 8 || !by && p.aim < 4) break;
   G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .25 });
 }
 // one press or one held moment of the Guard button. True while a held guard is up
@@ -96,7 +95,7 @@ function payGuard(t, n, by) {
 const strikerAt = (owner, sx, sy) => owner || G.enemies.find(e => Math.abs(e.x - sx) < 5 && Math.abs(e.y - sy) < 5) || null;
 // a Paladin between you and the blow takes it on the shield
 function shelter(t, sx, sy) {
-  return G.players.find(p => p !== t && allied(p, t) && p.alive && !p.escaped && (holds(p, 'fort') || holds(p, 'royal') && p.tl) && (Legends.covers(p, t) || holds(p, 'fort') && Math.hypot(p.x - t.x, p.y - t.y) <= 2.3 * TS && DX[p.dir] * (t.x - p.x) + DY[p.dir] * (t.y - p.y) < 0 && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) > 0));
+  return G.players.find(p => p !== t && allied(p, t) && p.alive && !p.escaped && (holds(p, 'fort') || holds(p, 'royal') && p.tl) && (Legends.covers(p, t) || holds(p, 'fort') && Math.hypot(p.x - t.x, p.y - t.y) <= 2.3 * TS && (sx - p.x) * (t.x - p.x) + (sy - p.y) * (t.y - p.y) < 0));
 }
 // called from hurt() by way of defend(): the damage that gets through
 function guardAgainst(t, dmg, sx, sy, owner, cat) {
@@ -114,10 +113,10 @@ function guardAgainst(t, dmg, sx, sy, owner, cat) {
   }
   if (!t.blocking || t.shieldE <= 0) return dmg;
   const D = DEFENSES[t.cls], st = !!t.stance, hx = sx - t.x, hy = sy - t.y, perfect = t.parryW > 0;
-  const front = D.hold && D.all || (st ? DX[t.dir] * hx + DY[t.dir] * hy > -.35 * Math.hypot(hx, hy) : isFront(t, sx, sy)); if (!front) return dmg;
   if (D.k === 'mirror' && !st && (cat === 'normal' || cat === 'charged') && Math.hypot(hx, hy) < 20) return dmg;   // a ward for shots and spells, not for blades
-  const held = payGuard(t, (D.hit || 18) * mul * thrift(t) * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1), owner);
-  sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6); G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 }); if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
+  const late = !D.all && !st && !isFront(t, sx, sy); faceBlow(t, hx, hy);   // every guard works at any angle. One that does not cover every side by nature pays more for a blow from behind
+  const held = payGuard(t, (D.hit || 18) * mul * thrift(t) * (late ? CFG.guardBack : 1) * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1), owner);
+  sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6); G.fx.push({ k: 'spark', x: t.x + DX[aimOf(t)] * DSP[aimOf(t)] * 9, y: t.y + DY[aimOf(t)] * DSP[aimOf(t)] * 9, t: .15 }); if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
   if (held && D.k === 'soul') t.gSoul = Math.min(40, (t.gSoul || 0) + dmg * .5);
   if (held && r >= 5 && !(t.gPulse > 0)) {
     if (D.k === 'royal') { t.gPulse = .6; hitArea(guardBlow(t, 6, { kb: 1 }), areaTiles(tx(t), ty(t), 1), t.x, t.y); G.fx.push({ k: 'wv', x: t.x, y: t.y, r: 1, c: 0, t: .3, d: .3 }); }
@@ -136,14 +135,14 @@ function guardShot(p, q) {
   if (!p.blocking || p.shieldE <= 0) return 0;
   const D = DEFENSES[p.cls], perfect = p.parryW > 0, cost = m => payGuard(p, D.hit * m * thrift(p) * (perfect ? CFG.perfectMul : 1), q.own);
   if (D.k === 'flame') { cost(1); sfx('fire'); burst(); return 2; }
-  if (!isFront(p, q.x, q.y) || !(D.k === 'mirror' || D.k === 'royal' && (perfect || p.tl && p.tl.reflect && !q.reflected && Math.random() < p.tl.reflect))) return 0;
-  cost(1); sfx(perfect ? 'perfect_block' : 'block'); if (q.reflected) { burst(); return 2; }   // one reflection only
+  if (!(D.k === 'mirror' || D.k === 'royal' && (perfect || p.tl && p.tl.reflect && !q.reflected && Math.random() < p.tl.reflect))) return 0;
+  faceBlow(p, q.x - p.x, q.y - p.y); cost(1); sfx(perfect ? 'perfect_block' : 'block'); if (q.reflected) { burst(); return 2; }   // one reflection only
   sendBack(p, q, D.k === 'mirror' && perfect); return 1;
 }
 function sendBack(p, q, seek) {
   if (Legends.K(p, 'loom').length) p.loomT = 5;
   q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = p; q.team = 'p';
-  if (q.a) { const ab = Object.assign({}, q.a.ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0, leg: 0 }), k = seek ? 1.25 : 1, up = (v, i) => Math.min(ab.cap ? ab.cap[i] : CFG.directCap, Math.round(v * k)); q.a = Object.assign({}, q.a, { own: p, hit: new Set(), ab, dm: up(q.a.dm, 0), dr: up(q.a.dr, 1), U: undefined }); q.a.dir = (q.a.dir + 2) % 4 + (q.a.dir & 4); }
+  if (q.a) { const ab = Object.assign({}, q.a.ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0, leg: 0 }), k = seek ? 1.25 : 1, up = (v, i) => Math.min(ab.cap ? ab.cap[i] : CFG.directCap, Math.round(v * k)); q.a = Object.assign({}, q.a, { own: p, hit: new Set(), ab, dm: up(q.a.dm, 0), dr: up(q.a.dr, 1), U: undefined }); q.a.dir = turnDir(q.a.dir, 180); }
   else if (seek) q.dmg += 1;
   if (seek && powerOf(p) >= 5) q.home = 3;
   floatText(p.x, p.y - 14, 'REFLECT!', 2); G.fx.push({ k: 'ring', x: q.x, y: q.y, t: .35 });
@@ -160,8 +159,8 @@ function updateGuards(dt) {
   for (const p of G.players) if (p.alive && !p.escaped && p.blocking) {
     if (holds(p, 'fort')) { // the towering shield stops what flies at whoever stands behind it
       const half = powerOf(p) >= 5 ? 26 : 12;
-      for (let i = G.projs.length - 1; i >= 0; i--) { const q = G.projs[i]; if (!foreign(p, q)) continue; const rx = q.x - p.x, ry = q.y - p.y, along = rx * DX[p.dir] + ry * DY[p.dir], side = Math.abs(rx * DY[p.dir]) + Math.abs(ry * DX[p.dir]);
-        if (along < 3 || along > 20 || side > half || q.vx * DX[p.dir] + q.vy * DY[p.dir] >= 0 || !sightClear(tx(p), ty(p), tx(q), ty(q))) continue;
+      for (let i = G.projs.length - 1; i >= 0; i--) { const q = G.projs[i]; if (!foreign(p, q)) continue; const rx = q.x - p.x, ry = q.y - p.y, off = Math.hypot(rx, ry);
+        if (off < 3 || off > half + 8 || q.vx * rx + q.vy * ry >= 0 || !sightClear(tx(p), ty(p), tx(q), ty(q))) continue; faceBlow(p, rx, ry);
         if (p.tl && p.tl.reflect && !q.reflected && Math.random() < p.tl.reflect) sendBack(p, q, false); else G.projs.splice(i, 1); G.fx.push({ k: 'el', x: q.x, y: q.y, c: 5, r: 3, t: .35, d: .35 }); sfx('block'); if (!payGuard(p, DEFENSES[5].hit * .7 * thrift(p), q.own)) break; }
     }
     if (holds(p, 'flame') && !(p.gPulse > 0)) {
@@ -273,10 +272,10 @@ function legend(atk, x, y, d) {
     case 5: G.fx.push({ k: 'drop', x: X, y: Y, c, w: 'hammer', t: .3, d: .3 }); later(.3, () => { area(areaTiles(x, y, big ? 2 : 1)); wave(big ? 2 : 1); sfx('slam'); }); break;   // a spectral hammer follows
     case 6: area(areaTiles(x, y, 1)); G.fx.push({ k: 'splat', x: X, y: Y, c, w: 'skull', t: .4, d: .4 }); break;
     case 7: stay(areaTiles(x, y, big ? 2 : 1), 2, { chill: .5 }); break;                                              // acid pool
-    case 8: { const L = [[x, y], [x - DY[d], y + DX[d]], [x + DY[d], y - DX[d]]].filter(q => !solidT(q[0], q[1])); stay(L, big ? 2 : 1.2, { root: .4 }); for (const q of L) G.fx.push({ k: 'pil', x: q[0] * TS + 8, y: q[1] * TS + 8, c, w: 'root', t: 1, d: 1 }); break; }   // thorn wall
+    case 8: { const L = [[x, y], [x - Math.round(DY[d]), y + Math.round(DX[d])], [x + Math.round(DY[d]), y - Math.round(DX[d])]].filter(q => !solidT(q[0], q[1])); stay(L, big ? 2 : 1.2, { root: .4 }); for (const q of L) G.fx.push({ k: 'pil', x: q[0] * TS + 8, y: q[1] * TS + 8, c, w: 'root', t: 1, d: 1 }); break; }   // thorn wall
     case 9: sparks(big ? 8 : 4, 2); wave(1); break;                                                                   // shrapnel
     case 10: stay(areaTiles(x, y, big ? 2 : 1), 2, { chill: 1 }); for (const q of areaTiles(x, y, 1)) G.fx.push({ k: 'pil', x: q[0] * TS + 8, y: q[1] * TS + 8, c, w: 'ice', t: .6, d: .6 }); break;   // frozen ground
-    case 11: { const lx = -DY[d], ly = DX[d], L = [[x, y]]; for (const s of [1, -1]) for (let i = 1; i <= (big ? 2 : 1); i++) { const a = x + lx * s * i, b = y + ly * s * i; if (solidT(a, b)) break; L.push([a, b]); } stay(L, big ? 2 : 1.4, null, 1); break; }   // flame wall
+    case 11: { const lx = -DY[d], ly = DX[d], L = [[x, y]]; for (const s of [1, -1]) for (let i = 1; i <= (big ? 2 : 1); i++) { const a = Math.round(x + lx * s * i), b = Math.round(y + ly * s * i); if (solidT(a, b)) break; L.push([a, b]); } stay(L, big ? 2 : 1.4, null, 1); break; }   // flame wall
     case 12: { const L = areaTiles(x, y, 1); later(.3, () => { G.fx.push({ k: 'spec', x: X, y: Y, c, own: p, s: 0, t: .4, d: .4 }); again(L); sfx('swing'); }); break; }   // a shadow copy strikes again
     case 13: area(areaTiles(x, y, big ? 2 : 1), sub({ brk: 2 })); for (const [a, b] of areaTiles(x, y, 1)) for (let i = 0; i < 4; i++) strikeTile(a + DX[i], b + DY[i], { brk: 2, sd: 2 }, p); crack(run(big ? 3 : 2), 'lava'); break;   // small earthquake
     case 14: for (const e of G.enemies.slice()) if (ordinary(e) && Math.hypot(e.x - X, e.y - Y) < (big ? 3.2 : 2.2) * TS && Math.hypot(e.x - X, e.y - Y) > 12 && sightClear(x, y, tx(e), ty(e))) knockback(e, 2 * e.x - X, 2 * e.y - Y, 1); area(areaTiles(x, y, 1)); wave(big ? 2 : 1); break;   // gravity
@@ -284,7 +283,7 @@ function legend(atk, x, y, d) {
   }
 }
 // where a blow without a shot lands: the last open tile in front
-function legendSpot(p, ab) { const f = lineTiles(tx(p), ty(p), aimOf(p), Math.max(1, Math.min(2, ab.r || 1))).tiles; return f.length ? f[f.length - 1] : [tx(p), ty(p)]; }
+function legendSpot(p, ab) { const f = lineTiles(...fromOf(p, aimOf(p)), aimOf(p), Math.max(1, Math.min(2, ab.r || 1))).tiles; return f.length ? f[f.length - 1] : [tx(p), ty(p)]; }
 const isLegend = ab => ab.rank >= 4 && ab.slot === 'charged' && ab.kit !== undefined;
 // Necromancer: what falls sometimes rises as a spirit and looks for the next
 function freeSpirit(e, own) {

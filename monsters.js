@@ -281,7 +281,7 @@ function updateEnemy(e, dt) {
       else { if (e.charge && e.dashSteps > 0) { e.stun = 1.5; G.shake = .2; sfx('boom'); G.fx.push({ k: 'dust', x: e.x + DX[e.dir] * 8, y: e.y + DY[e.dir] * 8, t: .35 }); } e.charge = false; e.st = 'recover'; e.stT = e.after || .8; }
       return;
     }
-    if (tileAt(e.ttx, e.tty) === T.PIT && !B.fly && !e.phasing) { killEnemy(e, null); return; }
+    if (tileAt(e.ttx, e.tty) === T.PIT && stepOut(e)) return;
     if (e.boss && bossThink(e)) return;
     chooseStep(e);
   }

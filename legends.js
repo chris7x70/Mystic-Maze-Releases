@@ -192,7 +192,7 @@ const Legends = {
   // the floor an attack covers
   cover(p, ab) {
     const x = tx(p), y = ty(p); if (ab.g === 'melee' || ab.g === 'cleave') return frontTiles(p, ab.r, ab.g === 'cleave').tiles; if (ab.g === 'dash') return frontTiles(p, 1, false).tiles;
-    return ab.g === 'burst' ? areaTiles(x, y, ab.r) : dirsOf(p, ab).flatMap(d => lineTiles(x, y, d, ab.r).tiles);
+    return ab.g === 'burst' ? areaTiles(x, y, ab.r) : dirsOf(p, ab).flatMap(d => lineTiles(...fromOf(p, d), d, ab.r).tiles);
   },
   // what the newer trees add to a swing or a spell
   follow(p, slot, ab, atk, later) {
@@ -200,15 +200,15 @@ const Legends = {
     p.hideT = 0;
     if (ab.mp) for (const q of K('free')) if (Math.random() < q.v) { p.mana = Math.min(100, p.mana + ab.mp); floatText(p.x, p.y - 24, 'NO MANA SPENT', 2); }
     for (const q of K('wave')) {
-      const ways = ab.g === 'burst' ? [0, 1, 2, 3].map(w => [w, x + DX[w] * ab.r, y + DY[w] * ab.r]).filter(([w]) => lineTiles(x, y, w, ab.r).tiles.length === ab.r) : (L => { const e = L[L.length - 1] || [x, y]; return [[d, e[0], e[1]]]; })(lineTiles(x, y, d, ab.r).tiles), L = ways.map(([w, a, b]) => [w, lineTiles(a, b, w, q.v[0]).tiles]).filter(o => o[1].length);
+      const ways = ab.g === 'burst' ? [0, 1, 2, 3].map(w => [w, x + DX[w] * ab.r, y + DY[w] * ab.r]).filter(([w]) => lineTiles(x, y, w, ab.r).tiles.length === ab.r) : (L => { const e = L[L.length - 1] || [x, y]; return [[d, e[0], e[1]]]; })(lineTiles(...fromOf(p, d), d, ab.r).tiles), L = ways.map(([w, a, b]) => [w, lineTiles(a, b, w, q.v[0]).tiles]).filter(o => o[1].length);
       if (L.length) later(.12, () => { const a = childAtk(atk, q.v[1], { skill: 1 }); hitArea(a, L.flatMap(o => o[1]), X, Y, true); for (const [w, tiles] of L) G.fx.push({ k: 'crk', tiles, d: w, c: p.cls, w: p.cls === 4 || p.cls === 13 ? 'rock' : 'bolt', t: .6, d_: .6 }); sfx('slam'); });
     }
-    for (const q of K('echo')) for (let i = 1, L = Legends.cover(p, ab); i <= q.v.n; i++) later(.14 + .24 * i, () => {
+    for (const q of K('echo')) for (let i = 1, L = Legends.cover(p, ab), dirs = dirsOf(p, ab); i <= q.v.n; i++) later(.14 + .24 * i, () => {
       hitArea(Legends.extra(atk, q.v.part), L, X, Y, true); sign(L.slice(ab.g === 'burst' ? 0 : 1));
-      if (ab.g === 'beam') { for (const w of ab.dirs === 4 ? [0, 1, 2, 3] : [d]) G.fx.push({ k: 'bolt', tiles: lineTiles(x, y, w, ab.r).tiles, d: w, ox: x, oy: y, t: .25 }); sfx('lightning'); } else if (ab.g === 'burst') { G.fx.push({ k: 'wv', x: X, y: Y, r: ab.r, c: p.cls, t: .4, d: .4 }); sfx('slam'); } else { G.fx.push({ k: 'slash', x: X, y: Y, d, t: .24, dur: .24, w: p.weapons[0], flip: i & 1, pw: 5, len: ab.r, cls: p.cls }); sfx('swing'); }
+      if (ab.g === 'beam') { for (const w of dirs) G.fx.push({ k: 'bolt', tiles: lineTiles(x, y, w, ab.r).tiles, d: w, ox: x, oy: y, t: .25 }); sfx('lightning'); } else if (ab.g === 'burst') { G.fx.push({ k: 'wv', x: X, y: Y, r: ab.r, c: p.cls, t: .4, d: .4 }); sfx('slam'); } else { G.fx.push({ k: 'slash', x: X, y: Y, d, t: .24, dur: .24, w: p.weapons[0], flip: i & 1, pw: 5, len: ab.r, cls: p.cls }); sfx('swing'); }
     });
-    if (ab.g === 'proj') for (const q of K('spread')) { const i = RING8.indexOf(d), a = childAtk(atk, q.v.part, { skill: 1 }); for (const s of [1, 7]) shootAbility(p, a, a.ab, RING8[(i + s) % 8], x, y); }
-    for (const q of K('star')) { const a = childAtk(atk, q.v.part, { skill: 1 }), all = []; for (const w of [4, 5, 6, 7]) { const L = lineTiles(x, y, w, q.v.r || ab.r).tiles; all.push(...L); if (L.length) G.fx.push({ k: 'bolt', tiles: L, d: w, ox: x, oy: y, t: .25 }); } hitArea(a, all, X, Y, true); }
+    if (ab.g === 'proj') for (const q of K('spread')) { const a = childAtk(atk, q.v.part, { skill: 1 }); for (const s of [45, -45]) shootAbility(p, a, a.ab, turnDir(d, s), x, y); }
+    for (const q of K('star')) { const a = childAtk(atk, q.v.part, { skill: 1 }), all = []; for (const w of [45, 135, 225, 315].map(s => turnDir(d, s))) { const L = lineTiles(x, y, w, q.v.r || ab.r).tiles; all.push(...L); if (L.length) G.fx.push({ k: 'bolt', tiles: L, d: w, ox: x, oy: y, t: .25 }); } hitArea(a, all, X, Y, true); }
     for (const q of K('spin')) { const L = areaTiles(x, y, q.v.rad); later(.12, () => { hitArea(Legends.extra(atk, q.v.part), L, X, Y, true); sign(L); G.fx.push({ k: 'wv', x: X, y: Y, r: q.v.rad, c: p.cls, t: .3, d: .3 }); sfx('swing'); }); }
     for (const q of K('strike')) {
       const L = Legends.foes(p, 5.5).filter(e => sightClear(x, y, tx(e), ty(e))).sort((a, b) => Math.hypot(a.x - X, a.y - Y) - Math.hypot(b.x - X, b.y - Y)).slice(0, q.v.n).map(e => [tx(e), ty(e)]); if (!L.length || !Legends.ready(p, q.id, 3)) continue;
@@ -228,7 +228,7 @@ const Legends = {
     for (const q of K('roam')) { const f = G.fields.find(o => o.own === p && o.n === atk.n); if (f) { f.t += q.v.t; f.roam = { left: q.v.r, x, y }; } }
     for (const q of K('graft')) { p.graftT = q.v.t; p.graftV = q.v.part; if (Legends.ready(p, q.id, 15)) tileItem('heart', x, y, true); }
     for (const q of Legends.K(p, 'glyph')) {
-      if (Legends.slotOf(ab) === 'charged') { const L = lineTiles(x, y, d, ab.r).tiles, [a, b] = L[L.length - 1] || [x, y]; G.glyphs = (G.glyphs || []).filter(o => o.own !== p); G.glyphs.push({ x: a, y: b, t: 6, own: p }); }
+      if (Legends.slotOf(ab) === 'charged') { const L = lineTiles(...fromOf(p, d), d, ab.r).tiles, [a, b] = L[L.length - 1] || [x, y]; G.glyphs = (G.glyphs || []).filter(o => o.own !== p); G.glyphs.push({ x: a, y: b, t: 6, own: p }); }
       else if (ab.mp) { const o = (G.glyphs || []).find(z => z.own === p); if (o) { G.glyphs = G.glyphs.filter(z => z !== o); const a = Legends.extra(atk, q.v.part); later(.15, () => { Legends.ring(a, o.x, o.y, q.v.rad, p.cls); G.fx.push({ k: 'splat', x: o.x * TS + 8, y: o.y * TS + 8, c: p.cls, w: 'rock', t: .45, d: .45 }); sfx('slam'); }); } }
     }
     if (ab.mp && p.bankT > 0) for (const q of Legends.K(p, 'bank')) { p.bankT = 0; const a = linked(p).bank, L = Legends.around(p, q.v.n, 5); if (a) for (const o of L) { G.fx.push({ k: 'arc', x0: X, y0: Y, x1: o.x, y1: o.y, t: .25 }); strike(a, o, X, Y); } }
@@ -248,7 +248,7 @@ const Legends = {
     if (w.K && ab.slot !== 'equip' && ab.cat !== 'ult') Legends.follow(p, slot, ab, atk, later);
     if (ab.g === 'melee' && ab.slot !== 'equip' && (ab.cat === 'normal' || ab.cat === 'charged')) {
       const f = frontTiles(p, ab.r, false).tiles, tip = f[f.length - 1];
-      if ((w.reach >= 3 || ab.tip) && f.length > 1) { const L = [1, -1].map(s => [tip[0] - DY[d] * s, tip[1] + DX[d] * s]).filter(([a, b]) => !solidT(a, b)); hitArea(atk, L, p.x, p.y); if (L.length) G.fx.push({ k: 'zone', tiles: L, t: .12 }); }
+      if ((w.reach >= 3 || ab.tip) && f.length > 1) { const L = [1, -1].map(s => [Math.round(tip[0] - DY[d] * s), Math.round(tip[1] + DX[d] * s)]).filter(([a, b]) => !solidT(a, b)); hitArea(atk, L, p.x, p.y); if (L.length) G.fx.push({ k: 'zone', tiles: L, t: .12 }); }
       if (ab.cat === 'charged') {
         if (w.wave) { const L = lineTiles(tip[0], tip[1], d, w.wave[0]).tiles; if (L.length) later(.12, () => { const a = childAtk(atk, w.wave[1], { skill: 1 }); hitArea(a, L, tip[0] * TS + 8, tip[1] * TS + 8, true); G.fx.push({ k: 'crk', tiles: L, d, c: 5, w: 'bolt', t: .6, d_: .6 }); sfx('slam'); }); }
         if (w.echo) { const X = p.x, Y = p.y; later(.38, () => { hitArea(Legends.extra(atk, w.echo), f, X, Y, true); G.fx.push({ k: 'slash', x: X, y: Y, d, t: .24, dur: .24, w: 'hammer', flip: 1, pw: 5, len: ab.r, cls: 5 }, { k: 'zone', tiles: f.slice(1), t: .2 }); sfx('swing'); }); }
@@ -296,7 +296,7 @@ const Legends = {
   after(p, v, x, y) {
     Legends.give(p, v); const a = Math.floor(x / TS), b = Math.floor(y / TS);
     if (v.d) { const L = areaTiles(a, b, v.rad); hitArea(guardBlow(p, v.d, { skill: 1, kb: v.kb || 0, st: v.stun ? { stun: v.stun } : null }), L, x, y); G.fx.push({ k: 'wv', x, y, r: v.rad, c: p.cls, t: .4, d: .4 }, { k: 'zone', tiles: L, t: .2 }); sfx(v.stun ? 'poison' : 'slam'); }
-    if (v.shot) { const A_ = guardBlow(p, v.shot, { skill: 1, g: 'proj', kind: 'arrow', spd: 20, r: 9 }); shootAbility(p, A_, A_.ab, p.dir, tx(p), ty(p)); sfx('arrow'); }
+    if (v.shot) { const A_ = guardBlow(p, v.shot, { skill: 1, g: 'proj', kind: 'arrow', spd: 20, r: 9 }); shootAbility(p, A_, A_.ab, aimOf(p), ...fromOf(p, aimOf(p))); sfx('arrow'); }
     if (v.decoy) { p.hideT = v.decoy; G.wards.push({ k: 'decoy', own: p, x, y, dir: p.dir, t: v.decoy, d: v.decoy }); }
   },
   unveiled(p) { p.ambT = 3; },   // the smoke is broken by a blow

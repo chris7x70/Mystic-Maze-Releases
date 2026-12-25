@@ -59,7 +59,7 @@ const Expedition = {
   setup(G, S) {
     const p = Expedition.hero, F = p.fw, R = F.run, n = R.stage, exp = F.exp, party = Fellow.party(p), O = OBJ[S.type];
     G.stage = S; G.coop = true; G.me = 0; G.order = 0; G.dur = O.dur; G.exitOpen = false; G.haul = 0; G.killed = 0; G.zone = 0; G.stageGold = 0;
-    G.hpMul = 1 + (RISE[n] - 1) * .6 + .1 * (exp - 1) + (S.mods.includes('tough') ? .4 : 0);
+    G.hpMul = 1.3 * (1 + (RISE[n] - 1) * .6 + .1 * (exp - 1) + (S.mods.includes('tough') ? .4 : 0));   // 1.3: since auto lock-on blows land about twice as often, so monsters take more of them
     G.spdMul = 1 + Math.min(.25, .02 * (exp - 1)) + (S.mods.includes('swift') ? .2 : 0);
     G.budgetBase = Math.min(70, Math.round(30 * RISE[n]) + 3 * (exp - 1) + (S.mods.includes('swarm') ? 16 : 0));
     G.players = [];

@@ -53,10 +53,11 @@ function drawAscGround() {
   }
   for (const w of G.warns) if (w.u) { const on = calm() || Math.floor(G.time * 14) % 2; for (const [a, b] of w.tiles) { rectF(pal[on ? 2 : 1], a * TS + 1, b * TS + 1, 4, 1); rectF(pal[on ? 2 : 1], a * TS + 1, b * TS + 1, 1, 4); rectF(pal[on ? 2 : 1], a * TS + 11, b * TS + 14, 4, 1); rectF(pal[on ? 2 : 1], a * TS + 14, b * TS + 11, 1, 4); } }
   for (const f of G.fx) if (f.k === 'crk') { // what runs along the floor
-    const u = 1 - f.t / f.d_, hz = f.d % 2 === 1, far = Math.min(f.tiles.length, Math.ceil(f.tiles.length * u * 3)), fade = f.t < .2;
+    const u = 1 - f.t / f.d_, hz = f.d < 4 ? f.d % 2 === 1 : Math.abs(DX[f.d]) >= Math.abs(DY[f.d]), slant = f.d >= 4, far = Math.min(f.tiles.length, Math.ceil(f.tiles.length * u * 3)), fade = f.t < .2;
     for (let i = 0; i < far; i++) { const [a, b] = f.tiles[i], X = a * TS + 8, Y = b * TS + 8, j = ((a * 7 + b * 11) % 5) - 2, up = Math.max(0, 1 - Math.abs(u * f.tiles.length * 2.4 - i) / 3);
+      if (slant) { const [pa, pb] = i ? f.tiles[i - 1] : [a - DX[f.d], b - DY[f.d]], X0 = i ? pa * TS + 8 + (((pa * 7 + pb * 11) % 5) - 2) : X - DX[f.d] * 10, Y0 = i ? pb * TS + 8 : Y - DY[f.d] * 10, lt = f.w === 'light'; pxLine(X0, Y0, X + j, Y, pal[lt ? 1 : 0], lt ? 6 : 4); pxLine(X0, Y0, X + j, Y, fade ? pal[1] : pal[2], lt ? 3 : 2); if (lt) continue; }
       if (f.w === 'light') { rectF(pal[2], hz ? X - 8 : X - 1, hz ? Y - 1 : Y - 8, hz ? 16 : 3, hz ? 3 : 16); rectF(pal[1], hz ? X - 8 : X - 4, hz ? Y - 4 : Y - 8, hz ? 16 : 1, hz ? 1 : 16); rectF(pal[1], hz ? X - 8 : X + 4, hz ? Y + 4 : Y - 8, hz ? 16 : 1, hz ? 1 : 16); continue; }
-      const col = fade ? pal[1] : pal[2]; if (hz) { pxLine(X - 8, Y + (i % 2 ? 3 : -3), X, Y + j, pal[0], 4); pxLine(X, Y + j, X + 8, Y + (i % 2 ? -3 : 3), pal[0], 4); pxLine(X - 8, Y + (i % 2 ? 3 : -3), X, Y + j, col, 2); pxLine(X, Y + j, X + 8, Y + (i % 2 ? -3 : 3), col, 2); } else { pxLine(X + (i % 2 ? 3 : -3), Y - 8, X + j, Y, pal[0], 4); pxLine(X + j, Y, X + (i % 2 ? -3 : 3), Y + 8, pal[0], 4); pxLine(X + (i % 2 ? 3 : -3), Y - 8, X + j, Y, col, 2); pxLine(X + j, Y, X + (i % 2 ? -3 : 3), Y + 8, col, 2); }
+      const col = fade ? pal[1] : pal[2]; if (slant) { /* drawn above */ } else if (hz) { pxLine(X - 8, Y + (i % 2 ? 3 : -3), X, Y + j, pal[0], 4); pxLine(X, Y + j, X + 8, Y + (i % 2 ? -3 : 3), pal[0], 4); pxLine(X - 8, Y + (i % 2 ? 3 : -3), X, Y + j, col, 2); pxLine(X, Y + j, X + 8, Y + (i % 2 ? -3 : 3), col, 2); } else { pxLine(X + (i % 2 ? 3 : -3), Y - 8, X + j, Y, pal[0], 4); pxLine(X + j, Y, X + (i % 2 ? -3 : 3), Y + 8, pal[0], 4); pxLine(X + (i % 2 ? 3 : -3), Y - 8, X + j, Y, col, 2); pxLine(X + j, Y, X + (i % 2 ? -3 : 3), Y + 8, col, 2); }
       if (up > 0) { const h = Math.round(14 * up); if (f.w === 'ice') { for (const s of [-4, 1, 5]) { rectF(pal[1], X + s - 1, Y + 6 - h + Math.abs(s), 3, h - Math.abs(s) + 1); rectF(pal[2], X + s, Y + 3 - h + Math.abs(s), 1, h); } } else if (f.w === 'root') { for (const s of [-4, 3]) { rectF(pal[1], X + s, Y + 5 - h, 3, h); rectF(pal[2], X + s, Y + 5 - h, 1, h); rectF(pal[2], X + s + (s < 0 ? -2 : 3), Y + 6 - h, 2, 1); } } else if (f.w === 'soul') { rectF(pal[1], X - 3, Y + 6 - h * 1.5, 6, h * 1.5); rectF(pal[2], X - 1, Y + 3 - h * 1.5, 2, h * 1.5); } else { rectF(pal[1], X - 5, Y + 2 - h * .6, 5, 5); rectF(pal[2], X - 4, Y + 1 - h * .6, 3, 2); rectF(pal[1], X + 2, Y + 4 - h, 4, 4); rectF(pal[2], X + 3, Y + 3 - h, 2, 1); } }
     }
   }
@@ -142,7 +143,7 @@ function drawGuard(p, front) {
     else if (g.k === 'quick' && !front) for (let i = 1; i < 5; i++) rectF(pal[i % 2 + 1], x - DX[p.dir] * (6 + i * 5) - 3 + i % 3 * 2, y - DY[p.dir] * (6 + i * 5) - 4 + i % 3 * 4, DX[p.dir] ? 7 : 1, DX[p.dir] ? 1 : 7);
   }
   if (!held) return;
-  const d = p.dir, side = (o, q) => [x + DX[d] * o - DY[d] * q, y - 2 + DY[d] * o + DX[d] * q];
+  const ad = aimOf(p), d = faceOf(ad), ux = DX[ad] * DSP[ad], uy = DY[ad] * DSP[ad], side = (o, q) => [x + ux * o - uy * q, y - 2 + uy * o + ux * q];   // the shield stands square to the foe, at any angle
   if (D.k === 'arcane') { orbit(20, 14, 2, (a, b, q, i) => rectF(pal[i % 3 ? 1 : 2], a - 1, b - 1, 3, 2)); if (r >= 5 && front) { const a = Math.floor(t * 10) * 2.1; pxLine(x + Math.cos(a) * 14, y + Math.sin(a) * 11, x + Math.cos(a + .9) * 14, y + Math.sin(a + .9) * 11, pal[2], 1); } }
   else if (D.k === 'flame') orbit(r >= 5 ? 9 : 7, 14, 6, (a, b, q, i) => { const h = 4 + (i + Math.floor(t * 12)) % 3; rectF(pal[1], a - 2, b - h, 5, h + 2); rectF(pal[2], a - 1, b - h + 2, 3, h); });
   else if (D.k === 'soul') { const n = 4 + Math.round((p.gSoul || 0) / 5); orbit(n, 13, 3, (a, b) => { rectF(pal[2], a - 1, b - 2, 3, 3); rectF(pal[1], a, b + 1, 1, 3); }); }
@@ -152,7 +153,8 @@ function drawGuard(p, front) {
     const back = d === 0; if (front === back) return; const half = D.k === 'fort' ? (r >= 5 ? 26 : 13) : D.k === 'mirror' ? 9 : 9;
     if (D.k === 'mirror') { for (let q = -half; q <= half; q += 2) { const [a, b] = side(13 - q * q * .05, q), on = (Math.floor(t * 14) * 2 + q) % 9 < 2; rectF(on ? pal[2] : pal[1], a - 1, b - 1, 3, 3); } return; }
     for (let q = -half; q <= half; q++) { const edge = Math.abs(q) > 8, [a, b] = side(edge ? 13 : 12, q); if (edge) { if ((q + Math.floor(t * 8)) % 3) rectF(pal[(q & 1) + 1], a - 1, b - 2, 2, 4); } }
-    const tall = D.k === 'fort' ? 9 : 7; for (let q = -tall; q <= tall; q++) { const [a, b] = side(12, q); rectF(pal[Math.abs(q) === tall ? 1 : 2], a - (DX[d] ? 2 : 1), b - (DY[d] ? 2 : 1), DX[d] ? 5 : 2, DY[d] ? 5 : 2); } const [a, b] = side(12, 0); rectF(pal[0], a - (DX[d] ? 1 : 4), b - (DY[d] ? 1 : 4), DX[d] ? 3 : 8, DY[d] ? 3 : 8); rectF(pal[2], a - 1, b - 1, 2, 2);
+    const tall = D.k === 'fort' ? 9 : 7, slant = Math.min(Math.abs(ux), Math.abs(uy)) > .2; if (slant) { const [a0, b0] = side(12, -tall), [a1, b1] = side(12, tall), [c0, e0] = side(14, -tall + 1), [c1, e1] = side(14, tall - 1), [m, n] = side(13, 0); pxLine(a0, b0, a1, b1, pal[1], 4); pxLine(c0, e0, c1, e1, pal[2], 3); rectF(pal[0], m - 2, n - 2, 5, 5); rectF(pal[2], m - 1, n - 1, 3, 3); return; }
+    for (let q = -tall; q <= tall; q++) { const [a, b] = side(12, q); rectF(pal[Math.abs(q) === tall ? 1 : 2], a - (DX[d] ? 2 : 1), b - (DY[d] ? 2 : 1), DX[d] ? 5 : 2, DY[d] ? 5 : 2); } const [a, b] = side(12, 0); rectF(pal[0], a - (DX[d] ? 1 : 4), b - (DY[d] ? 1 : 4), DX[d] ? 3 : 8, DY[d] ? 3 : 8); rectF(pal[2], a - 1, b - 1, 2, 2);
   }
 }
 // at full power the element itself gathers around a warrior: a small Awakening

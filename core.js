@@ -5,14 +5,27 @@ let MW = AW, MH = AH;                            // the size of the maze being p
 function setDims(w, h) { MW = w; MH = h; }
 let SW = VW;   // how wide the picture is: wider than the arena only while two players share the screen
 let HUDH = 32, VH = AH * TS + HUDH, OY = HUDH;   // the HUD layout (hud.js) can make the screen taller while a match is on
-// directions 0..3 = up, right, down, left (facing, movement, sprites); 4..7 = up-right, down-right, down-left, up-left (aim only)
+// directions 0..3 = up, right, down, left (facing, movement, sprites); 4..7 = up-right, down-right, down-left, up-left (aim only); 8 and up: any angle (below)
 const DX = [0, 1, 0, -1, 1, 1, -1, -1], DY = [-1, 0, 1, 0, -1, 1, 1, -1];
 const DSP = [1, 1, 1, 1, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2];          // unit length of each direction
 const DCOMP = [null, null, null, null, [0, 1], [2, 1], [2, 3], [0, 3]];                        // the two cardinal sides of each diagonal
 const OCT8 = [0, 4, 1, 5, 2, 6, 3, 7];                                                         // clockwise from up -> direction index
 function octOf(dx, dy) { const k = Math.round(Math.atan2(dx, -dy) / (Math.PI / 4)); return OCT8[((k % 8) + 8) % 8]; }
-// where a warrior's attacks go: the 8-way aim, as long as it still agrees with the way they face
+// where a warrior's attacks go: the exact aim, as long as it still agrees with the way they face
 function aimOf(p) { const a = p.aim; return a !== undefined && a >= 4 && DCOMP[a].includes(p.dir) ? a : p.dir; }
+// directions 8..367: every whole degree, clockwise from up. DX/DY keep the longer side at 1, DSP makes them unit length, exactly as for the eight above
+for (let k = 0; k < 360; k++) { const x = Math.sin(k * Math.PI / 180), y = -Math.cos(k * Math.PI / 180), m = Math.max(Math.abs(x), Math.abs(y)); DX.push(x / m); DY.push(y / m); DSP.push(m); DCOMP.push([y < 0 ? 0 : 2, x >= 0 ? 1 : 3]); }
+const degOf = d => d < 4 ? d * 90 : d < 8 ? 45 + (d - 4) * 90 : d - 8;
+const dirOfDeg = a => { a = ((Math.round(a) % 360) + 360) % 360; return a % 45 === 0 ? OCT8[a / 45] : 8 + a; };
+const degTo = (dx, dy) => Math.atan2(dx, -dy) * 180 / Math.PI;
+const turnDir = (d, by) => dirOfDeg(degOf(d) + by);
+const near8 = d => d < 8 ? d : OCT8[Math.round((d - 8) / 45) % 8];                              // the nearest of the eight
+const faceOf = d => d < 4 ? d : Math.abs(DX[d]) >= Math.abs(DY[d]) ? (DX[d] > 0 ? 1 : 3) : (DY[d] > 0 ? 2 : 0);   // which way a warrior looks while aiming there
+// straight at a spot. Only a truly level or upright line becomes one of the four; anything else keeps its own angle
+const dirTo360 = (dx, dy) => Math.abs(dy) < 1.5 ? (dx > 0 ? 1 : 3) : Math.abs(dx) < 1.5 ? (dy > 0 ? 2 : 0) : 8 + ((Math.round(degTo(dx, dy)) % 360) + 360) % 360;
+// the stick: any angle, resting gently on the four main ways and the diagonals so a corridor is easy to shoot down
+function stickDir(mx, my) { const a = degTo(mx, my), n = Math.round(a / 45), off = Math.abs(a - n * 45); return off <= (n % 2 ? 7 : 11) ? dirOfDeg(n * 45) : dirOfDeg(a); }
+function setAim(p, d) { p.aim = d; if (d < 4) p.dir = d; else if (!DCOMP[d].includes(p.dir) || Math.min(Math.abs(DX[d]), Math.abs(DY[d])) < .7) p.dir = faceOf(d); }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 function mulberry32(a) {

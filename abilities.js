@@ -4,7 +4,7 @@
 // Geometry (g): melee cleave beam proj burst throw field dash mines chain summon
 const CFG = {
   hp: 100, mana: 100, guard: 100, manaRegen: 2, guardRegen: 15, guardDelay: 1, hitGrace: .25,
-  chargeSlow: .65, perfectWindow: .15, perfectMul: .25, ccResist: 1.5,
+  chargeSlow: .65, perfectWindow: .15, perfectMul: .25, guardBack: 1.25, ccResist: 1.5,
   stanceCost: .45, stanceRed: .65, guardMul: { normal: 1, charged: 1.5, magic: 1.75, ult: 2.5 },
   directCap: 40,
   awCap: { aNormal: 40, aCharged: 65, aMagic: 55, ult: 80 },   // awakened damage limits per activation

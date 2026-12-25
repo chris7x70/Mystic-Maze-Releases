@@ -11,6 +11,14 @@ function preyPic(n, pal, line, f) {
   if (S.mark) { const y = { fangs: 9, shell: 8, orb: 1, moon: 2, wings: 5, rays: 0, plates: 4 }[S.mark] || 0; for (const [x, z] of [[1, 0], [-1, 0], [0, 1]]) { q.save(); q.translate(x, z); sprMark(q, HUNTMARK[S.mark], y, pal[0], pal[0]); q.restore(); } sprMark(q, HUNTMARK[S.mark], y, pal[2], pal[1]); }
   preyPics.set(key, s); return s;
 }
+// a band of light running across the body, eight steps from corner to corner: cut to the shape of the monster itself
+const sheenPics = new Map();
+function sheenPic(n, pal, f, k) {
+  const key = n + '|' + pal[2] + f + k; let s = sheenPics.get(key); if (s) return s; if (sheenPics.size > 400) sheenPics.clear(); s = document.createElement('canvas'); s.width = s.height = 18; const q = s.getContext('2d'); q.drawImage(preyPic(n, pal, pal[2], f), 0, 0); const d = q.getImageData(0, 0, 18, 18), o = d.data, at = k * 5 - 2, [r, g, b] = [1, 3, 5].map(i => parseInt(pal[2].substr(i, 2), 16));
+  for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) { const i = (y * 18 + x) * 4, e = Math.abs(x + y - at); if (!o[i + 3] || e > 3) { o[i + 3] = 0; continue; } const w = e < 2; o[i] = w ? 255 : r; o[i + 1] = w ? 255 : g; o[i + 2] = w ? 255 : b; } q.putImageData(d, 0, 0); sheenPics.set(key, s); return s;
+}
+// a twinkle: opens from a point to a star with long arms and closes again. u 0..1
+function twinkle(x, y, u, big, pal) { const s = Math.sin(u * 3.1416), L = Math.round(s * (big ? 5 : 3)); if (L < 1) { if (s > .2) rectF(pal[2], x, y, 1, 1); return; } rectF(pal[2], x - L, y, L * 2 + 1, 1); rectF(pal[2], x, y - L, 1, L * 2 + 1); if (L > 1) { rectF('#ffffff', x - 1, y, 3, 1); rectF('#ffffff', x, y - 1, 1, 3); if (big && L > 3) for (const a of [-1, 1]) for (const b of [-1, 1]) rectF(pal[2], x + a * 2, y + b * 2, 1, 1); } }
 // 26 by 26. One: its emblem in the heart. Two: both emblems circling. Three or more: small stars together. Dark flecks in the rim: ordinary monsters came along
 function gemPic(sp, ord, pal) {
   const key = sp.join('.') + '|' + Math.min(6, ord) + pal.join(); let s = gemPics.get(key); if (s) return s; if (gemPics.size > 160) gemPics.clear(); s = document.createElement('canvas'); s.width = s.height = 26; const q = s.getContext('2d'), r = (c, x, y, w, h) => { q.fillStyle = pal[c]; q.fillRect(x, y, w, h); };
@@ -33,7 +41,7 @@ Object.assign(Hunter, {
   ground() {
     const H = G.hunt, pal = G.pal, me = G.players[G.me || 0], on = Realms.still() ? 1 : Math.floor(G.time * 6) % 2;
     if (!G.over && me && me.alive && me.aimT > 0 && !(G.follow !== undefined && G.follow !== (G.me || 0))) {
-      const q = Hunter.path(me, aimOf(me), Hunter.reach(me)), l = Math.hypot(q.x - me.x, q.y - me.y); for (let i = 10; i < l; i += 7) { const X = Math.round(me.x + (q.x - me.x) * i / l), Y = Math.round(me.y + (q.y - me.y) * i / l); rectF(pal[0], X - 2, Y - 2, 4, 4); rectF(pal[2], X - 1, Y - 1, 2, 2); }
+      const q = Hunter.path(me, aimOf(me), Hunter.throwFar(me)), l = Math.hypot(q.x - me.x, q.y - me.y); for (let i = 10; i < l; i += 7) { const X = Math.round(me.x + (q.x - me.x) * i / l), Y = Math.round(me.y + (q.y - me.y) * i / l); rectF(pal[0], X - 2, Y - 2, 4, 4); rectF(pal[2], X - 1, Y - 1, 2, 2); }
       Hunter.ring(q.x, q.y, HUNT.radius, pal[2], true); const X = Math.round(q.x), Y = Math.round(q.y); rectF(pal[2], X - 5, Y - 1, 4, 2); rectF(pal[2], X + 1, Y - 1, 4, 2); rectF(pal[2], X - 1, Y - 5, 2, 4); rectF(pal[2], X - 1, Y + 1, 2, 4);
     }
     for (const t of H.throws) { Hunter.ring(t.x, t.y, HUNT.radius, G.pcolors ? PCOL[t.p] : pal[2], false); }
@@ -55,10 +63,12 @@ Object.assign(Hunter, {
   drawPrey(e) {
     const S = SPECIES[e.my], pal = G.pal, still = Realms.still(), low = Hunter.ready(e), big = S.rare === 3, on = still ? 1 : Math.floor(G.time * (low ? 7 : 2.5)) % 2;
     if (e.tele && e.st === 'warn') for (const [a, b] of e.tele) { rectF(pal[1], a * TS, b * TS, TS, 1); rectF(pal[1], a * TS, b * TS + 15, TS, 1); rectF(pal[1], a * TS, b * TS, 1, TS); rectF(pal[1], a * TS + 15, b * TS, 1, TS); if (Math.floor(G.time * 14) % 2) rectF(pal[1], a * TS + 3, b * TS + 3, 10, 10); }
-    let P = pal; if (e.flash > 0) P = [pal[2], pal[0], pal[1]]; else if (e.frz > 0) P = [pal[0], pal[2], pal[2]]; const z = big ? 27 : 18, bob = BEST[S.base].fly && !still ? Math.round(Math.sin(G.time * 8 + e.x)) : 0, x = Math.round(e.x), y = Math.round(e.y) - (big ? 5 : 1) + bob, pic = preyPic(e.my, P, pal[on ? 2 : 1], e.f || 0), sh = e.st === 'warn' ? Math.floor(G.time * 30) % 2 : 0;
-    if (e.dir === 3) { ctx.save(); ctx.translate(x + (z >> 1), y - (z >> 1)); ctx.scale(-1, 1); ctx.drawImage(pic, 0, 0, z, z); ctx.restore(); } else ctx.drawImage(pic, x - (z >> 1) + sh, y - (z >> 1), z, z);
+    let P = pal; if (e.flash > 0) P = [pal[2], pal[0], pal[1]]; else if (e.frz > 0) P = [pal[0], pal[2], pal[2]]; const z = big ? 27 : 18, bob = BEST[S.base].fly && !still ? Math.round(Math.sin(G.time * 8 + e.x)) : 0, x = Math.round(e.x), y = Math.round(e.y) - (big ? 5 : 1) + bob, pic = preyPic(e.my, P, still || paled() ? pal[2] : pal[2], e.f || 0), sh = e.st === 'warn' ? Math.floor(G.time * 30) % 2 : 0;
+    const seed = (e.mid || 0) * 1.7 + e.my, put = q => { if (e.dir === 3) { ctx.save(); ctx.translate(x + (z >> 1), y - (z >> 1)); ctx.scale(-1, 1); ctx.drawImage(q, 0, 0, z, z); ctx.restore(); } else ctx.drawImage(q, x - (z >> 1) + sh, y - (z >> 1), z, z); };
+    if (S.rare >= 1) { const m = S.rare >= 3 ? 22 : S.rare === 2 ? 16 : 10, R = z * .72 + (still ? 0 : Math.sin(G.time * 3 + seed) * 1.5); for (let i = 0; i < m; i++) { const a = i * 6.2832 / m - (still ? 0 : G.time * .9), out = S.rare >= 2 && i % 2 ? 3 : 0; rectF(pal[i % 3 ? 1 : 2], Math.round(x + Math.cos(a) * (R + out)), Math.round(y + Math.sin(a) * (R + out) * .86), out ? 1 : 2, out ? 1 : 2); } }   // a halo, for the uncommon and up
+    put(pic); if (!still && !paled()) { const k = Math.floor((G.time * (.75 + S.rare * .12) + seed) % 1 * 14); if (k < 8 && !(e.flash > 0)) put(sheenPic(e.my, pal, e.f || 0, k)); }
     if (e.brace > 0) { const r = (z >> 1) + 3; rectF(pal[2], x - r, y - 5, 2, 10); rectF(pal[2], x + r - 2, y - 5, 2, 10); rectF(pal[2], x - 5, y - r, 10, 2); }
-    const n = S.rare + 2; for (let i = 0; i < n; i++) { const a = i * 6.283 / n + (still ? 0 : G.time * 1.3), X = Math.round(x + Math.cos(a) * (z * .62)), Y = Math.round(y + Math.sin(a) * z * .5), t = still ? 0 : Math.floor(G.time * 5 + i * 1.7) % 3; if (t === 0) { rectF(pal[2], X - 1, Y, 3, 1); rectF(pal[2], X, Y - 1, 1, 3); } else if (t === 1) rectF(pal[2], X, Y, 1, 1); }   // small stars, more of them for rarer kinds
+    const n = S.rare * 2 + (paled() ? 3 : 5); for (let i = 0; i < n; i++) { const T_ = still ? .5 : G.time * (.9 + i % 3 * .22) + i * .618 + seed, cyc = Math.floor(T_), a = (cyc * 2.4 + i * 1.9 + seed) % 6.283, R = z * (.46 + ((cyc * 7 + i * 3) % 5) * .07); twinkle(Math.round(x + Math.cos(a) * R), Math.round(y + Math.sin(a) * R * .9), still ? .5 : T_ % 1, i % 3 === 0, pal); }   // stars opening and closing all over it, more of them for rarer kinds
     const top = y - (z >> 1) - 5, w = big ? 26 : 16; if (e.hp < e.maxhp) { rectF(pal[0], x - w / 2 - 1, top - 1, w + 2, 5); rectF(pal[low ? 2 : 1], x - w / 2, top, Math.max(1, Math.round(w * e.hp / e.maxhp)), 3); rectF(pal[2], x, top - 1, 1, 5); }   // the tick is the threshold
     if (low) { const Y = top - 9 - (still ? 0 : on); Hunter.mini(x, Y, pal[2]); const r = (z >> 1) + 2; for (const a of [-1, 1]) for (const b of [-1, 1]) { rectF(pal[2], x + a * r - (a > 0 ? 4 : 0), y + b * r, 5, 1); rectF(pal[2], x + a * r, y + b * r - (b > 0 ? 4 : 0), 1, 5); } }
     else if (e.st === 'warn') { rectF(pal[2], x - 1, top - 9, 3, 4); rectF(pal[2], x - 1, top - 4, 3, 2); }

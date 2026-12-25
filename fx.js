@@ -99,6 +99,18 @@ const FX = (() => {
     else if (o === 'bubble') emit(q.x, q.y, rr(-3, 3), rr(-12, -6), rr(.5, .9), { c: 2, s: 2 });
     else emit(q.x, q.y, rr(-12, 12), rr(-12, 12), rr(.15, .35), { c: 2 });
   }
+  // Mystic creatures shed light the way treasure does when a magnet pulls it: glints streaming off them and rising, more when they run, and now and then a ring of light
+  const shine = new WeakMap(); let still_ = false;
+  function mystics(dt, cam, now) {
+    const G = st.g, L = G.enemies.filter(e => e.my !== undefined && e.st !== 'dormant' && e.x > cam.x - 20 && e.x < cam.x + cam.w + 20 && e.y > cam.y - 20 && e.y < cam.y + cam.h + 20); if (!L.length) return;
+    still_ = typeof calm === 'function' && calm(); const share = Math.min(1, 7 / L.length);
+    for (const e of L) {
+      const rare = SPECIES[e.my].rare, m = shine.get(e) || { x: e.x, y: e.y, t: now + rnd() * 1500 }, vx = dt ? (e.x - m.x) / dt : 0, vy = dt ? (e.y - m.y) / dt : 0, run = Math.min(1, Math.hypot(vx, vy) / 40);
+      let n = (30 + rare * 14 + run * 34) * (.35 + st.P) * share * dt * (still_ ? .4 : 1); while (n > 0) { if (n < 1 && rnd() > n) break; n--; const a = rnd() * 6.283, r = rr(2, 9 + (rare === 3 ? 4 : 0)), s = rr(6, 24); emit(e.x + Math.cos(a) * r, e.y - 2 + Math.sin(a) * r, Math.cos(a) * s - vx * .25, Math.sin(a) * s - 14 - vy * .25, rr(.35, .8), { c: 2, blink: rnd() < .7 ? 1 : 0, s: rnd() < .22 ? 2 : 1 }); }
+      if (now > m.t && !still_) { m.t = now + 1500 - rare * 180 + rnd() * 500; ring(e.x, e.y - 1, 10 + rare * 4, 34 + rare * 6, { c: 2, l: .55, drag: 1.6, blink: 1 }); addPulse(e.x, e.y, 46 + rare * 12, .5); }
+      m.x = e.x; m.y = e.y; shine.set(e, m);
+    }
+  }
   function watch(now, dt) {
     const G = st.g, F = st.F;
     // effects the game just created
@@ -166,6 +178,7 @@ const FX = (() => {
       if (p.aw) { const pu = .85 + .15 * Math.sin(tm * 9); addL(p.x, p.y, 100 * pu, pal[2], 1 * flash + .2, V.S ? visPoly(p.x, p.y, 100) : null); }
       else if (!unseen(p) || p === G.players[G.me || 0]) { const r = powerOf(p), R = 46 + r * 5; addL(p.x, p.y, R, pal[2], .5 + r * .05, V.S ? visPoly(p.x, p.y, R) : null); }   // brighter with every rank
     }
+    if (G.hunt) for (const e of G.enemies) if (e.my !== undefined && inView(e.x, e.y, 80)) { const r = SPECIES[e.my].rare, w = Math.sin(tm * (Hunter.ready(e) ? 8 : 3.2) + e.my * 1.3); addL(e.x, e.y, 50 + r * 12 + w * 6, pal[r > 1 ? 2 : 1], .55 + w * .12); }   // a wide breathing glow, soft enough that the creature itself stays clear
     for (const q of G.projs) if (inView(q.x, q.y, 50)) { const big = q.kind === 'fire' || q.kind === 'ball' || q.kind === 'bolt' || q.kind === 'cannon' ? 1 : 0; addL(q.x, q.y, big ? 52 : 34, pal[2], .85); }
     for (const f of G.fx) {
       if (f.k === 'boom') addL(f.x, f.y, 62, pal[2], Math.min(1, f.t / .2) * flash);
@@ -194,7 +207,6 @@ const FX = (() => {
     if (G.seals && G.seals.exit) addL(G.seals.exit.x * TS + 8, G.seals.exit.y * TS + 8, 70 + 6 * Math.sin(tm * 6), pal[2], .95);
     for (const e of G.enemies) {
       if (e.portal && inView(e.x, e.y, 70)) { addL(e.x, e.y, 54 + 5 * Math.sin(tm * 4), pal[2], .8); if (rnd() < .5 * st.P * 2) { const a = tm * 5 + rnd() * 6.28, r = rr(6, 14); emit(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, -Math.sin(a) * 12, Math.cos(a) * 12, rr(.4, .8), { c: 2 }); } }
-      else if (e.my !== undefined && inView(e.x, e.y, 60)) { const r = SPECIES[e.my].rare; addL(e.x, e.y, 26 + r * 9 + (Hunter.ready(e) ? 4 * Math.sin(tm * 8) : 0), pal[2], Hunter.ready(e) ? .8 : .5); }
       else if ((e.guardian || e.boss) && inView(e.x, e.y, 90)) addL(e.x, e.y, 72 + (e.move ? 14 : 0), pal[2], (e.move ? .95 : .55) * (e.move ? flash : 1));
     }
     for (const tr of G.W.traps) if ((tr.type === 'spike' || tr.type === 'vent') && (tr.s === 'warning' || tr.s === 'active') && inView(tr.x * TS, tr.y * TS, 40)) addL(tr.x * TS + 8, tr.y * TS + 8, tr.s === 'active' ? 38 : 22 + 14 * Math.min(1, (tm * 3) % 1), pal[2], tr.s === 'active' ? .8 : .5);
@@ -237,7 +249,7 @@ const FX = (() => {
       if (!st.ready) { st.ready = true; setupTorches(G_); tver++; prev = { items: new Map(), enemies: new Set(), hp: [], chests: [], t: null }; pulses.length = 0; SEEN.clear(); for (const p of pool) p.on = 0; lastT = t0; st.tier = 0; st.cost = 0; st.over = 0; }
       const dt = Math.min(.05, Math.max(0, (t0 - lastT) / 1000)); lastT = t0; const paused = U.screen === 'pause';
       const V = lvl(); st.P = V.P; st.F = V.F; st.L = V.L;
-      if (!paused) { for (const p of pulses) p.t += dt; watch(t0, dt); for (const q of G_.projs) trail(q, dt, t0); for (const p of G_.players) if (p.aw && p.alive) { if (rnd() < .9 * V.P * 2.5) emit(p.x + rr(-6, 6), p.y + rr(-4, 8), rr(-6, 6), rr(-26, -10), rr(.5, 1), { c: rnd() < .5 ? 2 : 1, blink: 1 }); } ambient(dt, cam); }
+      if (!paused) { for (const p of pulses) p.t += dt; watch(t0, dt); for (const q of G_.projs) trail(q, dt, t0); for (const p of G_.players) if (p.aw && p.alive) { if (rnd() < .9 * V.P * 2.5) emit(p.x + rr(-6, 6), p.y + rr(-4, 8), rr(-6, 6), rr(-26, -10), rr(.5, 1), { c: rnd() < .5 ? 2 : 1, blink: 1 }); } ambient(dt, cam); if (G_.hunt) mystics(dt, cam, t0); }
       if (V.L > 0) { gather(t0, cam, V); light(c, V, cam); }
       if (V.P > 0 || live) parts(c, paused ? 0 : dt);
     } catch (e) { st.errors++; if (st.errors === 1) console.warn('FX', e.message); }

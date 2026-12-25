@@ -3,7 +3,7 @@
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 cv.width = VW; cv.height = VH;
-const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1, skin: 'universal', lock: 1, dnum: 1 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
+const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1, skin: 'universal', alock: 1, dnum: 1 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
   if (window.Skin && Skin.place()) { crtFit(); return; }
@@ -160,7 +160,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
     if (tr.type === 'spike') c.drawImage(S('spike', { v, s: tr.s === 'recover' ? 'dormant' : tr.s, f: fl }), X, Y);
     else if (tr.type === 'vent') c.drawImage(S('vent', { v, s: tr.s === 'recover' ? 'dormant' : tr.s, f: fl }), X, Y);
     else if (tr.type === 'arrow') c.drawImage(S('arrowt', { d: tr.dir, s: tr.s, f: fl }), X, Y);
-    else if (tr.type === 'fall') { if (tr.s !== 'gone') c.drawImage(S('fall', { v, s: tr.s }), X, Y); }
+    else if (tr.type === 'fall') { if (tr.s !== 'gone') c.drawImage(S('fall', { v, s: tr.s }), X + (tr.s === 'cracking' && !Realms.still() ? Math.floor(G.time * 30) % 2 : 0), Y); else if (tr.t < HOLE_END) c.drawImage(tr.t < HOLE_END / 2 ? S('fall', { v, s: 'cracking' }) : S('pit', { c: 1 }), X, Y); }   // it closes from the edges, and is a crack once more
     else if (tr.type === 'gate') { const h = !(solidT(tr.x - 1, tr.y) && solidT(tr.x + 1, tr.y)); c.drawImage(S('gate', { s: G.t[idx(tr.x, tr.y)] === T.GATEC ? 'closed' : tr.s === 'warning' ? 'warning' : 'open', h, f: fl }), X, Y); }
   }
   for (const ch of G.W.chests) if (see(ch.x, ch.y)) c.drawImage(S('chest', { s: ch.state === 0 ? 0 : 2 }), ch.x * TS, ch.y * TS);
@@ -189,8 +189,13 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   for (const e of ents) e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
   for (const q of G.projs) drawProj(q);
-  // Battle Lock reticle: four small corners around the foe you are facing
-  if ((DISP.lock || G.lockPin) && G.lockT && G.time < (G.lockV || 0) && (G.lockT.hp > 0 || G.lockT.alive)) { const e = G.lockT, r = (e.hw || 5) + 4 + (fl ? 1 : 0), X = Math.round(e.x), Y = Math.round(e.y), col = pal[2]; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hx = X + sx * r - (sx > 0 ? 4 : 0), vy = Y + sy * r - (sy > 0 ? 4 : 0); rectF(pal[0], hx - 1, Y + sy * r - 1 + (sy > 0 ? 0 : 0), 7, 4); rectF(pal[0], X + sx * r - 1, vy - 1, 4, 7); rectF(col, hx, Y + sy * r - (sy > 0 ? 1 : 0), 5, 2); rectF(col, X + sx * r - (sx > 0 ? 1 : 0), vy, 2, 5); } }
+  // auto lock-on: brackets around the foe your next blow goes to; a pinned one gets a mark overhead as well
+  { const me = G.players[G.follow !== undefined ? G.follow : G.me || 0], L = me && !me.ai && me.alive && lockOf(me), e = L && lockOn(me) && G.time < L.v && standing(L.tg) ? L.tg : null;
+    if (e) {
+      const hot = me.aimLock || L.pin === e, still = Realms.still(), r = (e.hw || 5) + 5 + (still || hot ? 0 : fl) + (e.sz >= 2 || e.boss || e.guardian ? 3 : 0), X = Math.round(e.x), Y = Math.round(e.y) - 1, n = hot ? 6 : 4;
+      for (const pass of [0, 1]) for (const a of [-1, 1]) for (const b of [-1, 1]) { const g = pass ? 0 : 1, col = pass ? pal[2] : pal[0], cx = X + a * r, cy = Y + b * r; rectF(col, (a > 0 ? cx - n + 1 : cx) - g, cy - (b > 0 ? 1 : 0) - g, n + g * 2, 2 + g * 2); rectF(col, cx - (a > 0 ? 1 : 0) - g, (b > 0 ? cy - n + 1 : cy) - g, 2 + g * 2, n + g * 2); }
+      if (L.pin === e) for (let k = 0; k < 4; k++) { rectF(pal[0], X - 4 + k, Y - r - 9 + k, 9 - k * 2, 2); rectF(pal[2], X - 3 + k, Y - r - 9 + k, 7 - k * 2, 1); }
+    } }
   for (const f of G.fx) if (f.k === 'mirage') Hunter.mirage(f); else drawFx(f); if (G.hunt) Hunter.air();
   if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh });
   c.restore();
@@ -214,10 +219,10 @@ function pxLine(x0, y0, x1, y1, col, th) { const n = Math.max(Math.abs(x1 - x0),
 function drawHeld(p) {
   const pal = G.pal, wid = p.weapons[p.wi], st = WSTYLE[wid]; if (!st) return;
   const pw = powerOf(p), z = CFG.power.size[pw], Z = n => Math.round(n * z), wide = pw >= 2 ? 1 : 0;   // the hand stays put, the weapon grows out of it
-  const d = p.dir, th0 = Math.atan2(DY[d], DX[d]), fs = p.flip ? 1 : -1;
+  const ad = p.atkT > 0 || p.aimLock ? aimOf(p) : p.dir, d = faceOf(ad), ux = DX[ad] * DSP[ad], uy = DY[ad] * DSP[ad], th0 = Math.atan2(uy, ux), fs = p.flip ? 1 : -1;
   const atk = p.atkT > 0 && p.atkW === wid, u = atk ? 1 - p.atkT / p.atkDur : 0;
-  const lx = -DY[d], ly = DX[d];
-  const hx = p.x + lx * fs * 5 + DX[d] * 2, hy = p.y - 1 + ly * fs * 5 + DY[d] * 2;
+  const lx = -uy, ly = ux;
+  const hx = p.x + lx * fs * 5 + ux * 2, hy = p.y - 1 + ly * fs * 5 + uy * 2;
   const tip = (a, L) => [hx + Math.cos(a) * L, hy + Math.sin(a) * L];
   if (st === 'blade' || st === 'head') {
     const sweep = st === 'head' ? 1.5 : 1.3, rest = th0 + fs * 1.15, a = atk ? th0 - fs * sweep + fs * 2 * sweep * ease(u) : rest;
@@ -235,15 +240,15 @@ function drawHeld(p) {
   } else if (st === 'stab' || st === 'twin') {
     const offs = st === 'twin' ? [-4, 4] : [0];
     offs.forEach((o, i) => {
-      const ext = atk ? Math.sin(u * Math.PI) * 8 * (st === 'twin' ? (i === (p.flip ? 1 : 0) ? 1 : .35) : 1) : 0, bx = p.x + lx * (o + (o ? 0 : fs * 4)) + DX[d] * 3, by = p.y - 1 + ly * (o + (o ? 0 : fs * 4)) + DY[d] * 3;
+      const ext = atk ? Math.sin(u * Math.PI) * 8 * (st === 'twin' ? (i === (p.flip ? 1 : 0) ? 1 : .35) : 1) : 0, bx = p.x + lx * (o + (o ? 0 : fs * 4)) + ux * 3, by = p.y - 1 + ly * (o + (o ? 0 : fs * 4)) + uy * 3;
       const a = atk ? th0 : th0 + fs * .9, L = Z(6) + ext; if (pw) pxLine(bx + lx, by + ly, bx + lx + Math.cos(a) * (L - 2), by + ly + Math.sin(a) * (L - 2), pal[1], 1 + (pw >= 5 ? 1 : 0)); pxLine(bx, by, bx + Math.cos(a) * L, by + Math.sin(a) * L, pal[2], 1 + wide); if (pw >= 3) pxLine(bx - Math.sin(a) * 2 + Math.cos(a) * 3, by + Math.cos(a) * 2 + Math.sin(a) * 3, bx + Math.sin(a) * 2 + Math.cos(a) * 3, by - Math.cos(a) * 2 + Math.sin(a) * 3, pal[2], 1); rectF(pal[1], Math.round(bx - 1), Math.round(by - 1), 2, 2);
     });
   } else if (st === 'bow') {
-    const back = atk ? Math.sin(u * Math.PI) * 3 : 0, cx = p.x + DX[d] * 9, cy = p.y - 1 + DY[d] * 9;
-    const H = Z(5), t1 = 1 + wide; for (let k = -H; k <= H; k++) { const f = Math.round(2 - k * k * 25 / (12 * H * H)); rectF(pal[2], Math.round(cx + DX[d] * f + lx * k), Math.round(cy + DY[d] * f + ly * k), t1, t1); if (pw && Math.abs(k) < H - 1) rectF(pal[1], Math.round(cx + DX[d] * (f + t1) + lx * k), Math.round(cy + DY[d] * (f + t1) + ly * k), 1, 1); }
-    if (pw >= 3) for (const s of [1, -1]) pxLine(cx + lx * H * s, cy + ly * H * s, cx + lx * (H + 2) * s + DX[d] * (pw >= 5 ? 5 : 2), cy + ly * (H + 2) * s + DY[d] * (pw >= 5 ? 5 : 2), pal[2], pw >= 5 ? 2 : 1);   // horns on the limbs
-    pxLine(cx + lx * H - DX[d] * back, cy + ly * H - DY[d] * back, cx - lx * H - DX[d] * back, cy - ly * H - DY[d] * back, pal[1], 1);
-    if (!atk || u < .5) pxLine(cx - DX[d] * back, cy - DY[d] * back, cx + DX[d] * 6 - DX[d] * back, cy + DY[d] * 6 - DY[d] * back, pal[2], 1);
+    const back = atk ? Math.sin(u * Math.PI) * 3 : 0, cx = p.x + ux * 9, cy = p.y - 1 + uy * 9;
+    const H = Z(5), t1 = 1 + wide; for (let k = -H; k <= H; k++) { const f = Math.round(2 - k * k * 25 / (12 * H * H)); rectF(pal[2], Math.round(cx + ux * f + lx * k), Math.round(cy + uy * f + ly * k), t1, t1); if (pw && Math.abs(k) < H - 1) rectF(pal[1], Math.round(cx + ux * (f + t1) + lx * k), Math.round(cy + uy * (f + t1) + ly * k), 1, 1); }
+    if (pw >= 3) for (const s of [1, -1]) pxLine(cx + lx * H * s, cy + ly * H * s, cx + lx * (H + 2) * s + ux * (pw >= 5 ? 5 : 2), cy + ly * (H + 2) * s + uy * (pw >= 5 ? 5 : 2), pal[2], pw >= 5 ? 2 : 1);   // horns on the limbs
+    pxLine(cx + lx * H - ux * back, cy + ly * H - uy * back, cx - lx * H - ux * back, cy - ly * H - uy * back, pal[1], 1);
+    if (!atk || u < .5) pxLine(cx - ux * back, cy - uy * back, cx + ux * 6 - ux * back, cy + uy * 6 - uy * back, pal[2], 1);
   } else if (st === 'staff') {
     const sx = Math.round(p.x + (d === 3 ? -7 : 7)), sy = Math.round(p.y + 2), rz = atk ? Math.sin(u * Math.PI) * 4 : 0;
     const tall = Z(8), hy2 = Math.round(sy - tall - 2 - rz), o = pw >= 4 ? 2 : pw >= 2 ? 1 : 0; pxLine(sx, sy + 3, sx, sy - tall - rz, pal[1], 1 + (pw >= 4 ? 1 : 0));
@@ -274,7 +279,7 @@ function drawPlayer(p) {
   if (G.runes) { drawAscAura(p, true); drawGuard(p, true); drawUltPose(p); }
   if (p.frozen > 0) { c.fillStyle = G.pal[2]; c.fillRect(X + 2, Y + 2, 12, 1); c.fillRect(X + 2, Y + 14, 12, 1); c.fillRect(X + 2, Y + 2, 1, 13); c.fillRect(X + 13, Y + 2, 1, 13); }
   { const ad = aimOf(p); if (!p.ai && !p.blocking && (p.aimLock || ad >= 4 || p.charge > .05 || p.sCharge > .05)) for (let k = 1; k <= 2; k++) { const r = (10 + k * 4) * DSP[ad]; rectF(G.pal[0], Math.round(p.x + DX[ad] * r) - 1, Math.round(p.y + DY[ad] * r) - 1, 3, 3); rectF(G.pal[2], Math.round(p.x + DX[ad] * r), Math.round(p.y + DY[ad] * r), 1, 1); } }
-  if (p.parryW > 0) { c.fillStyle = '#fff'; c.fillRect(Math.round(p.x + DX[p.dir] * 11 - 1), Math.round(p.y + DY[p.dir] * 11 - 1), 3, 3); }
+  if (p.parryW > 0) { c.fillStyle = '#fff'; c.fillRect(Math.round(p.x + DX[aimOf(p)] * DSP[aimOf(p)] * 11 - 1), Math.round(p.y + DY[aimOf(p)] * DSP[aimOf(p)] * 11 - 1), 3, 3); }
   if (p.charge > .12 || p.sCharge > .12) {
     const magic = p.sCharge > p.charge, t = magic ? p.sCharge : p.charge, need = chargeTime(p, magic ? 'spec' : 'attack'), full = t >= need;
     rectF('#000', Math.round(p.x - 7), Math.round(p.y - 22), 14, 3); rectF(full && Math.floor(G.time * 20) % 2 ? '#fff' : full ? G.pal[2] : G.pal[1], Math.round(p.x - 6), Math.round(p.y - 21), Math.max(1, Math.round(12 * Math.min(1, t / need))), 1);
@@ -317,11 +322,12 @@ function drawProj(q) {
 }
 function drawShot(q) {
   const c = ctx, pal = G.pal, h = Math.abs(q.vx) > 0;
-  if (q.vx && q.vy && !(q.kind === 'cannon' || q.kind === 'quake' || q.kind === 'ice' || q.kind === 'skull' || q.kind === 'ball')) {   // diagonal shot: a streak along the line of flight
-    const L = q.kind === 'bolt' ? 9 : q.kind === 'wave' ? 11 : 7, sx = Math.sign(q.vx), sy = Math.sign(q.vy), k = L * Math.SQRT1_2;
+  if (q.vx && q.vy && !(q.kind === 'cannon' || q.kind === 'quake' || q.kind === 'ice' || q.kind === 'skull' || q.kind === 'ball')) {   // any slanting shot: a streak along the line of flight
+    const L = q.kind === 'bolt' ? 9 : q.kind === 'wave' ? 11 : 7, v = Math.hypot(q.vx, q.vy), sx = q.vx / v, sy = q.vy / v, k = L;
+    if (q.kind === 'wave' || q.kind === 'swordbeam') { const H = q.kind === 'wave' ? 7 : 5; if (q.big) rectF(pal[1], q.x - 5, q.y - 5, 10, 10); for (let o = -H; o <= H; o++) { const b = -o * o / H * .5; rectF(q.kind === 'wave' ? pal[1] : pal[2], Math.round(q.x + sx * b - sy * o) - 1, Math.round(q.y + sy * b + sx * o) - 1, 3, 3); } pxLine(q.x + sx * 2 - sy * 2, q.y + sy * 2 + sx * 2, q.x + sx * 2 + sy * 2, q.y + sy * 2 - sx * 2, pal[2], 2); return; }   // a crescent turned to its line of flight
     if (q.big) rectF(pal[1], q.x - 5, q.y - 5, 10, 10);
     pxLine(q.x - sx * k, q.y - sy * k, q.x, q.y, pal[1], 3); pxLine(q.x - sx * k * .7, q.y - sy * k * .7, q.x, q.y, pal[2], 1);
-    rectF(pal[2], Math.round(q.x + sx * 1) - 1, Math.round(q.y + sy * 1) - 1, 3, 3); return;
+    rectF(pal[2], Math.round(q.x + sx) - 1, Math.round(q.y + sy) - 1, 3, 3); return;
   }
   if (q.kind === 'swordbeam' || q.kind === 'wave') { const L = q.kind === 'wave' ? 13 : 9, hz = Math.abs(q.vx) > Math.abs(q.vy); const col = q.kind === 'wave' ? pal[1] : pal[2]; if (hz) { rectF(col, q.x - 2, q.y - L / 2, 3, L); rectF(pal[2], q.x + Math.sign(q.vx) * 2, q.y - 2, 2, 5); } else { rectF(col, q.x - L / 2, q.y - 2, L, 3); rectF(pal[2], q.x - 2, q.y + Math.sign(q.vy) * 2, 5, 2); } return; }
   if (q.kind === 'cart') { glyph('cart', q.x, q.y, 2, pal[2], pal[1]); return; }
@@ -346,7 +352,7 @@ function drawFx(f) {
     }
     if (w === 'dagger' || w === 'twin') {
       const L = Math.round((8 + 8 * Math.sin(u * Math.PI)) * Math.min(1.45, z)), sx = f.x + DX[d] * 8, sy = f.y + DY[d] * 8, o = w === 'twin' ? [-4, 4] : [0];
-      for (const q of o) pxLine(sx - DY[d] * q, sy + DX[d] * q, sx - DY[d] * q + DX[d] * L, sy + DX[d] * 0 + DY[d] * L + DX[d] * q, pal[2], 1);
+      for (const q of o) pxLine(sx - DY[d] * q, sy + DX[d] * q, sx - DY[d] * q + DX[d] * L, sy + DY[d] * L + DX[d] * q, pal[2], 1);
       rectF(pal[2], Math.round(sx + DX[d] * (L + 1) - 1), Math.round(sy + DY[d] * (L + 1) - 1), 3, 3);
     } else {
       const heavy = w === 'axe' || w === 'hammer' || w === 'pick', sweep = heavy ? 1.5 : 1.3, R = Math.round((heavy ? 19 : 15) * Math.min(1.45, z)), a0 = th0 - fs * sweep, aE = a0 + fs * 2 * sweep * ease(u);
@@ -358,8 +364,12 @@ function drawFx(f) {
   else if (f.k === 'lob') { const u = 1 - f.t / f.dur, x = f.x0 + (f.x1 - f.x0) * u, y = f.y0 + (f.y1 - f.y0) * u - Math.sin(u * Math.PI) * 14; rectF(pal[2], Math.round(x) - 1, Math.round(y) - 2, 3, 4); rectF(pal[1], Math.round(x) - 1, Math.round(y), 3, 1); }
   else if (f.k === 'ring') { const r = Math.round((.35 - f.t) * 70) + 3; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; rectF(pal[2], Math.round(f.x + Math.cos(a) * r), Math.round(f.y + Math.sin(a) * r), 2, 2); } }
   else if (f.k === 'bolt') {
-    let x = f.ox * TS + 8, y = f.oy * TS + 8;
-    for (const [tx_, ty_] of f.tiles) { const cx = tx_ * TS + 8, cy = ty_ * TS + 8, j = ((tx_ * 5 + ty_ * 3 + Math.floor(G.time * 30)) % 3) - 1; if (f.d >= 4) { rectF(pal[1], cx - 5 + j, cy - 5, 10, 10); rectF(pal[2], cx - 3 + j, cy - 3, 6, 6); } else if (f.d % 2 === 0) { rectF(pal[1], cx - 2 + j, cy - 8, 5, 16); rectF(pal[2], cx - 1 + j, cy - 8, 2, 16); } else { rectF(pal[1], cx - 8, cy - 2 + j, 16, 5); rectF(pal[2], cx - 8, cy - 1 + j, 16, 2); } }
+    if (f.d >= 4) { // a bolt at any angle: one jagged line from the hand to the last tile it reached
+      const ux = DX[f.d] * DSP[f.d], uy = DY[f.d] * DSP[f.d], x0 = f.ox * TS + 8, y0 = f.oy * TS + 8, z = f.tiles[f.tiles.length - 1]; if (!z) return; const len = Math.max(8, (z[0] * TS + 8 - x0) * ux + (z[1] * TS + 8 - y0) * uy + 4), n = Math.max(1, Math.round(len / 11)), pts = [];
+      for (let i = 0; i <= n; i++) { const j = i && i < n ? (i % 2 ? 1 : -1) * (2 + (i * 7 + Math.floor(G.time * 30) * 3) % 4) : 0; pts.push([x0 + ux * len * i / n - uy * j, y0 + uy * len * i / n + ux * j]); }
+      for (const [w, k] of [[6, 1], [2, 2]]) for (let i = 0; i < n; i++) pxLine(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], pal[k], w); return;
+    }
+    for (const [tx_, ty_] of f.tiles) { const cx = tx_ * TS + 8, cy = ty_ * TS + 8, j = ((tx_ * 5 + ty_ * 3 + Math.floor(G.time * 30)) % 3) - 1; if (f.d % 2 === 0) { rectF(pal[1], cx - 2 + j, cy - 8, 5, 16); rectF(pal[2], cx - 1 + j, cy - 8, 2, 16); } else { rectF(pal[1], cx - 8, cy - 2 + j, 16, 5); rectF(pal[2], cx - 8, cy - 1 + j, 16, 2); } }
   }
   else if (f.k === 'boom') { const r = 5 + Math.round((.35 - f.t) * 14), a = Math.floor(G.time * 30) % 2; rectF(a ? pal[2] : pal[1], f.x - r, f.y - r, r * 2, r * 2); rectF(a ? pal[1] : pal[0], f.x - r + 3, f.y - r + 3, Math.max(0, r * 2 - 6), Math.max(0, r * 2 - 6)); }
   else if (f.k === 'dust') { const r = Math.round((.4 - f.t) * 14) + 2; for (let i = 0; i < 6; i++) { const a = i * 1.047 + f.x; rectF(pal[2], f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 2, 2); } }
@@ -421,7 +431,7 @@ const SET_CATS = [
   { k: 'display', name: 'DISPLAY', desc: 'FULLSCREEN, SCALING AND ZOOM', rows: ['full', 'scale', 'zoom', 'hud'] },
   { k: 'graphics', name: 'GRAPHICS', desc: 'LOOK, LIGHTING, EFFECTS, FRAME RATE', rows: ['look', 'shake', 'flash', 'pcolors', 'light', 'part', 'fxi', 'shadow', 'dnum', 'crt', 'fps'] },
   { k: 'sound', name: 'AUDIO', desc: 'MUSIC, EFFECTS AND VOLUME', rows: ['master', 'mood', 'mix', 'fxset', 'music', 'sfx', 'amb', 'chip', 'dyn', 'jukebox', 'test', 'tune'] },
-  { k: 'controls', name: 'CONTROLS', desc: 'BATTLE LOCK, BATTLE RULES, BUTTON GUIDE', rows: ['lock', 'runes', 'guide'] },
+  { k: 'controls', name: 'CONTROLS', desc: 'AUTO LOCK-ON, BATTLE RULES, BUTTON GUIDE', rows: ['alock', 'runes', 'guide'] },
   { k: 'touch', name: 'TOUCH CONTROLS', desc: 'ARCADE PANELS AND BUTTON SIZE', rows: ['touch', 'skin', 'hand', 'bsize'] },
   { k: 'network', name: 'NETWORK', desc: 'LAN ROOM NAME AND DIAGNOSTICS', rows: ['room', 'netov', 'netlog'] },
   { k: 'updates', name: 'UPDATES', desc: 'VERSION AND CHECK FOR UPDATES', rows: ['upd', 'auto'] },
@@ -436,8 +446,8 @@ function drawSettings() {
   const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null, shown = cat || SET_CATS[U.setCur] || SET_CATS[0];
   panel(46, 70, 232, 424, s); panel(286, 70, 436, 424, s);
   SET_CATS.forEach((c, i) => { const y = 84 + i * 50, on = cat ? U.setCat === i : U.setCur === i; button(58, y, 208, 42, s, on && !cat, '', '', 2); if (on && cat) plate(58, y, 208, 42, s.gold, s.red); T2(c.name, 162, y + 14, s.l, textW(c.name, 2) > 196 ? 1 : 2, s.pal, 'c'); hit(58, y, 208, 42, () => { U.setCat = i; U.setCur = 0; sfx('ok'); }); });
-  const val = { dnum: DISP.dnum === 0 ? 'OFF' : 'ON', hud: hudMode() === 'full' ? 'FULL HUD' : 'SLIM HUD', lock: DISP.lock ? 'ON' : 'OFF', runes: DISP.runes === 0 ? 'ORIGINAL' : 'POWER RUNES', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: { decaf: 'DECAF', adventure: 'ADVENTURE' }[A.mood] || 'CAFFEINATED', jukebox: 'OPEN', fxset: A.mix === 'classic' ? 'CHIP (CLASSIC)' : (A.fxset || 'a').toUpperCase() + ' - ' + (GSX.SETS[A.fxset] || 'ARCADE'), mix: A.mix === 'classic' ? 'CLASSIC CHIP' : A.mix === 'super' ? 'SUPER' : 'SOFT MIX', look: DISP.look === 'cinematic' ? 'ULTRA' : DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'REDUCED' : 'STANDARD', dyn: A.dynamic ? 'ON' : 'OFF', test: U.tst === undefined ? 'PRESS A' : (U.tst + 1) + '/' + TESTFX().length + ' ' + TESTFX()[U.tst].toUpperCase().replace(/_/g, ' '), tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { dnum: 'DAMAGE NUMBERS', hud: 'HUD LAYOUT', lock: 'BATTLE LOCK', runes: 'BATTLE RULES', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', mix: 'SOUND MIX', fxset: 'SOUND EFFECTS', jukebox: 'JUKEBOX', look: 'EFFECTS QUALITY', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'FLASHING EFFECTS', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  const val = { dnum: DISP.dnum === 0 ? 'OFF' : 'ON', hud: hudMode() === 'full' ? 'FULL HUD' : 'SLIM HUD', alock: DISP.alock ? 'ON' : 'OFF', runes: DISP.runes === 0 ? 'ORIGINAL' : 'POWER RUNES', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: { decaf: 'DECAF', adventure: 'ADVENTURE' }[A.mood] || 'CAFFEINATED', jukebox: 'OPEN', fxset: A.mix === 'classic' ? 'CHIP (CLASSIC)' : (A.fxset || 'a').toUpperCase() + ' - ' + (GSX.SETS[A.fxset] || 'ARCADE'), mix: A.mix === 'classic' ? 'CLASSIC CHIP' : A.mix === 'super' ? 'SUPER' : 'SOFT MIX', look: DISP.look === 'cinematic' ? 'ULTRA' : DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'REDUCED' : 'STANDARD', dyn: A.dynamic ? 'ON' : 'OFF', test: U.tst === undefined ? 'PRESS A' : (U.tst + 1) + '/' + TESTFX().length + ' ' + TESTFX()[U.tst].toUpperCase().replace(/_/g, ' '), tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { dnum: 'DAMAGE NUMBERS', hud: 'HUD LAYOUT', alock: 'AUTO LOCK-ON', runes: 'BATTLE RULES', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', mix: 'SOUND MIX', fxset: 'SOUND EFFECTS', jukebox: 'JUKEBOX', look: 'EFFECTS QUALITY', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'FLASHING EFFECTS', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   T2(shown.name, 504, 88, s.gold, 2, s.pal, 'c');
   shown.rows.forEach((k, i) => {
     const pit = shown.rows.length > 11 ? 29 : shown.rows.length > 8 ? 32 : 36, y = 122 + i * pit, sel = !!cat && U.setCur === i; if (sel) plate(298, y - (pit < 32 ? 7 : 10), 412, pit - 2, s.l, s.red);
@@ -486,7 +496,7 @@ function updateSettings() {
     else if (k === 'dnum') { DISP.dnum = DISP.dnum === 0 ? 1 : 0; saveDisp(); sfx('menu'); }
     else if (k === 'hud') { DISP.hud = hudMode() === 'full' ? 'slim' : 'full'; saveDisp(); sfx('menu'); }
     else if (k === 'runes') { DISP.runes = DISP.runes === 0 ? 1 : 0; saveDisp(); sfx('menu'); }   // from the next match on
-    else if (k === 'lock') { DISP.lock = DISP.lock ? 0 : 1; saveDisp(); sfx('menu'); }
+    else if (k === 'alock') { DISP.alock = DISP.alock ? 0 : 1; saveDisp(); sfx('menu'); }
     else if (k === 'hand') { DISP.hand = DISP.hand === 'left' ? 'right' : 'left'; saveDisp(); sfx('menu'); }
     else if (k === 'skin') { DISP.skin = DISP.skin === 'classic' ? 'universal' : 'classic'; saveDisp(); sfx('menu'); }
     else if (k === 'bsize') { DISP.bsize = (DISP.bsize + (step > 0 ? 1 : 2)) % 3; saveDisp(); sfx('menu'); }
@@ -620,7 +630,7 @@ function drawQSheet() {
 function drawControls() {
   const pal = WORLDS[U.world].pal;
   page(U.world, 'CONTROLS', 104, 28, 560, 484);
-  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'MAIN ATTACK  HOLD: CHARGE'], ['X', 'SPECIAL  HOLD: BIG/ULT'], ['B', 'ALTERNATE ITEM / WEAPON'], ['Y', 'USE / OPEN'], ['LT', 'DEFEND'], ['RT', 'TAP: SWITCH TARGET  HOLD: LOCK ON'], ['R1', 'TARGET LOCK ON / OFF'], ['LT + TARGET', 'GUARD STANCE: HEAVY DEFENSE'], ['L1', 'COMPANION ORDER'], ['START', 'ZOOM'], ['SELECT', 'MENU'], ['R STICK', 'LEFT/RIGHT: SWITCH WARRIOR / WEAPON'], ['STICK CLICK', 'QUEST: SWITCH WARRIOR'], ['KEYBOARD', 'ARROWS  Z X C V  G LOCK  H TARGET'], ['IN MENUS', 'A OK  B BACK  START OK']];
+  const rows = [['D-PAD / STICK', 'MOVE'], ['A', 'MAIN ATTACK  HOLD: CHARGE'], ['X', 'SPECIAL  HOLD: BIG/ULT'], ['B', 'ALTERNATE ITEM / WEAPON'], ['Y', 'USE / OPEN'], ['LT', 'DEFEND'], ['RT', 'TAP: SWITCH TARGET  HOLD: LOCK ON'], ['R1', 'AUTO LOCK-ON: ON / OFF'], ['LT + TARGET', 'GUARD STANCE: HEAVY DEFENSE'], ['L1', 'COMPANION ORDER'], ['START', 'ZOOM'], ['SELECT', 'MENU'], ['R STICK', 'LEFT/RIGHT: SWITCH WARRIOR / WEAPON'], ['STICK CLICK', 'QUEST: SWITCH WARRIOR'], ['KEYBOARD', 'ARROWS  Z X C V  G LOCK  H TARGET'], ['IN MENUS', 'A OK  B BACK  START OK']];
   rows.forEach((r, i) => { T2(r[0], 130, 86 + i * 22, 2, 2, pal); T2(r[1], 300, 86 + i * 22, 1, textW(r[1], 2) > 360 ? 1 : 2, pal); });
   T2(Input.padName() ? 'PAD: ' + Input.padName().replace(/\(.*\)/, '').slice(0, 34).toUpperCase() : 'NO GAMEPAD - PRESS ANY BUTTON', VW / 2, 458, 1, 1, pal, 'c'); T2('B / START: BACK', VW / 2, 484, 1, 2, pal, 'c');
 }

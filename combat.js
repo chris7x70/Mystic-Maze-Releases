@@ -76,6 +76,14 @@ function sightClear(x0, y0, x1, y1) { // tile centres; solid architecture blocks
   for (let i = 1; i < n; i++) { const x = Math.floor(x0 + .5 + (x1 - x0) * i / n), y = Math.floor(y0 + .5 + (y1 - y0) * i / n); if ((x !== x0 || y !== y0) && (x !== x1 || y !== y1) && solidT(x, y)) return false; }
   return true;
 }
+// a line may brush the corner of a wall by a hair (3 px) without being stopped by it
+const grazes = (x, y, ux, uy) => !solidT(Math.floor((x - uy * 3) / TS), Math.floor((y + ux * 3) / TS)) || !solidT(Math.floor((x + uy * 3) / TS), Math.floor((y - ux * 3) / TS));
+// would a shot fly from here to there? In pixels, at the exact angle
+function rayClear(x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / d, uy = (y1 - y0) / d; let a = Math.floor(x0 / TS), b = Math.floor(y0 / TS);
+  for (let i = 3; i < d; i += 3) { const X = x0 + ux * i, Y = y0 + uy * i, u = Math.floor(X / TS), v = Math.floor(Y / TS); if (u === a && v === b) continue; if (solidT(u, v)) { if (!grazes(X, Y, ux, uy)) return false; continue; } if (u !== a && v !== b && solidT(u, b) && solidT(a, v)) return false; a = u; b = v; }
+  return true;
+}
 const BREAKABLE = t => t === T.CRATE || t === T.BARREL || t === T.CRACK;
 function strikeTile(x, y, ab, own) { // architecture: crates/barrels break from any attack, cracked masonry needs a heavy one
   const t = tileAt(x, y);
@@ -144,7 +152,7 @@ function applyStatus(e, st) {
   }
 }
 function knockAside(atk, e) {   // out of the way of the shot, to whichever side is open
-  const lx = -DY[atk.dir], ly = DX[atk.dir], x = Math.floor(e.x / TS), y = Math.floor(e.y / TS), hx = Math.sign(lx), hy = hx ? 0 : Math.sign(ly), s = !solidT(x + hx, y + hy) ? 1 : !solidT(x - hx, y - hy) ? -1 : 0;
+  const lx = -DY[atk.dir], ly = DX[atk.dir], x = Math.floor(e.x / TS), y = Math.floor(e.y / TS), hx = Math.abs(lx) + .01 < Math.abs(ly) ? 0 : Math.sign(lx), hy = hx ? 0 : Math.sign(ly), s = !solidT(x + hx, y + hy) ? 1 : !solidT(x - hx, y - hy) ? -1 : 0;
   if (s) knockback(e, e.x - hx * s * 8, e.y - hy * s * 8, 1);
 }
 function knockback(e, sx, sy, tiles) {
@@ -171,8 +179,19 @@ function diagTiles(x, y, len, d) { // a wedge along a diagonal: the corner tile 
   }
   return { tiles: out, wall };
 }
+// a blow at any angle: every tile whose middle lies in a strip along it (three tiles broad when wide), measured from where the warrior really stands.
+// Straight ahead and on the diagonals it covers just what the grid versions do
+function bladeTiles(p, len, wide, d) {
+  const cx = tx(p), cy = ty(p), ux = DX[d] * DSP[d], uy = DY[d] * DSP[d], R = Math.ceil(len) + 1, lim = len + .5 - .1 * Math.min(Math.abs(DX[d]), Math.abs(DY[d])), out = [], wall = [];
+  for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+    if (!i && !j) continue; const qx = cx + i + .5 - p.x / TS, qy = cy + j + .5 - p.y / TS, along = qx * ux + qy * uy, side = Math.abs(qx * uy - qy * ux);
+    if (along < (wide ? -.2 : .3) || along * DSP[d] > lim || side > (wide ? 1.05 : .72) || !sightClear(cx, cy, cx + i, cy + j)) continue;
+    (solidT(cx + i, cy + j) ? wall : out).push([cx + i, cy + j, along]);
+  }
+  const by = (a, b) => a[2] - b[2], cut = q => [q[0], q[1]]; return { tiles: [[cx, cy]].concat(out.sort(by).map(cut)), wall: wall.sort(by).map(cut) };
+}
 function frontTiles(p, len, wide, d0) {
-  const d = d0 === undefined ? aimOf(p) : d0; if (d >= 4) return diagTiles(tx(p), ty(p), len, d);
+  const d = d0 === undefined ? aimOf(p) : d0; if (d >= 8) return bladeTiles(p, len, wide, d); if (d >= 4) return diagTiles(tx(p), ty(p), len, d);
   const x = tx(p), y = ty(p), lx = -DY[d], ly = DX[d], out = [[x, y]], wall = [];
   for (let i = 1; i <= len; i++) {
     const cx = x + DX[d] * i, cy = y + DY[d] * i;
@@ -188,15 +207,16 @@ function beyondTiles(p, len, wide) { const seen = new Set(frontTiles(p, len, wid
 // the two tiles just outside the far edge of a wide swing; a wall beside the blade stops them
 function shoulderTiles(p, len) {
   const d = aimOf(p), x = tx(p), y = ty(p), ax = DX[d], ay = DY[d], T0 = [x + ax * len, y + ay * len];
+  if (d >= 8) { const near = frontTiles(p, len, true).tiles, has = (a, b) => near.some(q => q[0] === a && q[1] === b), k = DSP[d], e = [Math.round(x + ax * len), Math.round(y + ay * len)]; if (!has(e[0], e[1])) return []; return [1, -1].map(s => [Math.round(e[0] - ay * k * 2 * s), Math.round(e[1] + ax * k * 2 * s)]).filter(([a, b]) => !solidT(a, b) && !has(a, b) && sightClear(e[0], e[1], a, b)); }
   if (!frontTiles(p, len, true).tiles.some(([a, b]) => a === T0[0] && b === T0[1])) return [];
   const pairs = d >= 4 ? [[[T0[0], T0[1] - ay], [T0[0], T0[1] - 2 * ay]], [[T0[0] - ax, T0[1]], [T0[0] - 2 * ax, T0[1]]]] : [1, -1].map(s => [[T0[0] - ay * s, T0[1] + ax * s], [T0[0] - 2 * ay * s, T0[1] + 2 * ax * s]]);
   return pairs.filter(([a, b]) => !solidT(a[0], a[1]) && !solidT(b[0], b[1])).map(q => q[1]);
 }
 // the tiles to the left and right of where a warrior stands
-function flankTiles(p) { const d = aimOf(p), x = tx(p), y = ty(p), out = []; for (const s of [1, -1]) { const lx = -DY[d] * s, ly = DX[d] * s; if (!solidT(x + lx, y + ly) && !(lx && ly && solidT(x + lx, y) && solidT(x, y + ly))) out.push([x + lx, y + ly]); } return out; }
+function flankTiles(p) { const d = aimOf(p), x = tx(p), y = ty(p), out = []; for (const s of [1, -1]) { const lx = Math.round(-DY[d] * s), ly = Math.round(DX[d] * s); if (!solidT(x + lx, y + ly) && !(lx && ly && solidT(x + lx, y) && solidT(x, y + ly))) out.push([x + lx, y + ly]); } return out; }
 // a round blast with the tips its rank or class adds: all four ways, onwards or to both sides
 function blastTiles(ab, x, y, rad, dir, walls) {
-  const out = areaTiles(x, y, rad, walls), ways = [];
+  dir = near8(dir || 0); const out = areaTiles(x, y, rad, walls), ways = [];
   if (ab.arms) for (let d = 0; d < 4; d++) ways.push([DX[d], DY[d]]);
   if (ab.fwd) ways.push([DX[dir], DY[dir]]); if (ab.side) ways.push([-DY[dir], DX[dir]], [DY[dir], -DX[dir]]);
   const add = (a, b) => { if (!out.some(q => q[0] === a && q[1] === b)) out.push([a, b]); };
@@ -220,7 +240,24 @@ function areaTiles(cx, cy, rad, walls) { // Manhattan radius, never through soli
 function hitArea(atk, tiles, sx, sy, monsters) {
   for (const e of monsters ? G.enemies.slice() : hostiles(atk.own)) if (tiles.some(([x, y]) => overTile(e, x, y))) strike(atk, e, sx, sy);
 }
+// where a line at this angle starts, in tiles: the exact spot the warrior stands on, or the middle of the tile for the eight grid directions
+const fromOf = (p, d) => d >= 8 ? [(p.x - 8) / TS, (p.y - 8) / TS] : [tx(p), ty(p)];
+// every tile a line at any angle runs through, in order. spine: one tile for each step of the way
+function rayTiles(x, y, d, len) {
+  const ax = DX[d], ay = DY[d], ux = ax * DSP[d], uy = ay * DSP[d], tiles = [], spine = []; let wall = null, u = Math.floor(x + .5), v = Math.floor(y + .5);
+  for (let i = 1, n = len * 8 + 4; i <= n; i++) {
+    const X = x + .5 + ax * i / 8, Y = y + .5 + ay * i / 8, a = Math.floor(X), b = Math.floor(Y);
+    if (a !== u || b !== v) {
+      if (solidT(a, b)) { if (!grazes(X * TS, Y * TS, ux, uy)) { wall = [a, b]; break; } }
+      else if (a !== u && b !== v && solidT(a, v) && solidT(u, b)) { wall = [a, v]; break; }
+      else { u = a; v = b; tiles.push([a, b]); }
+    }
+    if (i % 8 === 0 && tiles.length && spine[spine.length - 1] !== tiles[tiles.length - 1]) spine.push(tiles[tiles.length - 1]);
+  }
+  return { tiles, wall, spine };
+}
 function lineTiles(x, y, d, len) {
+  if (d >= 8) return rayTiles(x, y, d, len);
   const tiles = []; let wall = null;
   for (let i = 1; i <= len; i++) {
     const a = x + DX[d] * i, b = y + DY[d] * i;
@@ -228,19 +265,19 @@ function lineTiles(x, y, d, len) {
     if (d >= 4 && solidT(a - DX[d], b) && solidT(a, b - DY[d])) { wall = [a - DX[d], b]; break; }   // a diagonal never slips between two wall corners
     tiles.push([a, b]);
   }
-  return { tiles, wall };
+  return { tiles, wall, spine: tiles };
 }
-const dirsOf = (p, ab) => ab.dirs === 4 ? [0, 1, 2, 3] : [aimOf(p)];
+const dirsOf = (p, ab) => { const d = aimOf(p); return ab.dirs !== 4 ? [d] : d < 4 ? [0, 1, 2, 3] : [d, turnDir(d, 90), turnDir(d, 180), turnDir(d, 270)]; };   // four ways: one of them at the target
 function laneStarts(p, ab, d) { // parallel lanes: only lanes that are not walled off from the caster
-  const x = tx(p), y = ty(p); if ((ab.lanes || 1) === 1) return [[x, y]];
-  const lx = -DY[d], ly = DX[d]; return [[x, y]].concat([-1, 1].filter(s => !solidT(x + lx * s, y + ly * s)).map(s => [x + lx * s, y + ly * s]));
+  const [x, y] = fromOf(p, d); if ((ab.lanes || 1) === 1) return [[x, y]];
+  const k = d >= 8 ? DSP[d] : 1, lx = -DY[d] * k, ly = DX[d] * k; return [[x, y]].concat([-1, 1].filter(s => !solidT(Math.floor(x + lx * s + .5), Math.floor(y + ly * s + .5))).map(s => [x + lx * s, y + ly * s]));
 }
 
 // ---------- components ----------
 function shootAbility(p, atk, ab, d, lx, ly) {
   const spd = ab.spd * TS * DSP[d];
   G.projs.push({ x: lx * TS + 8 + DX[d] * 6 * DSP[d], y: ly * TS + 8 + DY[d] * 6 * DSP[d], vx: DX[d] * spd, vy: DY[d] * spd, a: atk, own: p, team: 'p', kind: ab.kind,
-    rng: ab.r * TS, pw: ab.rank || 0, fat: ab.fat || 0, cls: ab.kit === undefined ? -1 : ab.kit, pierce: ab.pierce || 1, big: ab.big, home: ab.home, sx: p.x, sy: p.y });
+    rng: ab.r * TS, eu: atk.U ? 0 : 1, pw: ab.rank || 0, fat: ab.fat || 0, cls: ab.kit === undefined ? -1 : ab.kit, pierce: ab.pierce || 1, big: ab.big, home: ab.home, sx: p.x, sy: p.y });
 }
 function explodeAt(atk, x, y, rad, dir) {
   const walls = [], tiles = blastTiles(atk.ab, x, y, rad, dir === undefined ? atk.dir : dir, walls);
@@ -258,13 +295,13 @@ const COMP = {
     const r = ab.r, f = frontTiles(p, r, false);
     for (const [x, y] of f.wall) strikeTile(x, y, ab, p);
     for (const [x, y] of f.tiles) strikeTile(x, y, ab, p);
-    if (ab.rock) for (const [x, y] of f.tiles.slice(1)) for (const s of [1, -1]) strikeTile(x - DY[aimOf(p)] * s, y + DX[aimOf(p)] * s, ab, p);
+    if (ab.rock) for (const [x, y] of f.tiles.slice(1)) for (const s of [1, -1]) strikeTile(Math.round(x - DY[aimOf(p)] * s), Math.round(y + DX[aimOf(p)] * s), ab, p);
     hitArea(atk, f.tiles, p.x, p.y);
     swingFx(p, p.weapons[p.wi], p.atkDur, r); if (r > 1) G.fx.push({ k: 'zone', tiles: f.tiles.slice(1), t: .12 }); lunge(p, 2); sfx('swing');
   },
   cleave(p, ab, atk) {
     const f = frontTiles(p, ab.r, true);
-    if (ab.layer) { const d = aimOf(p); for (const [x, y] of f.wall) if (BREAKABLE(tileAt(x, y)) && BREAKABLE(tileAt(x + DX[d], y + DY[d]))) strikeTile(x + DX[d], y + DY[d], ab, p); }
+    if (ab.layer) { const d = near8(aimOf(p)); for (const [x, y] of f.wall) if (BREAKABLE(tileAt(x, y)) && BREAKABLE(tileAt(x + DX[d], y + DY[d]))) strikeTile(x + DX[d], y + DY[d], ab, p); }
     for (const [x, y] of f.wall) strikeTile(x, y, ab, p);
     const past = ab.front ? beyondTiles(p, ab.r, true) : ab.dark ? beyondTiles(p, ab.r, false).slice(-1) : null; if (ab.shoulder) f.tiles.push(...shoulderTiles(p, ab.r));
     hitArea(atk, f.tiles, p.x, p.y); if (past && past.length) { hitArea(atk, past, p.x, p.y, true); G.fx.push({ k: 'zone', tiles: past, t: .3 }); }
@@ -283,7 +320,7 @@ const COMP = {
       G.fx.push(ab.fire ? { k: 'flame', tiles: L.tiles, t: .45 } : { k: 'bolt', tiles: L.tiles, d, ox: sx, oy: sy, t: .25 });
     }
     hitArea(atk, all.concat([[x, y]]), p.x, p.y);
-    if (ab.ghost) for (const d of dirsOf(p, ab)) G.fx.push({ k: 'ghost', x: p.x, y: p.y, d, len: lineTiles(x, y, d, ab.r).tiles.length, own: p, t: .45, dur: .45 });
+    if (ab.ghost) for (const d of dirsOf(p, ab)) G.fx.push({ k: 'ghost', x: p.x, y: p.y, d, len: lineTiles(...fromOf(p, d), d, ab.r).spine.length, own: p, t: .45, dur: .45 });
     if (ab.burnTiles) addField(p, ab, all, ab.burnD, ab.burnTiles);
     sfx(ab.fire ? 'fireball' : 'lightning'); G.shake = Math.max(G.shake, .1);
   },
@@ -291,11 +328,12 @@ const COMP = {
     const walls = [], tiles = blastTiles(ab, tx(p), ty(p), ab.r, atk.dir, walls);
     for (const [x, y] of walls) strikeTile(x, y, ab, p);
     hitArea(atk, tiles, p.x, p.y);
+    if (ab.r === 1) for (const e of hostiles(p)) if (Math.hypot(e.x - p.x, e.y - p.y) < TS + 2 && sightClear(tx(p), ty(p), tx(e), ty(e))) strike(atk, e, p.x, p.y);   // whoever stands shoulder to shoulder with you is hit, corners too
     G.fx.push({ k: 'zone', tiles, t: .25 }, { k: 'ring', x: p.x, y: p.y, t: .35 }); sfx(ab.st && ab.st.freeze ? 'ice' : 'boom'); G.shake = Math.max(G.shake, .12);
     if (ab.heal) { p.hp = Math.min(p.maxhp, p.hp + ab.heal); floatText(p.x, p.y - 14, '+' + ab.heal, 2); sfx('heart'); }
   },
   throw(p, ab, atk) {
-    const L = lineTiles(tx(p), ty(p), aimOf(p), ab.r), end = L.tiles.length ? L.tiles[L.tiles.length - 1] : [tx(p), ty(p)];
+    const L = lineTiles(...fromOf(p, aimOf(p)), aimOf(p), ab.r), end = L.tiles.length ? L.tiles[L.tiles.length - 1] : [tx(p), ty(p)];
     let spot = end; for (const [x, y] of L.tiles) if (hostiles(p).some(e => overTile(e, x, y))) { spot = [x, y]; break; }
     G.fx.push({ k: 'lob', x0: p.x, y0: p.y, x1: spot[0] * TS + 8, y1: spot[1] * TS + 8, t: .3, dur: .3 }); sfx('swing');
     G.warns.push({ tiles: blastTiles(ab, spot[0], spot[1], ab.rad, atk.dir), t: .3 });
@@ -303,7 +341,7 @@ const COMP = {
   },
   field(p, ab, atk) {
     let x = tx(p), y = ty(p);
-    if (ab.place) { const L = lineTiles(x, y, aimOf(p), ab.place); let pick = L.tiles.find(([a, b]) => hostiles(p).some(e => overTile(e, a, b))) || L.tiles[L.tiles.length - 1]; if (pick) { x = pick[0]; y = pick[1]; } }
+    if (ab.place) { const L = lineTiles(...fromOf(p, aimOf(p)), aimOf(p), ab.place); let pick = L.tiles.find(([a, b]) => hostiles(p).some(e => overTile(e, a, b))) || L.tiles[L.tiles.length - 1]; if (pick) { x = pick[0]; y = pick[1]; } }
     const tiles = blastTiles(ab, x, y, ab.rad, atk.dir);
     G.warns.push({ tiles, t: .35 }); addField(p, ab, tiles, atk.d, ab.dur, ab.st, atk);
     sfx(ab.st && ab.st.root ? 'poison' : ab.st && ab.st.chill ? 'ice' : 'zap');
@@ -326,8 +364,8 @@ const COMP = {
   mines(p, ab, atk) {
     const x = tx(p), y = ty(p), d = aimOf(p), spots = [];
     const free = (a, b) => !solidT(a, b) && tileAt(a, b) !== T.PIT && !G.mines.some(m => m.tx === a && m.ty === b) && !spots.some(s => s[0] === a && s[1] === b);
-    const L = lineTiles(x, y, d, ab.count);
-    for (const [a, b] of L.tiles.concat([[x + DY[d], y + DX[d]], [x - DY[d], y - DX[d]], [x, y]])) { if (spots.length >= ab.count) break; if (free(a, b)) spots.push([a, b]); }
+    const L = lineTiles(...fromOf(p, d), d, ab.count), sx = Math.round(DY[d]), sy = Math.round(DX[d]);
+    for (const [a, b] of L.spine.concat([[x + sx, y + sy], [x - sx, y - sy], [x, y]])) { if (spots.length >= ab.count) break; if (free(a, b)) spots.push([a, b]); }
     for (const [a, b] of spots) {
       const mine = G.mines.filter(m => m.own === p); if (mine.length >= ab.max) G.mines.splice(G.mines.indexOf(mine[0]), 1);
       G.mines.push({ tx: a, ty: b, own: p, ab, a: Object.assign({}, atk, { hit: new Set() }), arm: .75, life: 8 });
@@ -335,8 +373,8 @@ const COMP = {
     sfx('menu');
   },
   chain(p, ab, atk) { // linked explosion sites marching ahead, each warned before it goes off
-    const L = lineTiles(tx(p), ty(p), aimOf(p), ab.r), sites = [];
-    for (let i = 1; i < L.tiles.length && sites.length < ab.count; i += 2) sites.push(L.tiles[i]);
+    const L = lineTiles(...fromOf(p, aimOf(p)), aimOf(p), ab.r), sites = [];
+    for (let i = 1; i < L.spine.length && sites.length < ab.count; i += 2) sites.push(L.spine[i]);
     if (!sites.length) sites.push(L.tiles[0] || [tx(p), ty(p)]);
     sites.forEach(([x, y], i) => { const t = .45 + i * .2; G.warns.push({ tiles: blastTiles(ab, x, y, ab.rad, atk.dir), t }); G.acts.push({ t, fn: () => explodeAt(atk, x, y, ab.rad) }); });
   },
@@ -363,6 +401,8 @@ function useAbility(p, slot) {
     p.aw.used = true;   // once per transformation; it never shortens the timer
   }
   if (unseen(p)) { p.gd = null; if (p.tl) Legends.unveiled(p); floatText(p.x, p.y - 14, 'SEEN', 2); }   // striking gives you away
+  if (p.ai) { const a = lockOf(p).at; lockOf(p).at = null; if (a && standing(a.e)) setAim(p, turnDir(dirTo360(a.e.x - p.x, a.e.y - p.y), a.off || 0)); }
+  else if (lockOn(p)) takeAim(p, lockReach(p, [slot]));   // at the very moment of the blow, also when the button was only tapped
   let use = G.runes ? ab : legacyAttack(p, ab, slot);
   p.mana -= use.mp || 0;
   p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (G.legend) p.cd *= Legends.pace(p, use);
@@ -404,29 +444,30 @@ function defendPress(p, ctl, dt) { // returns true while a held guard is up
   if (def.t === 'armor') { p.armor = 2; sfx('block'); }
   else if (def.t === 'bark') { p.bark = 1; sfx('block'); }
   else { // evade: one tile back (or sideways) over safe ground only
-    const back = (p.dir + 2) % 4, tries = def.side ? [back, (p.dir + 1) % 4, (p.dir + 3) % 4] : [back];
-    if (def.side && (ctl.mx || ctl.my)) { const want = dirTo(0, 0, Math.sign(ctl.mx), Math.sign(ctl.my)); if (want !== p.dir) tries.unshift(want); }
-    for (const d of tries) {
-      let moved = 0; while (moved < TS && tileAt(Math.floor((p.x + DX[d] * 7) / TS), Math.floor((p.y + DY[d] * 7) / TS)) !== T.PIT) { const ox = p.x, oy = p.y; moveEnt(p, DX[d] * 4, DY[d] * 4, 5); if (Math.abs(p.x - ox) + Math.abs(p.y - oy) < .5) break; moved += 4; }
-      if (moved >= 8) break;
-    }
+    const ad = aimOf(p), back = turnDir(ad, 180), tries = def.side ? [back, turnDir(ad, 90), turnDir(ad, 270)] : [back];
+    if (def.side && (ctl.mx || ctl.my)) { const want = stickDir(ctl.mx, ctl.my); if (want !== ad) tries.unshift(want); }
+    for (const d of tries) if (slide(p, d, 1) >= 8) break;
     p.dodge = .25; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .25 }); sfx('swing');
   }
   return false;
 }
 // called from hurt(): returns the damage that gets through (0 = fully stopped)
+// a quick step of so many tiles at any angle, over safe ground only. Returns how far it got
+function slide(p, d, tiles) {
+  const ux = DX[d] * DSP[d], uy = DY[d] * DSP[d]; let moved = 0; while (moved < tiles * TS) { const ox = p.x, oy = p.y; moveEnt(p, ux * 4, uy * 4, 5); if (Math.abs(p.x - ox) + Math.abs(p.y - oy) < .5) break; moved += 4; } return moved;
+}
+function faceBlow(t, hx, hy) { if (Math.hypot(hx, hy) > 2) setAim(t, dirTo360(hx, hy)); }   // a guard turns to whatever strikes it, at its exact angle
 function defend(t, dmg, sx, sy, owner, cat) {
   if (G.runes) return guardAgainst(t, dmg, sx, sy, owner, cat);
   const def = kitOf(t).def, mul = CFG.guardMul[cat] || 1, perfect = t.parryW > 0;
   if (t.armor > 0) { t.armor = 0; sfx('block'); floatText(t.x, t.y - 14, 'ABSORBED', 2); return 0; }
   if (t.bark > 0 && !t.stance) return Math.ceil(dmg * (1 - def.red));
   if (!t.blocking || t.shieldE <= 0) return dmg;
-  const st = !!t.stance, hx = sx - t.x, hy = sy - t.y, front = st ? DX[t.dir] * hx + DY[t.dir] * hy > -.35 * Math.hypot(hx, hy) : isFront(t, sx, sy);   // a stance covers a wider arc
-  if (def.t !== 'barrier' && !front) return dmg;
+  const st = !!t.stance, hx = sx - t.x, hy = sy - t.y, late = def.t !== 'barrier' && !st && !isFront(t, sx, sy);   // a guard works at any angle; caught from behind it costs more
   if (def.t === 'mirror' && (cat === 'normal' || cat === 'charged') && owner && Math.hypot(sx - t.x, sy - t.y) < 14) return dmg;  // ward stops projectiles and magic, not blades
-  t.shieldE -= def.cost * mul * (t.tl && t.tl.block ? 1 - t.tl.block : 1) * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1); t.guardT = CFG.guardDelay;
+  faceBlow(t, hx, hy); t.shieldE -= def.cost * mul * (late ? CFG.guardBack : 1) * (t.tl && t.tl.block ? 1 - t.tl.block : 1) * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1); t.guardT = CFG.guardDelay;
   sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6);
-  G.fx.push({ k: 'spark', x: t.x + DX[t.dir] * 8, y: t.y + DY[t.dir] * 8, t: .15 });
+  G.fx.push({ k: 'spark', x: t.x + DX[aimOf(t)] * DSP[aimOf(t)] * 9, y: t.y + DY[aimOf(t)] * DSP[aimOf(t)] * 9, t: .15 });
   if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
   if (t.tl && t.shieldE > 0) Legends.blocked(t, owner, sx, sy);
   if (t.shieldE <= 0) { t.shieldE = 0; t.shieldBreak = 2.2; t.blocking = false; t.frozen = Math.max(t.frozen, .5); interruptCharge(t); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); dislodgeStone(t, owner); }
@@ -576,7 +617,7 @@ function updateMinion(m, dt) {
   }
   return true;
 }
-const dirOfShot = q => { const a = Math.abs(q.vx), b = Math.abs(q.vy); return Math.min(a, b) > Math.max(a, b) * .5 ? [4, 5, 6, 7].find(d => DX[d] * q.vx > 0 && DY[d] * q.vy > 0) : a > b ? (q.vx > 0 ? 1 : 3) : (q.vy > 0 ? 2 : 0); };
+const dirOfShot = q => dirOfDeg(degTo(q.vx, q.vy));   // the exact way it flies
 function spark2(q, atk, x, y, vx, vy, rng) { G.projs.push({ x, y, vx, vy, a: atk, own: q.own, team: 'p', kind: atk.ab.kind, rng, pw: Math.min(2, q.pw || 0), fat: 0, cls: q.cls, pierce: 1, mon: 1, sx: x, sy: y }); }
 // what a class adds when its shot finds a victim
 function onShotHit(q, atk, e) {
@@ -587,22 +628,22 @@ function onShotHit(q, atk, e) {
     const d = dirOfShot(q), c = childAtk(atk, .35);
     for (const s of [1, -1]) { const lx = -DY[d] * s, ly = DX[d] * s;
       if (ab.chips) spark2(q, c, e.x, e.y, lx * 12 * TS * DSP[d], ly * 12 * TS * DSP[d], 2 * TS);
-      else { const a = tx(e) + lx, b = ty(e) + ly; if (!solidT(a, b) && sightClear(tx(e), ty(e), a, b)) { hitArea(c, [[a, b]], e.x, e.y, true); G.fx.push({ k: 'zone', tiles: [[a, b]], t: .25 }); } } }
+      else { const a = Math.round(tx(e) + lx), b = Math.round(ty(e) + ly); if (!solidT(a, b) && sightClear(tx(e), ty(e), a, b)) { hitArea(c, [[a, b]], e.x, e.y, true); G.fx.push({ k: 'zone', tiles: [[a, b]], t: .25 }); } } }
   }
 }
 // swept projectile step (called from updateProjs): never tunnels through thin targets
 function stepAbilityProj(q, dt) {
   const n = Math.max(1, Math.ceil((Math.abs(q.vx) + Math.abs(q.vy)) * dt / 4)), atk = q.a, ab = atk.ab;
   for (let i = 0; i < n; i++) {
-    const sx = q.vx * dt / n, sy = q.vy * dt / n; q.x += sx; q.y += sy; q.rng -= Math.abs(sx) + Math.abs(sy);
-    const x = Math.floor(q.x / TS), y = Math.floor(q.y / TS);
-    if (solidT(x, y)) { strikeTile(x, y, ab, q.own); if (q.own && q.own.tl) Legends.walled(q.own, atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (isLegend(ab) && !ab.rad) legend(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
+    const sx = q.vx * dt / n, sy = q.vy * dt / n; const ox = Math.floor(q.x / TS), oy = Math.floor(q.y / TS); q.x += sx; q.y += sy; q.rng -= q.eu ? Math.hypot(sx, sy) : Math.abs(sx) + Math.abs(sy);
+    const x = Math.floor(q.x / TS), y = Math.floor(q.y / TS), slant = sx && sy, v = slant ? Math.hypot(sx, sy) : 1;
+    if (slant ? solidT(x, y) ? !grazes(q.x, q.y, sx / v, sy / v) : x !== ox && y !== oy && solidT(x, oy) && solidT(ox, y) : solidT(x, y)) { strikeTile(solidT(x, y) ? x : ox, y, ab, q.own); if (q.own && q.own.tl) Legends.walled(q.own, atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (isLegend(ab) && !ab.rad) legend(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), dirOfShot(q)); if (ab.rad) explodeAt(atk, Math.floor((q.x - sx) / TS), Math.floor((q.y - sy) / TS), ab.rad, dirOfShot(q)); return false; }
     for (const e of q.mon ? G.enemies.slice() : hostiles(q.own)) {
       const near = Math.max(Math.abs(e.x - q.x), Math.abs(e.y - q.y)) - hwOf(e) - 3; if (atk.hit.has(e) || near >= (q.fat || 0)) continue;
       if (near >= 0 && !sightClear(x, y, Math.floor(e.x / TS), Math.floor(e.y / TS))) continue;   // the wide edge of a shot does not reach around a wall
       if (G.runes && e.isPlayer && !e.aw) { const g = guardShot(e, q); if (g) return g === 1; }
-      if (!G.runes && e.isPlayer && !q.reflected && e.blocking && e.parryW > 0 && kitOf(e).def.t === 'mirror' && isFront(e, q.x, q.y)) { // Mirror Ward: one reflection only
-        q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = e; q.a = Object.assign({}, atk, { own: e, hit: new Set(), ab: ab.rank ? Object.assign({}, ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0 }) : ab }); q.a.dir = (atk.dir + 2) % 4 + (atk.dir & 4);   // as strong as it was fired, never more
+      if (!G.runes && e.isPlayer && !q.reflected && e.blocking && e.parryW > 0 && kitOf(e).def.t === 'mirror') { // Mirror Ward: one reflection only
+        q.reflected = true; q.vx = -q.vx; q.vy = -q.vy; q.own = e; q.a = Object.assign({}, atk, { own: e, hit: new Set(), ab: ab.rank ? Object.assign({}, ab, { arc: 0, ric: 0, chips: 0, thorns: 0, echo: 0, blade: 0 }) : ab }); q.a.dir = turnDir(atk.dir, 180);   // as strong as it was fired, never more
          e.parryW = 0; sfx('perfect_block'); floatText(e.x, e.y - 14, 'REFLECT!', 2); return true;
       }
       if (ab.rad) { explodeAt(atk, Math.floor(e.x / TS), Math.floor(e.y / TS), ab.rad, dirOfShot(q)); return false; }
@@ -638,13 +679,11 @@ function reachOf(ab) { // {line: tiles straight ahead, around: tiles in any dire
 // pick something that would reach a target dx/dy tiles away; returns {btn, hold, face} or null
 function aiChoose(p, t) {
   const dx = Math.floor(t.x / TS) - tx(p), dy = Math.floor(t.y / TS) - ty(p), man = Math.abs(dx) + Math.abs(dy);
-  const straight = (dx === 0 || dy === 0) && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy), len = Math.abs(dx + dy);
-  const face = dx || dy ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0)) : p.dir;
-  const diag = dx !== 0 && Math.abs(dx) === Math.abs(dy) && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy), doct = diag ? octOf(dx, dy) : face;
-  const diagOK = ab => diag && (ab.g === 'proj' || ab.g === 'beam') && ab.dirs !== 4;   // shots and beams can run down a diagonal too
-  const reaches = ab => { const r = reachOf(ab); return (straight && len <= Math.max(r.line, man <= 1 ? 1 : 0)) || (diagOK(ab) && Math.abs(dx) <= r.line) || (r.around && man <= r.around && sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy)); };
-  const opts = [];
-  const add = (slot, btn, w) => { const ab = abilityFor(p, slot); if (ab.mp && p.mana < ab.mp) return; if (ab.cat === 'ult' && (!p.aw || p.aw.used)) return; if (ab.g === 'summon' && G.minions.filter(m => m.own === p).length >= ab.max) return; if (reaches(ab)) { const dg = !straight && diagOK(ab); opts.push({ btn, hold: slot === 'normal' || slot === 'magic' ? .03 : chargeTime(p, btn) + .06, w, face: dg ? (dx > 0 ? 1 : 3) : face, aim: dg ? doct : face }); } };
+  const cheb = Math.max(Math.abs(dx), Math.abs(dy)), far = Math.hypot(t.x - p.x, t.y - p.y) / TS, sight = sightClear(tx(p), ty(p), tx(p) + dx, ty(p) + dy), clear = sight && (cheb < 2 || rayClear(p.x, p.y, t.x, t.y));
+  // any angle will do, as long as the way is clear: a blade counts tiles, a shot the true distance
+  const reaches = ab => { const r = reachOf(ab); return clear && (ab.g === 'proj' ? far <= r.line + .4 : cheb <= Math.max(r.line, man <= 1 ? 1 : 0)) || (r.around && man <= r.around && sight); };
+  const opts = [], off = cheb < 2 ? 0 : Math.round((Math.random() - .5) * 14 * (1.05 - (p.aiSkill || 0)));   // no CPU has a perfect hand
+  const add = (slot, btn, w) => { const ab = abilityFor(p, slot); if (ab.mp && p.mana < ab.mp) return; if (ab.cat === 'ult' && (!p.aw || p.aw.used)) return; if (ab.g === 'summon' && G.minions.filter(m => m.own === p).length >= ab.max) return; if (reaches(ab)) opts.push({ btn, hold: slot === 'normal' || slot === 'magic' ? .03 : chargeTime(p, btn) + .06, w, tgt: t, off }); };
   add('normal', 'attack', 10);
   add('charged', 'attack', man > 1 ? 3 : 1.2);
   add('magic', 'spec', p.mana > 50 ? 5 : 2);
