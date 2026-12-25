@@ -23,7 +23,7 @@
     else {
       if (b) b.addEventListener('pointerdown', () => { guide.style.display = 'flex'; });
       let seen = false; try { seen = !!sessionStorage.getItem('mm_guide'); } catch (e) { }
-      if (!seen) guide.style.display = 'flex';
+      if (!seen && !window.MMPAD) guide.style.display = 'flex';
     }
   }
 })();

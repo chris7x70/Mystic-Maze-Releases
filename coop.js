@@ -4,7 +4,7 @@
 // while nobody holds the controller the companion thinks for itself, as it always did. The third warrior stays with the CPU.
 const Coop = {
   peer: null, want: 0,
-  host() { lanHost(true); LAN.quest = true; Coop.peer = null; Coop.want = 0; U.qBack = 'arcade'; U.screen = 'quest'; },
+  host() { lanHost(true); LAN.quest = true; Coop.peer = null; Coop.want = 0; Phone.open(() => { U.qBack = 'arcade'; U.screen = 'quest'; }, () => { lanLeave(); U.screen = 'arcade'; }); },
   join(p, m) {   // a device says hello
     const no = why => lanTo(p.id, { t: 'no', why });
     if (!p.pad) return no('THIS IS A QUEST: CHOOSE USE AS CONTROLLER');

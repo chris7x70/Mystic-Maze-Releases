@@ -92,7 +92,7 @@ const Input = (() => {
         if (b(0)) add('attack'); if (b(2)) add('swap'); if (b(1)) add('alt'); if (b(3)) add('interact');
         if (b(4)) add('ordn'); if (b(5)) add('lockt'); if (b(6)) add('block'); if (b(7)) add('tgt');
         if (b(8) || b(16)) add('start'); if (b(9)) add('select');
-        const quest = typeof G !== 'undefined' && G && G.stage;
+        const quest = typeof G !== 'undefined' && G && (G.stage || G.coop);
         if (b(10) || b(11)) { if (quest) add('swchar'); else { if (b(10)) add('swap'); if (b(11)) add('interact'); } }
         for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block');
         if (b(12)) add('up'); if (b(13)) add('down'); if (b(14)) add('left'); if (b(15)) add('right');
@@ -103,7 +103,7 @@ const Input = (() => {
         if (b(0)) add('attack'); if (b(1)) add('block'); if (b(2)) add('swap'); if (b(3)) add('interact');
         if (b(4)) add('prevw'); if (b(5)) add('alt'); if (b(6)) add('block'); if (b(7)) add('attack');
         if (b(8)) add('select'); if (b(9) || b(16)) add('start');
-        const quest = typeof G !== 'undefined' && G && G.stage && typeof U !== 'undefined' && U.screen === 'game';
+        const quest = typeof G !== 'undefined' && G && (G.stage || G.coop) && typeof U !== 'undefined' && U.screen === 'game';
         if (b(10) || b(11)) { if (quest) add('swchar'); else { if (b(10)) add('swap'); if (b(11)) add('interact'); } }   // stick clicks: switch warrior in a quest stage
         for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block'); // C / Z / paddles
         if (b(12)) add('up'); if (b(13)) add('down'); if (b(14)) add('left'); if (b(15)) add('right');

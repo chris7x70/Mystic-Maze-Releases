@@ -90,7 +90,7 @@ const lanUp = o => { if (LAN.ws && LAN.ws.readyState === 1) LAN.ws.send(JSON.str
 // ---------- host ----------
 const newSlot = i => ({ kind: 'cpu', pad: false, cls: [0, 2, 9, 7][i], cos: i, ready: false, peer: 0, token: '' });
 function lanHost(duo) {
-  lanLeave(); LAN.duo = !!duo; LAN.handed = false; if (duo) { LAN.tv = false; LAN.split = true; } LAN.role = 'host'; LAN.opened = false; LAN.ips = []; LAN.status = 'STARTING...';
+  lanLeave(); LAN.duo = !!duo; LAN.handed = false; if (duo) { LAN.tv = false; LAN.split = true; } LAN.role = 'host'; LAN.web = false; LAN.opened = false; LAN.ips = []; LAN.status = 'STARTING...';
   LAN.room = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
   LAN.slots = [0, 1, 2, 3].map(newSlot); if (!LAN.tv) Object.assign(LAN.slots[0], { kind: 'host', cls: U.sel, cos: U.cos });
   lanServe();
@@ -99,6 +99,7 @@ function lanServe() {
   const n = MN(); if (n && n.lanHost) { if (n.lanStop && LAN.wasUp) n.lanStop(); n.lanHost(); }
   const connect = () => lanOpen('127.0.0.1', () => LAN.ws.send('H'), t => {
     if (t[0] === 'W') { LAN.opened = LAN.wasUp = true; lanCard(); LAN.ips = t.slice(1).split(',').filter(Boolean); LAN.status = ''; }
+    else if (t[0] === 'P') LAN.web = true;   // this relay hands the controller page to phones
     else if (t[0] === '+') LAN.peers.set(+t.slice(1), { id: +t.slice(1), q: [], last: null, role: null, slot: -1 });
     else if (t[0] === '-') lanGone(+t.slice(1));
     else if (t[0] === 'M') { const i = t.indexOf('|'), p = LAN.peers.get(+t.slice(1, i)); if (p) { let m; try { m = JSON.parse(t.slice(i + 1)); } catch (e) { return; } lanFromPeer(p, m); } }
@@ -153,7 +154,7 @@ function lanSendLobby() {
 }
 function lanSendStart(to) {
   const p = LAN.peers.get(to);
-  lanTo(to, { t: 'start', seed: G.seed, world: G.worldIdx, mode: G.mode, runes: G.runes, pcolors: G.pcolors, you: LAN.quest ? p.at : p.slot, tv: lanTvHere(), players: G.players.map(q => ({ cls: q.cls, cos: q.cos })) });
+  lanTo(to, { t: 'start', seed: G.seed, world: G.worldIdx, mode: G.mode, runes: G.runes, pcolors: G.pcolors, you: LAN.quest ? p.at : p.slot, tv: lanTvHere(), coop: !!LAN.quest, players: G.players.map(q => ({ cls: q.cls, cos: q.cos })) });
 }
 function lanStartMatch() {
   if (LAN.slots.some(s => s.kind === 'human' && !s.ready)) { LAN.msg = 'WAITING FOR EVERYONE TO BE READY'; sfx('hurt'); return; }
@@ -228,7 +229,7 @@ function lanConnect() {
       LAN.status = ''; LAN.tvHere = m.tv; Spr.cache.clear();
       newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: m.mode, seed: m.seed, pcolors: m.pcolors, runes: m.runes });
       G.players = m.players.map((q, i) => makePlayer(i, q.cls, q.cos, false));
-      G.enemies.length = 0; G.items.length = 0; G.me = Math.max(0, m.you); G.tv = LAN.kind === 'tv'; if (G.tv) U.zoom = 0; if (!LAN.pad) initLayer(); LAN.G = G; if (LAN.pad) U.screen = 'game'; else startVersus(); C.sent = ''; C.done = false;
+      G.enemies.length = 0; G.items.length = 0; G.me = Math.max(0, m.you); G.tv = LAN.kind === 'tv'; if (G.tv) U.zoom = 0; if (!LAN.pad) initLayer(); LAN.G = G; G.coop = !!m.coop; if (LAN.pad) U.screen = 'game'; else startVersus(); C.sent = ''; C.done = false;
     } else if (m.t === 'p' && LAN.G === G && G) {
       G.me = m.you;
       const q = G.players[G.me], aw = q.aw; Object.assign(q, m.p); if (q.aw && aw) q.aw = Object.assign(aw, m.p.aw); G.time = m.time; G.over = m.over; G.paused = m.paused; C.done = m.done;
@@ -262,7 +263,7 @@ const ARC = { cur: 0, addrEdit: false, found: [], tap: false };
 // a tap on a row chooses it and presses A
 const arcTap = (y, h, set) => hit(84, y, 600, h, () => { if (U.ed) return; set(); ARC.tap = true; });
 const arcGo = () => ARC.tap || Input.pressed('attack') || Input.pressed('start');
-const arcRows = () => MN() ? ['USE AS CONTROLLER', 'FIND GAMES', 'HOST GAME', 'CONNECT MANUALLY', 'ARENA DISPLAY'] : ['TWO PLAYERS - SPLIT SCREEN', 'QUEST CO-OP - SPLIT SCREEN', 'HOST GAME', 'FIND GAMES', 'USE AS CONTROLLER', 'CONNECT MANUALLY', 'ARENA DISPLAY'];
+const arcRows = () => window.MMPAD ? ['USE AS CONTROLLER'] : MN() ? ['USE AS CONTROLLER', 'FIND GAMES', 'HOST GAME', 'CONNECT MANUALLY', 'ARENA DISPLAY'] : ['TWO PLAYERS - SPLIT SCREEN', 'QUEST CO-OP - SPLIT SCREEN', 'HOST GAME', 'FIND GAMES', 'USE AS CONTROLLER', 'CONNECT MANUALLY', 'ARENA DISPLAY'];
 const canSearch = () => { const n = MN(); return !!(DESK() || (n && n.lanFound)) || location.protocol.startsWith('http'); };
 // hosts heard on the network: [{ip, info}] where info is the host's room card (null from older hosts)
 function lanRooms() {
@@ -286,7 +287,8 @@ function updateArcade() {
   const rows = arcRows(), pick = rows[ARC.cur], d = menuNav(); if (d) { ARC.cur = (ARC.cur + d + rows.length) % rows.length; sfx('menu'); return; }
   if (arcGo()) {
     sfx('ok');
-    if (pick[0] === 'Q') Coop.host();
+    if (window.MMPAD) lanJoin(location.hostname, 'pad');
+    else if (pick[0] === 'Q') Coop.host();
     else if (pick === 'HOST GAME' || pick[0] === 'T') { lanHost(pick[0] === 'T'); U.screen = 'archost'; LAN.cur = 0; }
     else if (pick === 'CONNECT MANUALLY') edStart('addr', C.addr, 15, ' .0123456789');
     else { ARC.kind = pick === 'ARENA DISPLAY' ? 'tv' : pick === 'USE AS CONTROLLER' ? 'pad' : 'player'; ARC.auto = ARC.kind === 'pad' ? 90 : 0; ARC.found = []; ARC.pick = 0; lanRooms(); U.screen = 'arcfind'; }
@@ -329,7 +331,7 @@ function drawFind() {
   if (U.ed) { box(150, 300, 468, 96, pal); T2('HOST ADDRESS', VW / 2, 312, 2, 2, pal, 'c'); drawEd(219, 342, pal); T2('UP/DOWN: DIGIT   LEFT/RIGHT: MOVE   A: OK', VW / 2, 378, 1, 1, pal, 'c'); }
   T2('A (ATTACK): SELECT   B (GUARD): BACK', VW / 2, 478, 1, 1, pal, 'c');
 }
-const HOSTBASE = ['START MATCH', 'ROOM NAME', 'MODE', 'WORLD', 'THIS SCREEN', 'SPLIT SCREEN', 'MY WARRIOR', 'MY COSTUME'];
+const HOSTBASE = ['START MATCH', 'ADD A CONTROLLER', 'ROOM NAME', 'MODE', 'WORLD', 'THIS SCREEN', 'SPLIT SCREEN', 'MY WARRIOR', 'MY COSTUME'];
 const hostRows = () => DESK() ? HOSTBASE.concat('ARENA WINDOW', 'SCORE WINDOW') : HOSTBASE;
 function updateHostLobby() {
   if (U.ed) { const r = edUpdate(); if (r === 'ok') { LAN.name = edText().trim() || 'MYSTIC ARCADE'; lanStore('mm_lan_name', LAN.name); U.ed = null; lanCard(); } else if (r === 'cancel') U.ed = null; return; }
@@ -339,8 +341,9 @@ function updateHostLobby() {
   }
   const rows = hostRows(), d = menuNav(); if (d) { LAN.cur = (LAN.cur + d + rows.length) % rows.length; sfx('menu'); }
   const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = arcGo(), k = rows[LAN.cur], me = LAN.slots[0];
-  const step = h || (go && k !== 'START MATCH' && k !== 'ROOM NAME' ? 1 : 0);
+  const step = h || (go && k !== 'START MATCH' && k !== 'ADD A CONTROLLER' && k !== 'ROOM NAME' ? 1 : 0);
   if (k === 'START MATCH' && go) lanStartMatch();
+  else if (k === 'ADD A CONTROLLER') { if (step || go) { const back = () => { U.screen = 'archost'; }; Phone.open(back, back); } }
   else if (k === 'ROOM NAME' && go) edStart('room', LAN.name, 16, " ABCDEFGHIJKLMNOPQRSTUVWXYZ'0123456789");
   else if (step && (k === 'ARENA WINDOW' || k === 'SCORE WINDOW')) {
     const kind = k === 'ARENA WINDOW' ? 'arena' : 'board', many = DESK().displays().length;
@@ -386,8 +389,8 @@ function drawHostLobby() {
   const pal = arcFrame('HOSTING - ACTIVE'), me = LAN.slots[0], rows = hostRows();
   T2(LAN.status || LAN.name, VW / 2, 88, 2, LAN.status ? 2 : 3, pal, 'c');
   const win = k => !LAN[k] ? 'OFF' : 'MONITOR ' + LAN[k];
-  const val = { 'ROOM NAME': 'CHANGE', MODE: MODES[U.mode].name, WORLD: WORLDS[U.world].name, 'THIS SCREEN': LAN.tv ? 'ONLY SHOWS THE GAME' : 'I PLAY TOO', 'SPLIT SCREEN': LAN.split ? 'ON FOR TWO PLAYERS' : 'OFF', 'MY WARRIOR': LAN.tv ? '-' : CLASSES[me.cls].name, 'MY COSTUME': LAN.tv ? '-' : String(me.cos + 1), 'ARENA WINDOW': win('arena'), 'SCORE WINDOW': win('board') };
-  const rh = rows.length > 9 ? 20 : 22; rows.forEach((r, i) => { arcRow(pal, 118 + i * rh, LAN.cur === i, r, val[r]); arcTap(114 + i * rh, rh, () => { LAN.cur = i; }); });
+  const val = { 'ADD A CONTROLLER': 'PHONE, TABLET', 'ROOM NAME': 'CHANGE', MODE: MODES[U.mode].name, WORLD: WORLDS[U.world].name, 'THIS SCREEN': LAN.tv ? 'ONLY SHOWS THE GAME' : 'I PLAY TOO', 'SPLIT SCREEN': LAN.split ? 'ON FOR TWO PLAYERS' : 'OFF', 'MY WARRIOR': LAN.tv ? '-' : CLASSES[me.cls].name, 'MY COSTUME': LAN.tv ? '-' : String(me.cos + 1), 'ARENA WINDOW': win('arena'), 'SCORE WINDOW': win('board') };
+  const rh = rows.length > 10 ? 18 : rows.length > 9 ? 20 : 22; rows.forEach((r, i) => { arcRow(pal, 118 + i * rh, LAN.cur === i, r, val[r]); arcTap(114 + i * rh, rh, () => { LAN.cur = i; }); });
   const y = 118 + rows.length * rh + 6;
   LAN.slots.forEach((s, i) => { const Y = y + i * 20; rectF(PCOL[i], 92, Y, 14, 14); T2('P' + (i + 1) + '  ' + (s.kind === 'cpu' ? 'OPEN SLOT' : CLASSES[s.cls].name), 116, Y, 2, 2, pal); T2(s.kind === 'host' ? 'HOST - READY' : s.kind === 'human' ? (s.pad ? 'CONTROLLER ' : '') + (s.ready ? 'READY' : 'CHOOSING') + lanMs(s.peer) : s.kind === 'away' ? 'CPU (AWAY)' : 'CPU IF EMPTY', 676, Y, s.kind === 'cpu' ? 1 : 2, 2, pal, 'r'); });
   const tvs = [...LAN.peers.values()].filter(p => p.role === 'tv').length, joined = LAN.slots.filter(s => s.kind === 'human').length;
