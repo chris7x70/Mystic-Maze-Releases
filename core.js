@@ -84,22 +84,16 @@ const Input = (() => {
   const JD = 0.18, joyDir = () => { const m = Math.hypot(joyAx, joyAy); return m < JD ? [0, 0] : [joyAx, joyAy]; };
   // ---- gamepad (Flydigi Vader 3 Pro and any XInput / DInput / Switch-mode pad) ----
   const DZ = 0.28;                                   // radial stick dead-zone
-  let padName = '', padAnalog = null, rumbleOK = false, lastPadT = 0, rsHeld = 0, rsvHeld = 0;
+  let padName = '', padAnalog = null, rumbleOK = false, lastPadT = 0;
   const stickVec = (x, y) => { const m = Math.hypot(x, y); if (m < DZ) return [0, 0]; const k = Math.min(1, (m - DZ) / (1 - DZ)) / m; return [x * k, y * k]; };
   const hatDir = v => { // DInput hat-on-axis encoding: -1,-.71,-.43,-.14,.14,.43,.71,1 = N,NE,E,SE,S,SW,W,NW ; ~1.29 = centred
     if (v === undefined || v > 1.1 || v < -1.1) return null; const i = Math.round((v + 1) * 3.5); return [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][i] || null; };
-  function pollPad() {
-    src.pad.clear(); padAx = padAy = 0; padAnalog = null;
-    if (document.hidden) return;
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let any = false;
-    for (const p of pads) {
-      if (!p || !p.connected) continue;
-      const std = p.mapping === 'standard';
-      const b = i => { const x = p.buttons[i]; return !!x && (x.pressed || x.value > .5); };
-      const add = n => src.pad.add(n);
-      padName = p.id; any = true;
-      const inMatch = typeof U !== 'undefined' && U.screen === 'game';
+  // one controller's buttons as game buttons; returns its pushed left stick, if any
+  function readPad(p, add) {
+    const std = p.mapping === 'standard', inMatch = typeof U !== 'undefined' && U.screen === 'game';
+    const b = i => { const x = p.buttons[i]; return !!x && (x.pressed || x.value > .5); };
+    const R = flicks[p.index] || (flicks[p.index] = [0, 0]);
+    let analog = null;
       if (std && inMatch) {
         // in a match: A attack, X special, B alternate item, Y use/open, LT defend, RT target (tap: switch, hold: lock on), R1 lock on/off, L1 battle order, START zoom, SELECT menu
         if (b(0)) add('attack'); if (b(2)) add('swap'); if (b(1)) add('alt'); if (b(3)) add('interact');
@@ -109,9 +103,9 @@ const Input = (() => {
         if (b(10) || b(11)) { if (quest) add('swchar'); else { if (b(10)) add('swap'); if (b(11)) add('interact'); } }
         for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block');
         if (b(12)) add('up'); if (b(13)) add('down'); if (b(14)) add('left'); if (b(15)) add('right');
-        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];
+        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) analog = [lx, ly];
         // right stick left/right: switch warrior in a quest stage, cycle weapons elsewhere
-        const rx = p.axes[2] || 0; if (Math.abs(rx) > .7) { if (!rsHeld) add(rx > 0 ? 'nextw' : 'prevw'); rsHeld = 1; } else if (Math.abs(rx) < .4) rsHeld = 0;
+        const rx = p.axes[2] || 0; if (Math.abs(rx) > .7) { if (!R[0]) add(rx > 0 ? 'nextw' : 'prevw'); R[0] = 1; } else if (Math.abs(rx) < .4) R[0] = 0;
       } else if (std) {
         if (b(0)) add('attack'); if (b(1)) add('block'); if (b(2)) add('swap'); if (b(3)) add('interact');
         if (b(4)) add('prevw'); if (b(5)) add('alt'); if (b(6)) add('block'); if (b(7)) add('attack');
@@ -120,31 +114,63 @@ const Input = (() => {
         if (b(10) || b(11)) { if (quest) add('swchar'); else { if (b(10)) add('swap'); if (b(11)) add('interact'); } }   // stick clicks: switch warrior in a quest stage
         for (let i = 17; i < p.buttons.length; i++) if (b(i)) add(i === 17 ? 'interact' : i === 18 ? 'swap' : i === 19 ? 'attack' : 'block'); // C / Z / paddles
         if (b(12)) add('up'); if (b(13)) add('down'); if (b(14)) add('left'); if (b(15)) add('right');
-        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];
+        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) analog = [lx, ly];
         // right stick: flick left/right to cycle weapons
-        const rx = p.axes[2] || 0; if (Math.abs(rx) > .7) { if (!rsHeld) { add(rx > 0 ? 'nextw' : 'prevw'); } rsHeld = 1; } else if (Math.abs(rx) < .4) rsHeld = 0; else if (rsHeld) { /* hold */ }
+        const rx = p.axes[2] || 0; if (Math.abs(rx) > .7) { if (!R[0]) { add(rx > 0 ? 'nextw' : 'prevw'); } R[0] = 1; } else if (Math.abs(rx) < .4) R[0] = 0; else if (R[0]) { /* hold */ }
         // right stick up/down: change the companions' battle order
-        const ry = p.axes[3] || 0; if (Math.abs(ry) > .7) { if (!rsvHeld) add(ry < 0 ? 'orup' : 'ordn'); rsvHeld = 1; } else if (Math.abs(ry) < .4) rsvHeld = 0;
+        const ry = p.axes[3] || 0; if (Math.abs(ry) > .7) { if (!R[1]) add(ry < 0 ? 'orup' : 'ordn'); R[1] = 1; } else if (Math.abs(ry) < .4) R[1] = 0;
       } else {
         // generic / DInput layout: face buttons 0-3, shoulders 4-7, 8/9 = select/start; d-pad on a hat axis
         if (b(0) || b(1)) add(b(1) ? 'attack' : 'block'); if (b(2)) add('swap'); if (b(3)) add('interact');
         if (b(4)) add('prevw'); if (b(5)) add('alt'); if (b(6)) add('block'); if (b(7)) add('attack');
         if (b(8)) add('select'); if (b(9)) add('start');
         const h = hatDir(p.axes[9]); if (h) { if (h[0] < 0) add('left'); if (h[0] > 0) add('right'); if (h[1] < 0) add('up'); if (h[1] > 0) add('down'); }
-        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) padAnalog = [lx, ly];
+        const [lx, ly] = stickVec(p.axes[0] || 0, p.axes[1] || 0); if (lx || ly) analog = [lx, ly];
       }
-      rumbleOK = !!(p.vibrationActuator && p.vibrationActuator.playEffect);
-      if (padAnalog || src.pad.size) lastPadT = performance.now();
-      break;                                           // first connected pad drives player 1
-    }
-    if (!any) padName = '';
+    return analog;
   }
+  // ---- couch play: the first controller (with the keyboard and touch) is player 1; each further one has a seat of its own ----
+  const seats = [1, 2, 3].map(n => ({ n, on: false, id: '', held: new Set(), prev: new Set(), ax: 0, ay: 0, nat: new Set(), natUp: new Set(), natAx: 0, natAy: 0, native: false }));
+  const flicks = {};
+  let first = -1;   // player 1's controller
+  function pollPad() {
+    src.pad.clear(); padAx = padAy = 0; padAnalog = null;
+    for (const s of seats) { s.prev = s.held; s.held = new Set(); s.ax = s.ay = 0; if (!s.native) s.on = false; }
+    if (document.hidden) return;
+    const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected);
+    if (!pads.length) padName = '';
+    // a controller keeps its place for as long as it stays plugged in, so unplugging one never moves the others along
+    const here = new Set(pads.map(p => p.index));
+    if (!here.has(first)) { const p = pads.find(p => !seats.some(s => s.index === p.index)); first = p ? p.index : -1; }
+    pads.forEach(p => {
+      if (p.index === first) {
+        padName = p.id; padAnalog = readPad(p, n => src.pad.add(n));
+        rumbleOK = !!(p.vibrationActuator && p.vibrationActuator.playEffect);
+        if (padAnalog || src.pad.size) lastPadT = performance.now();
+        return;
+      }
+      if (window.MMNative) return;   // the Android app hands further controllers over itself
+      const s = seats.find(s => s.index === p.index) || seats.find(s => s.index === undefined) || seats.find(s => !here.has(s.index)); if (!s) return;
+      s.index = p.index; s.on = true; s.id = p.id;
+      const a = readPad(p, n => s.held.add(n)); if (a) { s.ax = a[0]; s.ay = a[1]; }
+    });
+  }
+  function pollSeats() {
+    for (const s of seats) {
+      if (s.native) { s.on = true; for (const b of s.nat) s.held.add(b); [s.ax, s.ay] = stickVec(s.natAx, s.natAy); for (const b of s.natUp) s.nat.delete(b); s.natUp.clear(); }
+      if (s.ax < -.5) s.held.add('left'); if (s.ax > .5) s.held.add('right'); if (s.ay < -.5) s.held.add('up'); if (s.ay > .5) s.held.add('down');
+      // a match in progress may be paused from any controller
+      if (s.held.has('start') && typeof U !== 'undefined' && U.screen === 'game') src.pad.add('start');
+    }
+  }
+  window.__pk = (n, code, down) => { const s = seats[n - 1], b = NAT[code]; if (!s || !b) return; s.native = true; if (down) { s.nat.add(b); s.natUp.delete(b); } else s.natUp.add(b); };
+  window.__pa = (n, x, y) => { const s = seats[n - 1]; if (!s) return; s.natAx = x; s.natAy = y; };
   addEventListener('gamepadconnected', e => { padName = e.gamepad.id; Sfx.unlock(); });
   addEventListener('gamepaddisconnected', () => { padName = ''; });
   return {
     src,
     update() {
-      pollPad();
+      pollPad(); pollSeats();
       prev = held; held = new Set();
       for (const k in src) for (const b of src[k]) held.add(b);
       for (const b of pendingUp) src.nat.delete(b); pendingUp.clear();
@@ -154,6 +180,7 @@ const Input = (() => {
       if (ax < -0.5) held.add('left'); if (ax > 0.5) held.add('right'); if (ay < -0.5) held.add('up'); if (ay > 0.5) held.add('down');
     },
     down: b => held.has(b),
+    seat(n) { const s = seats[n - 1]; return !s ? null : { on: s.on, down: b => s.held.has(b), pressed: b => s.held.has(b) && !s.prev.has(b), vec() { const dx = (s.held.has('right') ? 1 : 0) - (s.held.has('left') ? 1 : 0), dy = (s.held.has('down') ? 1 : 0) - (s.held.has('up') ? 1 : 0); if (s.ax || s.ay) { const m = Math.hypot(s.ax, s.ay), k = m > 1 ? 1 / m : 1; return [s.ax * k, s.ay * k]; } return [dx, dy]; }, same: () => [...s.held].join() === [...held].join() }; },
     pressed: b => held.has(b) && !prev.has(b),
     // 4-way direction vector from held d-pad
     // movement vector: analog stick magnitudes when a stick is pushed (precise diagonals), otherwise the digital d-pad / keys

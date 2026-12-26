@@ -810,17 +810,7 @@ function updateUI(dt) {
   } else if (U.screen === 'mystics') { Mystics.update();
   } else if (U.screen === 'controls') { if (Input.pressed('block') || Input.pressed('start') || Input.pressed('select') || Input.pressed('attack')) { U.screen = U.guideBack || 'title'; U.guideBack = null; sfx('menu'); } }
   else if (U.screen === 'select') {
-    if (U.stage === 0 && U.qNew !== null && U.qNew !== undefined) updateSelectQuest();
-    else if (U.stage === 0) {
-      let n = U.sel; if (Input.pressed('left')) n = (n % 4 + 3) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('right')) n = (n % 4 + 1) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('up')) n = (n + 12) % 16; if (Input.pressed('down')) n = (n + 4) % 16;
-      if (n !== U.sel) { U.sel = n; sfx('menu'); }
-      if (Input.pressed('attack') || Input.pressed('start')) confirmWarrior();
-      if (Input.pressed('block') || Input.pressed('select')) { U.screen = U.selFrom || 'quick'; U.qNew = null; sfx('menu'); }
-    } else {
-      if (Input.pressed('left')) { U.cos = (U.cos + 3) % 4; sfx('menu'); } if (Input.pressed('right')) { U.cos = (U.cos + 1) % 4; sfx('menu'); }
-      if (Input.pressed('attack') || Input.pressed('start')) startQuick();
-      if (Input.pressed('block') || Input.pressed('select')) { U.stage = 0; sfx('menu'); }
-    }
+    if (U.qNew !== null && U.qNew !== undefined) updateSelectQuest(); else Showcase.update(dt);
   } else if (U.screen === 'versus') { updateVersus(dt);
   } else if (U.screen === 'game') {
     if (G.lab && updateLab()) return;

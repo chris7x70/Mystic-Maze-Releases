@@ -156,39 +156,10 @@ function drawQuick() {
   hints('LEFT/RIGHT: CHANGE   B: BACK', s);
 }
 
-// ---------- warrior select ----------
-const confirmWarrior = () => {
-  if (!CLASSES[U.sel].ready) return sfx('hurt');
-  if (U.stage === 0 && U.qNew !== null && U.qNew !== undefined) { Characters.create(U.qNew, U.sel, 0); U.qSlot = U.qNew; U.qNew = null; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; sfx('win'); }
-  else if (U.stage === 0) { U.stage = 1; U.cos = 0; sfx('ok'); }
-  else startQuick();
-};
+// ---------- warrior select: the arcade showcase (showcase.js); a new quest has a page of its own ----------
 function drawSelect() {
-  if (U.stage === 0 && U.qNew !== null && U.qNew !== undefined) return drawSelectQuest();   // a new quest: hero and companions together
-  const w = U.world, s = scene(w);
-  T2('CHOOSE YOUR WARRIOR', VW / 2, 18, s.l, 4, s.pal, 'c');
-  for (let i = 0; i < 16; i++) {
-    const x = 50 + (i % 4) * 106, y = 60 + Math.floor(i / 4) * 112, sel = U.sel === i;
-    if (sel) { ctx.globalAlpha = .3; plate(x - 5, y - 5, 110, 116, s.gold); ctx.globalAlpha = 1; }
-    plate(x, y, 100, 106, sel ? s.l : s.stone, sel ? s.red : s.lo);
-    warrior(w, i, 0, x + 50, y + 12, 64); T2(CLASSES[i].name, x + 50, y + 88, sel ? s.l : s.dim, 1, s.pal, 'c');
-    hit(x, y, 100, 106, () => { if (U.stage === 0 && U.sel === i) confirmWarrior(); else { U.sel = i; U.stage = 0; sfx('menu'); } });
-  }
-  const X = 482, cl = CLASSES[U.sel], kit = KITS[U.sel];
-  panel(X, 60, 236, 442, s);
-  glow(X + 86, 150, 90, s.m, .45); rectF(s.stone, X + 26, 190, 120, 8); rectF(s.gold, X + 38, 186, 96, 4);
-  warrior(w, U.sel, U.stage ? U.cos : 0, X + 86, 70, 120);
-  T2(cl.name, X + 118, 208, s.l, textW(cl.name, 3) > 216 ? 2 : 3, s.pal, 'c');
-  if (U.stage === 0) {
-    [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', DISP.runes !== 0 ? DEFENSES[KITS.indexOf(kit)].n : kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 242 + i * 44 + (i === 3 && DISP.runes !== 0 ? 9 : 0); T2(k, X + 118, y - 2, s.gold, textW(k, 2) > 216 ? 1 : 2, s.pal, 'c'); if (k === 'GUARD' && DISP.runes !== 0) T2(DEFENSES[U.sel].say, X + 118, y + 35, s.l, 1, s.pal, 'c'); T2(v, X + 118, y + 17, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
-  } else {
-    T2('COSTUME', X + 118, 250, s.gold, 2, s.pal, 'c');
-    for (let k = 0; k < 4; k++) { const x = X + 12 + k * 54, on = U.cos === k; plate(x, 278, 50, 56, on ? s.l : s.stone, on ? s.red : s.lo); warrior(w, U.sel, k, x + 25, 284, 44); hit(x, 278, 50, 56, () => { U.cos = k; sfx('menu'); }); }
-    T2(COSTUMES[U.sel][U.cos], X + 118, 346, s.l, textW(COSTUMES[U.sel][U.cos], 2) > 216 ? 1 : 2, s.pal, 'c');
-  }
-  Belt.preview(ctx, U.sel, X + 168, 68, s.pal);
-  const go = U.stage ? 'START' : 'CONFIRM'; button(X + 14, 440, 208, 48, s, true, go); hit(X + 14, 440, 208, 48, confirmWarrior);
-  hints('B: BACK', s);
+  if (U.qNew !== null && U.qNew !== undefined) return drawSelectQuest();   // a new quest: hero and companions together
+  Showcase.draw();
 }
 
 // ---------- quest slots ----------

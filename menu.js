@@ -51,6 +51,7 @@ U.menuCur = {};
 
 const menuBack = () => { if (U.screen === 'title') { sfx('menu'); return goScreen('quit'); } U.screen = MENUS[U.screen].back; sfx('menu'); };
 function updateMenu() {
+  Couch.restore();
   const m = MENUS[U.screen], rows = m.rows(); let c = Math.min(U.menuCur[U.screen] || 0, rows.length - 1);
   if (U.screen === 'title' && U.introT < INTRO) { if (Input.pressed('attack') || Input.pressed('start') || Input.pressed('block') || menuNav()) U.introT = INTRO; return; }
   const d = menuNav(); if (d) { c = (c + d + rows.length) % rows.length; sfx('menu'); }
@@ -71,8 +72,9 @@ function quickChange(k, h) {
   else if (k === 'TIME LIMIT') QUICK.t = (QUICK.t + h + 3) % 3;
   quickStore(); sfx('menu');
 }
-function quickPick() { U.qNew = null; U.stage = 0; U.selFrom = 'quick'; quickStore(); goScreen('select'); }
+function quickPick() { U.qNew = null; U.stage = 0; U.selFrom = 'quick'; quickStore(); Showcase.open(); goScreen('select'); }
 function updateQuick() {
+  Couch.restore();
   const R = quickRows(), last = R.length - 1; QUICK.cur = Math.min(QUICK.cur, last); const d = menuNav(); if (d) { QUICK.cur = (QUICK.cur + d + R.length) % R.length; sfx('menu'); }
   if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'title'; sfx('menu'); return; }
   const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack') || Input.pressed('start');
@@ -82,9 +84,12 @@ function updateQuick() {
 // start (or restart for the next round) a Quick Match with the chosen rules
 function startQuick(next) {
   if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === MODES.length ? mrand.shuffle(MODES.map(m => m.id)) : null, worlds: mrand.shuffle(WORLDS.map((w, i) => i)), roster: null, gain: [0, 0, 0, 0] };
-  const s = U.series;
-  quickStore(); startMatch(Object.assign({ quick: true, format: quickFormat().id, sides: s.sides, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.roster ? { roster: s.roster } : {}, s.order ? { mode: s.order[s.r - 1], world: s.worlds[s.r - 1] } : {}));
+  const s = U.series, couch = U.couch, war = !!couch && quickFormat().id !== 'free';
+  // several people on the couch: their warriors first, then computer warriors of other kinds
+  if (couch && !s.roster) { const used = new Set(couch.map(h => h.cls)), rest = mrand.shuffle([...CLASSES.keys()].filter(c => !used.has(c))); s.roster = [0, 1, 2, 3].map(i => couch[i] ? { cls: couch[i].cls, cos: couch[i].cos } : { cls: rest[i], cos: mrand.int(0, 3) }); }
+  quickStore(); startMatch(Object.assign({ quick: true, format: quickFormat().id, sides: s.sides, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.roster ? { roster: s.roster } : {}, war ? { heads: couch.map((h, k) => ({ cls: h.cls, cos: h.cos, pn: k + 1, slot: h.seat })), together: QUICK.together } : {}, s.order ? { mode: s.order[s.r - 1], world: s.worlds[s.r - 1] } : {}));
   if (G.teams) s.sides = G.lineup.map(q => Object.assign({}, q, { who: q.who.map(m => Object.assign({}, m)) })); if (!s.roster) s.roster = G.players.map(p => ({ cls: p.cls, cos: p.cos }));
+  if (couch) Couch.seat(couch, !!G.teams);
 }
 function scoreRound() { // once, when the results appear
   const s = U.series; if (!s || !G.quick) return;

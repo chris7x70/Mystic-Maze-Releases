@@ -123,7 +123,7 @@ function updateLab() {
 }
 // the dummies never read the gamepad
 const _humanControl = humanControl;
-humanControl = function () { return this && this.dummy ? { mx: 0, my: 0, attack: false, spec: false, block: false, swap: 0, interact: false } : _humanControl(); };
+humanControl = function () { return this && this.dummy ? { mx: 0, my: 0, attack: false, spec: false, block: false, swap: 0, interact: false } : _humanControl.call(this); };
 function drawLab() {
   const p = G.players[0], k = kitOf(p), pal = G.pal;
   const a = abilityFor(p, 'normal'), b = abilityFor(p, 'charged'), m = abilityFor(p, 'magic'), n = abilityFor(p, 'cmagic');
