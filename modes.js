@@ -28,6 +28,7 @@ function shapeWorld(W, mode, seed) {
     case 'key': open(.08, T.CRACK); open(.04, T.FLOOR); for (const [x, y] of sealSpots(r)) chamber(x, y, 1); break;   // shortcuts, many routes, a pillar in three chambers
     case 'last': open(.14, T.FLOOR); W.items = W.items.filter(it => it.type !== 'gold' || r.next() < .4); break;   // open combat lanes, lean loot
     case 'vaults': Vaults.shape(W, r); break;   // Treasure Rush: three rooms, two banks
+    case 'breakout': Breakout.shape(W, r); break;   // Prison Break of a championship: eight cells
     case 'jail': Jail.shape(W, r); break;   // Dungeon Escape: six prison cells
     case 'rush': open(.05, T.CRACK); loot('gold', 35); loot('gem', 10);
       { const f = floors(); for (let i = 0; i < 4 && i < f.length; i++) W.chests.push({ x: f[i][0], y: f[i][1], state: 0, kind: 'normal' }); }
@@ -148,7 +149,7 @@ function setupMode(G) { G.rules = RULES[G.mode]; if (!G.rules) return; G.ms = G.
 // ---------- what a mode draws on the floor and under the clock ----------
 function drawModeGround() {
   const pal = G.pal, on = Math.floor(G.time * 4) % 2;
-  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground(); if (G.jail) Jail.ground(); if (G.siege) Siege.ground(); if (G.royale) Royale.ground();
+  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground(); if (G.jail) Jail.ground(); if (G.brk) Breakout.ground(); if (G.siege) Siege.ground(); if (G.royale) Royale.ground();
   if (G.seals) Seals.ground();
   if (G.mode === 'last' && !G.stage && G.time / G.dur >= .72) { const [zx, zy] = arenaZone(), x0 = (23 - zx) * TS, y0 = (16 - zy) * TS, w = (zx * 2 + 1) * TS, h = (zy * 2 + 1) * TS, c = pal[on ? 2 : 1]; rectF(c, x0, y0, w, 3); rectF(c, x0, y0 + h - 3, w, 3); rectF(c, x0, y0, 3, h); rectF(c, x0 + w - 3, y0, 3, h); }
 }
@@ -157,6 +158,7 @@ function drawModeHUD() {
   if (G.hunt) { if (!G.stage || hudFull()) Hunter.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.siege) { if (!G.stage || hudFull()) Siege.hud(); return; }
   if (G.royale) { if (!G.stage || hudFull()) Royale.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
+  if (G.brk) { Breakout.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.jail) { if (!G.stage || hudFull()) Jail.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.rush) { if (!G.stage || hudFull()) Vaults.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.stage || !G.rules || !G.rules.hud) return;

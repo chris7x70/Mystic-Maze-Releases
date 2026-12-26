@@ -12,7 +12,7 @@ const Guide = {
   now(me) {
     if (!me || G.over || !me.alive || me.escaped || me.out || G.adv || G.online || G.lab) return null;
     const left = G.dur + G.bonusTime - G.time; if (left < GUIDE.low && Hour.on() && !(G.seals && G.seals.act === 3) && !(G.siege && G.siege.act === 3 && !G.siege.born)) { const h = Guide.item(me, i => i.type === 'hourglass'); if (h) return { k: 'hour', t: 'TIME IS SHORT: TAKE THE HOURGLASS', to: h }; }
-    return G.royale ? Guide.royale(me) : G.siege ? Guide.siege(me) : G.seals ? Guide.seals(me) : G.rush ? Guide.rush(me) : G.hunt ? Guide.hunt(me) : G.jail ? Guide.jail(me) : null;
+    return G.royale ? Guide.royale(me) : G.siege ? Guide.siege(me) : G.seals ? Guide.seals(me) : G.rush ? Guide.rush(me) : G.hunt ? Guide.hunt(me) : G.jail ? Guide.jail(me) : G.brk ? Breakout.guide(me) : null;
   },
   siege(me) {
     const S = G.siege, L = Siege.left(), n = L.length, to = Guide.closest(me, L.map(e => [e.x, e.y]));

@@ -92,7 +92,7 @@ const Expedition = {
       case 'king': { const [x, y] = far(); G.kingAt = [x, y]; Q.need = 20; break; }
       case 'goblin': { const [x, y] = far(), e = spawnEnemy('gremlin', x, y, true); if (e) { e.quarry = true; e.aware = true; e.st = 'move'; e.hp = e.maxhp = Math.round(e.maxhp * (3 + n * .4)); e.spd *= .85; } break; }
       case 'champion': { const q = G.players[3], s = STARTS[3]; q.alive = true; q.out = false; q.maxhp = q.hp = Math.round(220 * G.hpMul); q.x = q.safeX = s.x * TS + 8; q.y = q.safeY = s.y * TS + 8; q.aiSkill = .9; q.dmgMul = .8; break; }
-      case 'escape': Q.need = JAIL.need; Jail.setup(true); break;
+      case 'escape': if (R.champ) { Q.need = 3; Expedition.war(party, n, exp); G.ms = 'ESCAPED'; Breakout.setup(); } else { Q.need = JAIL.need; Jail.setup(true); } break;
       case 'key': Seals.setup(n < 3 ? 4 : 5); break;
       case 'guardian': G.plainGuardian = true; G.sched.push([6, 'guardian']); break;
       case 'awaken': for (let i = 0; i < 4; i++) { const [x, y] = far(); tileItem('stone', x, y); } break;
@@ -104,7 +104,7 @@ const Expedition = {
     if (S.mods.includes('burning')) { G.burn = O.dur; G.burnT = 6; }
     G.sched.sort((a, b) => a[0] - b[0]);
     G.stageKill = (e, owner) => {
-      if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e); if (G.jail) Jail.slain(e);
+      if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e); if (G.jail) Jail.slain(e); if (G.brk) Breakout.slain(e);
       G.killed++; if (e.quarry) G.goal.have = 1;
       const xp = QCFG.tierXP[Math.min(5, e.tier)] || 6; G.stageXp = (G.stageXp || 0) + (e.summoned ? 0 : xp);
       if (owner && owner.isPlayer && owner.team === 0 && owner.alive) { if (owner.life) Legends.mend(owner, owner.life); }
@@ -153,11 +153,12 @@ const Expedition = {
       case 'champion': Q.have = G.players[3].alive ? 0 : 1; if (!G.players[3].alive) G.players[3].respawnT = 0; break;
       case 'awaken': Q.have = G.stats.awakenings ? 1 : 0; if (!G.stats.awakenings && canStone() && !G.items.some(i => i.type === 'stone') && !G.drops.some(d => d.kind === 'stone')) addDrop('stone', true); break;
       case 'key': Seals.tick(dt); if (party.some(p => p.escaped)) Q.have = 1; break;
-      case 'escape': Jail.tick(dt); Q.have = G.jail.saved; break;
+      case 'escape': if (G.brk) { Breakout.tick(dt); Q.have = G.brk.gone[0]; } else { Jail.tick(dt); Q.have = G.jail.saved; } break;
       case 'boss': Q.have = G.bossDown ? 1 : 0; break;
     }
     const timeUp = G.dur + G.bonusTime - G.time <= 0;
-    if (G.teams) { if (timeUp || Teams.gone(0)) { Teams.rank(); const at = G.teams[0].place, gone = !timeUp; G.place = at; Expedition.finish(!gone && at <= TEAMS.top, gone ? 'YOUR FELLOWSHIP HAS NO LIVES LEFT' : 'FINISHED ' + ORDINAL[at] + ' OF ' + G.teams.length); } }   // no points to reach: only the others to beat
+    if (G.brk) { if (Breakout.over() || timeUp) { Breakout.settle(); const at = G.teams[0].place; G.place = at; Expedition.finish(!!G.brk.fin[0] && at <= TEAMS.top, G.brk.fin[0] ? 'FINISHED ' + ORDINAL[at] + ' OF 4' : G.brk.gone[0] + ' OF 3 GOT OUT. FINISHED ' + ORDINAL[at] + ' OF 4'); } }
+    else if (G.teams) { if (timeUp || Teams.gone(0)) { Teams.rank(); const at = G.teams[0].place, gone = !timeUp; G.place = at; Expedition.finish(!gone && at <= TEAMS.top, gone ? 'YOUR FELLOWSHIP HAS NO LIVES LEFT' : 'FINISHED ' + ORDINAL[at] + ' OF ' + G.teams.length); } }   // no points to reach: only the others to beat
     else if (G.hunt && alive.length && (timeUp || G.finishNow && G.hunt.met)) { Hunter.rank(); const sum = Hunter.appraised(), ok = Hunter.caught() > 0 && sum >= Q.need; Q.sum = sum; Expedition.finish(ok, ok ? '' : Hunter.caught() ? 'THE APPRAISAL FELL SHORT: ' + sum + ' OF ' + Q.need : 'NO MYSTIC MONSTER WAS CAUGHT'); }
     else if (G.hunt && alive.length) return;   // what the crystals are worth is not known before the end, so nothing ends early
     else if (G.rush ? G.rush.met && alive.length && (timeUp || G.finishNow) : Q.have >= Q.need || (S.type === 'survive' && timeUp && alive.length)) Expedition.finish(true);
@@ -166,7 +167,7 @@ const Expedition = {
   },
   // hand control to another living member of the party
   take(i) {
-    const q = G.players[i]; if (!q || q.team !== 0 || !q.alive || i === G.me || q.friend) return false;
+    const q = G.players[i]; if (!q || q.team !== 0 || !q.alive || q.escaped || i === G.me || q.friend) return false;
     const old = G.players[G.me]; old.holdX = tx(old); old.holdY = ty(old); old.ai = true; old.plan = null; old.aiPath = null; old.aiT = 0; old.holdT = 0;
     q.ai = false; q.plan = null; q.aiPath = null; G.me = i; G.holdAt = null; floatText(q.x, q.y - 20, CLASSES[q.cls].name, 2); sfx('menu'); return true;
   },
@@ -232,7 +233,7 @@ function allyThink(p) {
     const L = G.players[G.me]; if (p.holdAt !== undefined && G.time - p.holdAt > 8 && L && L.alive && L !== p && Math.hypot(L.x - p.x, L.y - p.y) > 5 * TS) { G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); p.x = p.px = p.safeX = L.x; p.y = p.py = p.safeY = L.y; p.holdAt = undefined; p.aiPath = []; p.aiT = 0; G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .4 }); return; }   // wanted on a plate but lost on the way: catch up with the leader
     p.aiPath = []; let c = idx(g[0], g[1]); while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const foes = [...G.enemies.filter(e => !ours(p, e)), ...G.players.filter(q => q.team !== 0 && q.alive)];
-  if ((G.rush || G.hunt || G.jail || G.siege || G.royale) && order !== 'HOLD' && (order !== 'DEFEND' || G.teams)) { const g = (G.royale ? Royale : G.siege ? Siege : G.hunt ? Hunter : G.jail ? Jail : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
+  if ((G.rush || G.hunt || G.jail || G.brk || G.siege || G.royale) && order !== 'HOLD' && (order !== 'DEFEND' || G.teams)) { const g = (G.royale ? Royale : G.siege ? Siege : G.hunt ? Hunter : G.jail ? Jail : G.brk ? Breakout : Vaults).ally(p, B, foes); if (g) { p.lostAt = undefined; p.aiGoal = { x: g[0], y: g[1], kind: g[2] }; p.aiPath = []; let c = idx(g[0], g[1]); if (B.dist[c] < 0) return; while (c >= 0 && c !== idx(x, y)) { p.aiPath.push([c % MW, (c / MW) | 0]); c = B.par[c]; } p.aiPath.reverse(); return; } }
   const nearTo = (cx, cy, r) => { let best = null, bd = 1e9; for (const e of foes) { if (Math.abs(tx(e) - cx) + Math.abs(ty(e) - cy) > r) continue; const d = B.dist[idx(tx(e), ty(e))]; if (d >= 0 && d < bd) { bd = d; best = e; } } return best; };
   let goal = null, kind = 'follow';
   const ranged = BEST && kitOf(p) && abilityFor(p, 'normal').g !== 'melee';

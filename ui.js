@@ -111,6 +111,7 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   if (G.rush) for (const q of Vaults.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.siege) for (const q of Siege.marks()) targets.push([q[0] * TS + 8, q[1] * TS + 8, pal[2], fl]);
   if (G.jail) for (const q of Jail.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
+  if (G.brk) for (const q of Breakout.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.seals) for (const q of Seals.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal && !e.altar) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
   if (G.royale) for (const q of Royale.marks(me)) targets.push([q[0], q[1], q[2], fl]);
@@ -211,10 +212,11 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   const ents = [];
   for (const e of G.enemies) if (see(tx(e), ty(e))) ents.push(e); for (const p of G.players) if (p.alive && !p.escaped) ents.push(p);
   if (G.rush) G.rush.vaults.forEach((v, i) => { if (v.open) ents.push({ hoard: i + 1, y: v.cy * TS + 8 }); });
+  if (G.brk) G.brk.cells.forEach((q, i) => ents.push({ brig: i + 1, y: q.y * TS + 8 }));
   if (G.jail) { G.jail.cells.forEach((q, i) => ents.push({ cell: i + 1, y: q.y * TS + 8 })); G.jail.men.forEach(m => { if (m.st === 1 || m.st === 2) ents.push({ man: m, y: m.y - .1 }); }); }
   if (G.royale) G.royale.altars.forEach((q, i) => { if (q.lord < 0) ents.push({ slab: i + 1, y: q.y * TS + 8 }); });
   if (G.seals) G.seals.pillars.forEach((q, i) => ents.push({ pillar: i + 1, y: q.y * TS - 9 })); for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
-  for (const e of ents) e.slab ? Royale.drawDormant(G.royale.altars[e.slab - 1]) : e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.cell ? Jail.cage(e.cell - 1) : e.man ? Jail.captive(e.man) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
+  for (const e of ents) e.slab ? Royale.drawDormant(G.royale.altars[e.slab - 1]) : e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.brig ? Breakout.cage(e.brig - 1) : e.cell ? Jail.cage(e.cell - 1) : e.man ? Jail.captive(e.man) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   // projectiles
   for (const q of G.projs) drawProj(q);
   // auto lock-on: brackets around the foe your next blow goes to; a pinned one gets a mark overhead as well
@@ -780,7 +782,7 @@ function musicTick(dt) {
       const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < (e.lurk ? 5 : 11) * TS));
       const alive = G.players.filter(p => !p.out).length;
       if (G.mode === 'last' && alive <= 2) st = 'showdown';
-      else if (G.seals && G.seals.act === 3 || G.jail && G.jail.run >= 0) st = 'escape'; else if (boss) st = 'boss';
+      else if (G.seals && G.seals.act === 3 || G.jail && G.jail.run >= 0 || G.brk && G.brk.lock) st = 'escape'; else if (boss) st = 'boss';
       else if (left < 40 && G.mode !== 'last' || G.seals && G.seals.act === 3) st = 'escape';
       else if (near(6)) { st = 'combat'; comUntil = G.time + 5; }
       else if (G.time < comUntil) st = 'combat';

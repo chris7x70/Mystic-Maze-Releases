@@ -17,7 +17,7 @@ function lanPack() {
     time: G.time, bonusTime: G.bonusTime, lost: !!G.lost, failed: !!G.failed, overtime: !!G.overtime, wave: G.wave, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
     players: G.players, enemies: G.enemies, items: G.items, projs: G.projs, fx: G.fx, fires: G.fires, orbs: G.orbs, drops: G.drops, minions: G.minions, fields: G.fields, mines: G.mines, warns: G.warns, wards: G.wards,
     traps: G.W.traps, chests: G.W.chests, spawners: G.W.spawners, secrets: G.W.secrets, tiles,
-    seals: G.seals, rush: G.rush, hunt: G.hunt, jail: G.jail, siege: G.siege, royale: G.royale, teams: G.teams, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
+    seals: G.seals, rush: G.rush, hunt: G.hunt, jail: G.jail, brk: G.brk, siege: G.siege, royale: G.royale, teams: G.teams, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
   };
   return JSON.stringify(s, function (k, v) {
     if (SKIP[k] || (k === 'move' && v && v.mv)) return undefined;   // a boss's planned attack stays on the host
@@ -41,14 +41,14 @@ function lanApply(s) {
   const was = G.lanTiles || [], now = G.lanTiles = s.tiles.filter((v, i) => i % 2 === 0), still = new Set(now); if (LAN.base) for (const at of was) if (!still.has(at) && G.t[at] !== LAN.base[at]) setTile(at % MW, (at / MW) | 0, LAN.base[at]);   // back to how the maze began, such as a gate that opened again
   for (let i = 0; i < s.tiles.length; i += 2) if (G.t[s.tiles[i]] !== s.tiles[i + 1]) { const at = s.tiles[i]; setTile(at % MW, (at / MW) | 0, s.tiles[i + 1]); }
   if (s.rush) G.rush = s.rush; if (s.hunt) { const kept = G.hunt && G.hunt.kept; G.hunt = s.hunt; if (kept) G.hunt.kept = kept; }
-  if (s.siege) G.siege = s.siege; if (s.royale) G.royale = s.royale; if (s.teams) G.teams = s.teams;
+  if (s.brk) G.brk = s.brk; if (s.siege) G.siege = s.siege; if (s.royale) G.royale = s.royale; if (s.teams) G.teams = s.teams;
   if (s.jail) { const was = G.jail && G.jail.men; G.jail = s.jail; if (s.jail.exit) G.W.exit = s.jail.exit; s.jail.men.forEach((m, i) => { m.nx = m.x; m.ny = m.y; if (was && was[i] && m.st === 1) { m.x = was[i].x; m.y = was[i].y; } }); }
   if (s.seals) { G.seals = s.seals; if (s.seals.exit) G.W.exit = s.seals.exit; } if (redraw) G.redrawAll();
   for (const k of ['lost', 'failed', 'overtime', 'wave', 'time', 'bonusTime', 'over', 'endT', 'frenzy', 'shake', 'banner', 'paused']) G[k] = s[k];
   G.winner = s.winner === null ? null : P[s.winner]; G.ranking = s.ranking ? s.ranking.map(i => P[i]) : undefined; if (G.hunt && G.hunt.result && !G.hunt.kept) Hunter.keep();   // this device keeps what its own player caught
 }
 // what a controller shows: its own warrior, nothing about the maze
-const PADKEYS = ['x', 'y', 'dir', 'hp', 'maxhp', 'mana', 'alive', 'escaped', 'out', 'respawnT', 'weapons', 'wi', 'uses', 'power', 'boots', 'rangeB', 'score', 'ms', 'key', 'stones', 'aw', 'shieldE', 'shieldMax', 'shieldBreak', 'charge', 'sCharge', 'cd', 'gCd', 'xtal', 'aimT', 'pouch', 'bank'];
+const PADKEYS = ['x', 'y', 'dir', 'hp', 'maxhp', 'mana', 'alive', 'escaped', 'out', 'respawnT', 'weapons', 'wi', 'uses', 'power', 'boots', 'rangeB', 'score', 'ms', 'key', 'stones', 'aw', 'shieldE', 'shieldMax', 'shieldBreak', 'charge', 'sCharge', 'cd', 'gCd', 'xtal', 'aimT', 'pouch', 'bank', 'jail', 'pk'];
 function lanPadCard(p) { const o = {}; for (const k of PADKEYS) if (p[k] !== undefined && typeof p[k] !== 'function') o[k] = typeof p[k] === 'number' ? Math.round(p[k] * 100) / 100 : p[k]; if (o.aw) o.aw = { t: Math.round((p.aw.t || 0) * 10) / 10, used: !!p.aw.used }; return o; }
 function lanSmooth() {
   for (const list of [G.players, G.enemies, G.projs, G.minions, G.jail ? G.jail.men : []]) for (const e of list) {
@@ -157,7 +157,7 @@ function lanSendLobby() {
 }
 function lanSendStart(to) {
   const p = LAN.peers.get(to);
-  lanTo(to, { t: 'start', seed: G.seed, world: G.worldIdx, mode: G.mode, runes: G.runes, pcolors: G.pcolors, you: LAN.quest ? p.at : lanAt(p.slot), tv: lanTvHere(), coop: !!LAN.quest, war: !!G.teams, sides: G.teams && !G.stage ? G.teams : null, format: G.format, players: G.players.map(q => ({ cls: q.cls, cos: q.cos, team: q.team, no: q.no, pn: q.pn })) });
+  lanTo(to, { t: 'start', seed: G.seed, world: G.worldIdx, mode: G.mode, runes: G.runes, pcolors: G.pcolors, you: LAN.quest ? p.at : lanAt(p.slot), tv: lanTvHere(), coop: !!LAN.quest, war: !!G.teams, shape: G.shape, staged: !!G.stage, ms: G.ms, sides: G.teams && !G.stage ? G.teams : null, format: G.format, players: G.players.map(q => ({ cls: q.cls, cos: q.cos, team: q.team, no: q.no, pn: q.pn })) });
 }
 function lanStartMatch() {
   if (LAN.slots.some(s => s.kind === 'human' && !s.ready)) { LAN.msg = 'WAITING FOR EVERYONE TO BE READY'; sfx('hurt'); return; }
@@ -232,7 +232,7 @@ function lanConnect() {
       if (!m.playing && (U.screen === 'results' || U.screen === 'game' || U.screen === 'versus' || U.screen === 'pause')) { LAN.G = null; U.screen = 'arclobby'; }
     } else if (m.t === 'start') {
       LAN.status = ''; LAN.tvHere = m.tv; Spr.cache.clear();
-      newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: m.mode, seed: m.seed, pcolors: m.pcolors, runes: m.runes, war: m.war });
+      newGame({ cls: m.players[0].cls, cos: m.players[0].cos, world: m.world, mode: m.mode, seed: m.seed, pcolors: m.pcolors, runes: m.runes, war: m.war, shape: m.shape, plain: m.staged }); if (m.staged) G.ms = m.ms;
       G.players = m.players.map((q, i) => makePlayer(i, q.cls, q.cos, false)); if (m.sides) { G.teams = m.sides; G.format = m.format; G.friendly = true; m.players.forEach((q, i) => Object.assign(G.players[i], { team: q.team, no: q.no, pn: q.pn })); }
       G.enemies.length = 0; G.items.length = 0; G.me = Math.max(0, m.you); G.tv = LAN.kind === 'tv'; if (G.tv) U.zoom = 0; if (!LAN.pad) initLayer(); LAN.G = G; G.coop = !!m.coop; if (LAN.pad) U.screen = 'game'; else startVersus(); C.sent = ''; C.done = false;
     } else if (m.t === 'p' && LAN.G === G && G) {

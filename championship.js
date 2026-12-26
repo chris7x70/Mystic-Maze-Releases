@@ -5,8 +5,9 @@
 // Relic Royale is fought with full Fellowships (Expedition). Every other trial is one champion from each, under the four-warrior rules of Arcade.
 const CHAMP = { points: [5, 3, 2, 1], finale: [8, 5, 3, 1], keep: [1, .75, .5, .25], items: [99, 2, 1, 0], rest: .6, heal: .35, fell: .4, share: .25, gold: [[30, 12], [20, 8], [10, 4], [0, 0]] };
 const Champ = {
+  on: () => { const h = Expedition.hero; return !!(h && h.fw && h.fw.run && h.fw.run.champ); },
   MODE: { treasure: 'rush', key: 'key', hunt: 'hunt', escape: 'jail', siege: 'siege' },
-  full: type => type === 'relic',
+  full: type => type === 'relic' || type === 'escape',
   form: type => Champ.full(type) ? 'FULL FELLOWSHIPS: TWELVE WARRIORS' : 'CHAMPION\'S TRIAL: ONE FROM EACH FELLOWSHIP',
   // a new championship: the rivals are chosen now and stay to the end; no curses, the rivals are the hazard
   begin(p) {
@@ -32,7 +33,7 @@ const Champ = {
   },
   // who finished where, and whether they achieved anything at all: [yours, rival, rival, rival]
   places() {
-    if (G.teams) return G.teams.map(t => ({ place: t.place, ok: t.pts > 0 }));
+    if (G.teams) return G.teams.map((t, i) => ({ place: t.place, ok: G.brk ? Breakout.scored(i) : t.pts > 0 }));
     const shared = G.rush ? G.rush.places : G.hunt ? G.hunt.places : null, L = G.ranking || G.players;
     const did = p => G.rush ? p.bank > 0 : G.hunt ? !!G.hunt.result && G.hunt.result.rows[p.id].total > 0 : G.siege ? !!G.bossDown && p.ms > 0 : G.seals ? !!p.escaped || p.seals > 0 : !!p.escaped || p.ms > 0 || p.freed > 0;
     return G.players.map(p => ({ place: shared ? shared[p.id] : L.indexOf(p) + 1, ok: !!did(p) }));
@@ -93,7 +94,7 @@ const Champ = {
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
     panel(12, 170, 300, 170, s); T2(WORLDS[S.world].name, 162, 180, s.gold, fitK(WORLDS[S.world].name, 280, 3), s.pal, 'c'); T2(O.name, 162, 212, s.l, fitK(O.name, 280, 2), s.pal, 'c');
     wrap(Champ.form(S.type), 276).forEach((l, i) => T2(l, 162, 236 + i * 14, s.gold, 1, s.pal, 'c'));
-    wrap(full ? 'FOUR FELLOWSHIPS, THREE ALTARS. THE MOST DOMINION PLACES FIRST' : (MODES.find(m => m.id === Champ.MODE[S.type]) || O).desc || O.tip, 276).slice(0, 4).forEach((l, i) => T2(l, 162, 272 + i * 15, s.dim, 1, s.pal, 'c'));
+    wrap(S.type === 'relic' ? 'FOUR FELLOWSHIPS, THREE ALTARS. THE MOST DOMINION PLACES FIRST' : S.type === 'escape' ? 'TWO OF YOUR THREE ARE LOCKED UP. FREE THEM. ALL THREE MUST WALK OUT' : (MODES.find(m => m.id === Champ.MODE[S.type]) || O).desc || O.tip, 276).slice(0, 4).forEach((l, i) => T2(l, 162, 272 + i * 15, s.dim, 1, s.pal, 'c'));
     // the standings: every trial, then the sum
     panel(320, 170, 436, 170, s); T2('CHAMPIONSHIP', 332, 180, s.gold, 1, s.pal); for (let k = 0; k < 6; k++) T2(String(k + 1), 578 + k * 24, 180, k === R.stage ? s.l : s.dim, 1, s.pal, 'c'); T2('TOTAL', 744, 180, s.gold, 1, s.pal, 'r');
     Champ.table(C).forEach((t, i) => {
