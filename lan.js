@@ -470,7 +470,7 @@ function drawClientLobby() {
     if (U.screen === 'arclobby') return arcDraw(drawClientLobby);
     if (U.screen === 'arcfind') return arcDraw(drawFind);
     if (U.screen === 'netlog') return drawNetLog();
-    if (LAN.view === 'board' && LAN.G === G && (U.screen === 'game' || U.screen === 'results' || U.screen === 'versus')) return drawBoard();
+    if (LAN.view === 'board' && LAN.G === G && (U.screen === 'game' || U.screen === 'results' || U.screen === 'versus')) return drawMonitorBoard();
     draw();
     if (LAN.role && !LAN.view && (U.screen === 'game')) { NET.frame(); if (LAN.role === 'client') NET.badge(G.pal, 4, OY + AH * TS - 14); NET.overlay(G.pal); }
     if (LAN.role === 'client' && !LAN.view && G && (U.screen === 'game' || U.screen === 'results')) {
@@ -498,7 +498,7 @@ function drawPadFace() {
   else if (LAN.status || G.paused) { box(134, 240, 500, 56, pal); T2(LAN.status || 'PAUSED', mid, 260, 2, 2, pal, 'c'); }
 }
 // ---------- scoreboard for an extra monitor ----------
-function drawBoard() {
+function drawMonitorBoard() {
   const pal = G.pal, left = Math.max(0, Math.ceil(G.dur + G.bonusTime - G.time)); rectF('#000', 0, 0, VW, VH); box(20, 16, 728, 544, pal);
   T2(U.screen === 'results' ? 'FINAL SCORES' : 'LEADERBOARD', VW / 2, 34, 2, 4, pal, 'c');
   T2((MODES.find(m => m.id === G.mode) || MODES[0]).name + '   ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), VW / 2, 80, 1, 3, pal, 'c');

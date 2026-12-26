@@ -324,12 +324,12 @@ function shopNav(H, d, n, nav, lr) {
   if (lr && d !== 'bestiary') { H.who = (H.who + lr + 3) % 3; H.sell = -1; sfx('menu'); if (d !== 'training') H.c[d] = 0; }
 }
 function drawHQ() {
-  const H = hqs(), p = hero(), F = p.fw, D = HQD[H.dest], s = shades(KEEPPAL);
+  const H = hqs(), p = hero(); if (!p || !p.fw) return; const F = p.fw, D = HQD[H.dest], s = shades(KEEPPAL);
   hqBack(D.scene, s); if (!D.bare || !D.bare(H)) banner(D.title, 44, s, 2); hqHead(s, p);
   const h = D.draw(s, p, F, H); hints(h, s, 518);
 }
 function updateHQ() {
-  const H = hqs(), p = hero(), F = p.fw, D = HQD[H.dest];
+  const H = hqs(), p = hero(); if (!p || !p.fw) { U.screen = 'quest'; return; } const F = p.fw, D = HQD[H.dest];   // no campaign to stand in: back to the list
   if ((Input.pressed('block') || Input.pressed('select')) && H.dest === 'report') return;
   if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'qsheet'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else if (H.dest === 'armory' && H.slot) HQD.armory.out(H); else backHQ(); return; }
   const n = menuNav(), lr = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), A = Input.pressed('attack') || Input.pressed('start');
@@ -444,7 +444,7 @@ function updateSelectQuest() {
   if (Q.focus === 'grid') {
     let n = Q.cur; if (Input.pressed('left')) n = (n % 4 + 3) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('right')) n = (n % 4 + 1) % 4 + Math.floor(n / 4) * 4;
     if (Input.pressed('up')) n = (n + 12) % 16;
-    if (Input.pressed('down')) { if (Q.cur >= 12) { Q.focus = 'name'; sfx('menu'); } else n = n + 4; }
+    if (Input.pressed('down')) { if (Q.cur >= 12) { Q.focus = 'name'; sfx('menu'); } else n = (n + 4) % 16; }
     if (n !== Q.cur) { Q.cur = n; sfx('menu'); }
     if (Input.pressed('attack')) qqAssign(Q, Q.cur);
     if (Input.pressed('start')) qqConfirm(Q);

@@ -641,7 +641,7 @@ function updateQuest() {
   }
 }
 function updateQSheet() {
-  const p = Characters.get(U.qSlot), s = U.qs; if (!p) { U.screen = 'quest'; return; }
+  const p = Characters.get(U.qSlot), s = U.qs || (U.qs = { cur: 0, del: 0 }); if (!p) { U.screen = 'quest'; return; }
   const d = menuNav(); if (d) { s.cur = (s.cur + d + 5) % 5; s.del = 0; sfx('menu'); }
   const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0);
   if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'quest'; sfx('menu'); return; }
@@ -655,7 +655,7 @@ function updateQSheet() {
   }
 }
 function drawQSheet() {
-  const pal = WORLDS[U.world].pal, p = Characters.get(U.qSlot), s = U.qs; if (!p) return;
+  const pal = WORLDS[U.world].pal, p = Characters.get(U.qSlot), s = U.qs || { cur: 0, del: 0 }; if (!p) return;
   page(U.world, '', 84, 40, 600, 464);
   const need = Experience.need(p.level), ok = Experience.unlockedCostumes(p), hp = Experience.maxhp(p.level);
   ctx.drawImage(selSprite(p.cls, p.cos, pal), 112, 62, 64, 64);
@@ -871,17 +871,30 @@ function interpIn(al) {
     swapped.push(e, e.x, e.y); e.x = e.px + dx * al; e.y = e.py + dy * al; } }
 }
 function interpOut() { for (let i = 0; i < swapped.length; i += 3) { const e = swapped[i]; e.x = swapped[i + 1]; e.y = swapped[i + 2]; } swapped.length = 0; }
+// a fault in one frame must never stop the game: the next frame is asked for before anything else is done. A fault that keeps
+// coming back leads out to the title, where the warrior and their saves are still safe
+let faults = 0, faultAt = 0, oops = 0;
+function fault(e) {
+  const now = performance.now(); faults = now - faultAt < 1000 ? faults + 1 : 1; faultAt = now;
+  if (faults === 1) { try { console.error(e); const L = JSON.parse(localStorage.getItem('mm_errors') || '[]'), K = Array.isArray(L) ? L.slice(-9) : []; K.push({ at: new Date().toISOString(), screen: U.screen, mode: G && G.mode, what: String(e && e.stack || e).slice(0, 600) }); localStorage.setItem('mm_errors', JSON.stringify(K)); } catch (x) { } }
+  try { for (let i = 0; i < 8; i++) ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } catch (x) { }
+  if (faults >= 45 && U.screen !== 'title') { faults = 0; oops = 6; try { if (typeof LAN !== 'undefined' && LAN.role) lanLeave(); } catch (x) { } U.screen = 'title'; U.ed = null; U.qq = null; U.qNew = null; U.stage = 0; }
+}
 function frame(now) {
+  requestAnimationFrame(frame);
+  try { frameBody(now); } catch (e) { fault(e); }
+  if (oops > 0) { oops -= rdt; try { ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, 34); ctx.fillStyle = '#fff'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center'; ctx.fillText('SOMETHING WENT WRONG. BACK AT THE TITLE; YOUR SAVE IS SAFE.', VW / 2, 23); ctx.restore(); } catch (x) { } }
+}
+function frameBody(now) {
   rdt = Math.min(.1, (now - last) / 1000); last = now;
   // screens that run at (about) 60 or 30 Hz: exactly 1 or 2 steps per refresh and draw the newest state, so no added delay and no skipped steps
   est += (Math.min(rdt, .05) - est) * .05;
   const lock = Math.abs(est - 1 / 60) < .001 || Math.abs(est - 1 / 30) < .002;
   if (lock) acc = Math.max(1, Math.min(4, Math.round(rdt * 60))) / 60 + 1e-9; else acc += rdt;
-  while (acc >= 1 / 60) { Input.update(); snapPrev(); updateUI(1 / 60); acc -= 1 / 60; }
+  while (acc >= 1 / 60) { acc -= 1 / 60; Input.update(); snapPrev(); updateUI(1 / 60); }
   let go = true;
   if (DISP.fps) { const iv = 1000 / DISP.fps; go = now >= nextR - 1.5; if (go) nextR = (now - nextR > 2 * iv) ? now + iv : nextR + iv; }   // drift-free pacing (the old test rounded a 60 fps cap down to ~48)
   if (go) { rdtR = Math.min(.1, Math.max(.001, (now - lastR) / 1000)); lastR = now; interpIn(lock ? 1 : acc * 60); try { render(); } finally { interpOut(); } }
-  requestAnimationFrame(frame);
 }
 let lastR = 0;
 // touch overlay
