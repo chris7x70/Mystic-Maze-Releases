@@ -167,7 +167,7 @@ const Royale = {
   // ---------- how the monsters choose, instead of targetInfo() ----------
   maps() { const S = G.royale, P = G.royalePlan; P.map = S.altars.map(a => bfs(a.x, a.y, (x, y) => !solidT(x, y) && tileAt(x, y) !== T.PIT, 400).dist); },
   seen: new WeakMap(),
-  field(o) { const k = idx(tx(o), ty(o)); let c = Royale.seen.get(o); if (!c || c.k !== k || G.time - c.t > 1) { c = { k, t: G.time, d: bfs(tx(o), ty(o), (x, y) => !solidT(x, y), ROYALE.see + 3).dist }; Royale.seen.set(o, c); } return c.d; },
+  field(o) { const k = idx(tx(o), ty(o)); let c = Royale.seen.get(o); if (!c || c.k !== k || G.time - c.t > 1) { c = { k, t: G.time, d: bfs(tx(o), ty(o), openT, ROYALE.see + 3).dist }; Royale.seen.set(o, c); } return c.d; },
   prey(e) {
     const x = e.ttx, y = e.tty, at = idx(x, y), army = e.lord >= 0, S = G.royale, H = e.home, stays = q => !e.duty || Math.abs(tx(q) - H.x) + Math.abs(ty(q) - H.y) <= ROYALE.guard; let best = null;
     const put = (p, dist, field, more, sure, i) => { const s = dist + more; if (!best || s < best.s) best = { s, p, dist, man: Math.abs(tx(p) - x) + Math.abs(ty(p) - y), field, sure, i }; };

@@ -20,6 +20,12 @@ const ALTARS = [
   m => { m(1, 1, 4, 5, 26); m(2, 1, 4, 1, 26); m(2, 4, 4, 1, 26); m(2, 0, 0, 16, 4); m(1, 6, 4, 10, 4); m(2, 8, 4, 2, 5); m(2, 13, 4, 2, 5); m(0, 6, 9, 10, 16); m(1, 8, 25, 8, 5); m(2, 8, 25, 8, 1); m(2, 0, 30, 16, 2); m(1, 0, 32, 16, 4); m(2, 2, 33, 2, 2); m(2, 7, 33, 2, 2); m(2, 12, 33, 2, 2); },
   m => { m(1, 8, 4, 8, 26); m(0, 10, 7, 6, 20); m(2, 8, 2, 2, 29); m(2, 11, 0, 3, 3); m(2, 2, 7, 4, 5); m(1, 1, 17, 5, 4); m(2, 3, 25, 3, 5); m(2, 10, 12, 2, 1); m(1, 12, 9, 2, 1); m(2, 12, 24, 3, 1); m(0, 3, 9, 1, 1); m(1, 4, 32, 12, 4); m(2, 6, 32, 3, 1); m(2, 12, 32, 4, 1); }
 ];
+// the soft light around a burning altar, made once for each color and size
+const haloCache = new Map();
+function altarHalo(col, R) {
+  const k = col + R; let s = haloCache.get(k); if (s) return s; if (haloCache.size > 40) haloCache.clear();
+  s = document.createElement('canvas'); s.width = s.height = R * 2; const q = s.getContext('2d'), g = q.createRadialGradient(R, R, 6, R, R, R); g.addColorStop(0, col); g.addColorStop(1, col + '00'); q.fillStyle = g; q.fillRect(0, 0, R * 2, R * 2); haloCache.set(k, s); return s;
+}
 const altarCache = new Map();
 function altarSprite(w, pal) {
   const k = w + '|' + pal.join(); let s = altarCache.get(k); if (s) return s; if (altarCache.size > 60) altarCache.clear();
@@ -40,7 +46,7 @@ Object.assign(Royale, {
   },
   drawAltar(e) {
     const a = G.royale.altars[e.altar - 1] || {}, c = lordCol(e.lord) || G.pal[1], x = Math.round(e.x), y = Math.round(e.y), d = G.pal, all = G.royale.total >= 0, still = Realms.still(), F = REALMS[G.worldIdx].fx, sh = e.flash > 0 ? Math.round(Math.sin(G.time * 70) * 1.4) : 0;
-    { const R = all ? 58 : 44, g = ctx.createRadialGradient(x, y - 8, 6, x, y - 8, R); g.addColorStop(0, c); g.addColorStop(1, c + '00'); ctx.save(); ctx.globalAlpha = (all ? .7 : .45) + (still ? 0 : .08 * Math.sin(G.time * 4)); ctx.fillStyle = g; ctx.fillRect(x - R, y - 8 - R, R * 2, R * 2); ctx.restore(); }
+    { const R = all ? 58 : 44; ctx.save(); ctx.globalAlpha = (all ? .7 : .45) + (still ? 0 : .08 * Math.sin(G.time * 4)); ctx.drawImage(altarHalo(c, R), x - R, y - 8 - R); ctx.restore(); }
     rectF(d[0], x - 23, y + 5, 46, 10); rectF(c, x - 22, y + 6, 44, 8); rectF(d[2], x - 22, y + 6, 44, 1); const s = altarSprite(G.worldIdx, e.flash > 0 ? [d[0], d[2], c] : [d[0], c, d[2]]); ctx.drawImage(s, x - 17 + sh, y - 26);
     const cy = y - 25 + (Royale.core[G.worldIdx] || 18), p = still ? 1 : 1 + Math.round(Math.abs(Math.sin(G.time * 3)) * 1.4); rectF(c, x - 7 - p, cy - 7 - p, 14 + p * 2, 14 + p * 2); rectF(d[2], x - 7, cy - 7, 14, 14); rectF(d[0], x - 6, cy - 6, 12, 12); Royale.relic(x, cy, [d[0], c, d[2]]);
     const n = all ? 9 : 5; for (let i = 0; i < n; i++) { const t = still ? i * .2 : (G.time * .55 + i / n) % 1, q = i * 2.4 + t * 2.4, r = F[1] === 'out' ? 10 + t * 24 : F[1] === 'spin' ? 25 : 18, gy = F[1] === 'rise' ? y - t * 40 : cy + Math.sin(q) * r * .6; if (F[1] === 'spin' || t < .85) glyph(F[0], x + Math.cos(q) * r, gy, 1, i % 2 ? c : d[2], c); }

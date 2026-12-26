@@ -33,16 +33,17 @@ const FX = (() => {
     p.on = 1; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.t = 0; p.life = life; p.g = o.g || 0; p.s = o.s || 1; p.c = o.c || 2; p.blink = o.blink || 0; p.drag = o.drag || 0; p.wob = o.wob || 0; p.ph = rnd() * 6.28;
   }
   // the quality tier steps down by itself when this layer costs too much time on a slow device
-  const st = { tier: 0, cost: 0, over: 0, errors: 0, ready: false, g: null };
+  const st = { tier: 0, cost: 0, over: 0, late: 0, errors: 0, ready: false, g: null };
   const lvl = () => ({ L: DISP.light * (st.tier >= 3 ? 0 : 1), P: DISP.part * [1, .6, .3, .15][st.tier], F: DISP.fx * [1, 1, .7, .4][st.tier], S: DISP.shadow && st.tier < 1 ? 1 : 0 });
   const on = () => DISP.look !== 'classic' && st.errors < 3 && (DISP.light > 0 || DISP.part > 0 || DISP.fx > 0);
   const burst = (x, y, n, o) => { n = Math.round(n * st.P); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, sp = rr(o.v0 || 10, o.v1 || 40); emit(x, y, Math.cos(a) * sp, Math.sin(a) * sp + (o.up || 0), rr(o.l0 || .2, o.l1 || .5), o); } };
   const ring = (x, y, n, sp, o) => { n = Math.round(n * st.P); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd() * .3; emit(x, y, Math.cos(a) * sp, Math.sin(a) * sp, o.l || .45, o); } };
 
   // ---------- lights ----------
-  let lights = [], nL = 0, torches = [], tver = 0, tverSeen = -1;
-  const tdirty = () => { tver++; };
-  const addL = (x, y, r, col, a, poly) => { if (nL >= 34) return; const o = lights[nL] || (lights[nL] = {}); o.x = x; o.y = y; o.r = r; o.col = col; o.a = a; o.poly = poly || null; nL++; };
+  let lights = [], nL = 0, torches = [];
+  // a wall changed at this spot (or anywhere): only the torches that can see it work out their light again
+  const tdirty = (x, y) => { for (const t of torches) if (x === undefined || Math.abs(t.x - x) < 96 && Math.abs(t.y - y) < 96) t.ok = false; };
+  const addL = (x, y, r, col, a, poly, lamp) => { if (nL >= 34) return; const o = lights[nL] || (lights[nL] = {}); o.x = x; o.y = y; o.r = r; o.col = col; o.a = a; o.poly = poly || null; o.lamp = lamp || null; nL++; };
   // wall-aware light: rays march until they enter a wall (that wall is still lit, the room behind it is not)
   function visPoly(ox, oy, R) {
     const pts = [], N = 56;
@@ -58,7 +59,18 @@ const FX = (() => {
     for (const t of G.W.torches) {
       let ox = t.x * TS + 8, oy = t.y * TS + 8;
       for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (!solidT(t.x + dx, t.y + dy)) { ox = (t.x + dx) * TS + 8 - dx * 5; oy = (t.y + dy) * TS + 8 - dy * 5; break; }
-      torches.push({ x: ox, y: oy, i: idx(t.x, t.y), ph: t.ph || 0, poly: null, v: -1 });
+      torches.push({ x: ox, y: oy, i: idx(t.x, t.y), ph: t.ph || 0, poly: '', ok: false, dark: null, glow: null });
+    }
+  }
+
+  // A torch never moves, so its light is cut to the shape of the walls once and kept as two small pictures. Cutting every torch
+  // out again on every frame was the most expensive thing on the screen (Fire tablet, twelve warriors).
+  const TR = 78, TP = 80;
+  function bakeTorch(t, col) {
+    t.ok = true; const P = visPoly(t.x, t.y, TR), key = P.join(); if (key === t.poly && t.col === col) return; t.poly = key; t.col = col;
+    for (const [k, pic] of [['dark', mask], ['glow', tint(col)]]) {
+      const c = t[k] || (t[k] = mk(TP * 2 * SC)), x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.save(); x.scale(SC, SC); x.translate(TP - t.x, TP - t.y);
+      polyPath(x, P, 1); x.clip(); x.drawImage(pic, t.x - TR, t.y - TR, TR * 2, TR * 2); x.restore();
     }
   }
 
@@ -153,7 +165,7 @@ const FX = (() => {
     prev.enemies = now_;
     // walls and crates that broke
     if (prev.t && prev.t.length === G.t.length) for (let i = 0; i < G.t.length; i++) if (prev.t[i] !== G.t[i]) {
-      tdirty(); const was = prev.t[i], x = (i % MW) * TS + 8, y = Math.floor(i / MW) * TS + 8;
+      const was = prev.t[i], x = (i % MW) * TS + 8, y = Math.floor(i / MW) * TS + 8; tdirty(x, y);
       if (was !== T.FLOOR && G.t[i] === T.FLOOR) { burst(x, y, 7, { v0: 15, v1: 55, l0: .3, l1: .7, c: 1, g: 70 }); burst(x, y, 3, { v0: 5, v1: 15, l0: .5, l1: 1, c: 1, drag: 2 }); }
     }
     if (!prev.t || prev.t.length !== G.t.length) prev.t = new Uint8Array(G.t.length); prev.t.set(G.t);
@@ -168,11 +180,10 @@ const FX = (() => {
   function gather(now, cam, V) {
     const G = st.g, pal = G.pal, tm = now / 1000, inView = (x, y, r) => shown(x, y) && x + r > cam.x && x - r < cam.x + cam.w && y + r > cam.y && y - r < cam.y + cam.h;
     nL = 0; const flash = DISP.flash ? .5 : 1;
-    if (tverSeen !== tver) { tverSeen = tver; for (const t of torches) t.v = -1; }
     for (const t of torches) {
       if (G.seen && !G.seen[t.i]) continue; const fl = .82 + .13 * Math.sin(tm * 13 + t.ph * 7) + .07 * Math.sin(tm * 31 + t.ph * 3), R = 78 * (.97 + .03 * fl);
-      if (!inView(t.x, t.y, R)) continue; if (t.v !== tver) { t.poly = visPoly(t.x, t.y, 78); t.v = tver; }
-      addL(t.x, t.y, R, pal[2], fl, t.poly);
+      if (!inView(t.x, t.y, R)) continue; if (!t.ok) bakeTorch(t, pal[2]);
+      addL(t.x, t.y, R, pal[2], fl, null, t);
     }
     for (const p of G.players) if (p.alive && !p.escaped) {
       if (p.aw) { const pu = .85 + .15 * Math.sin(tm * 9); addL(p.x, p.y, 100 * pu, pal[2], 1 * flash + .2, V.S ? visPoly(p.x, p.y, 100) : null); }
@@ -222,10 +233,10 @@ const FX = (() => {
     dc.setTransform(1, 0, 0, 1, 0, 0); gc.setTransform(1, 0, 0, 1, 0, 0);
     dc.globalCompositeOperation = 'source-over'; dc.clearRect(0, 0, dark.width, dark.height); dc.fillStyle = `rgba(${r},${g},${b},${A})`; dc.fillRect(0, 0, dark.width, dark.height); dc.setTransform(1, 0, 0, 1, -ox * SC, -oy * SC);
     dc.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < nL; i++) { const L = lights[i]; if (L.poly) { dc.save(); polyPath(dc, L.poly, SC); dc.clip(); } dc.globalAlpha = Math.max(0, Math.min(1, L.a)); dc.drawImage(mask, (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) dc.restore(); }
+    for (let i = 0; i < nL; i++) { const L = lights[i]; if (L.lamp) { const r = L.r * TP / TR; dc.globalAlpha = Math.max(0, Math.min(1, L.a)); dc.drawImage(L.lamp.dark, (L.x - r) * SC, (L.y - r) * SC, r * 2 * SC, r * 2 * SC); continue; } if (L.poly) { dc.save(); polyPath(dc, L.poly, SC); dc.clip(); } dc.globalAlpha = Math.max(0, Math.min(1, L.a)); dc.drawImage(mask, (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) dc.restore(); }
     dc.globalAlpha = 1;
     gc.globalCompositeOperation = 'source-over'; gc.clearRect(0, 0, glow.width, glow.height); gc.setTransform(1, 0, 0, 1, -ox * SC, -oy * SC); gc.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < nL; i++) { const L = lights[i]; gc.globalAlpha = Math.max(0, Math.min(1, L.a * .5 * Math.min(1, V.L * 1.6))); if (L.poly) { gc.save(); polyPath(gc, L.poly, SC); gc.clip(); } gc.drawImage(tint(L.col), (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) gc.restore(); }
+    for (let i = 0; i < nL; i++) { const L = lights[i]; gc.globalAlpha = Math.max(0, Math.min(1, L.a * .5 * Math.min(1, V.L * 1.6))); if (L.lamp) { const r = L.r * TP / TR; gc.drawImage(L.lamp.glow, (L.x - r) * SC, (L.y - r) * SC, r * 2 * SC, r * 2 * SC); continue; } if (L.poly) { gc.save(); polyPath(gc, L.poly, SC); gc.clip(); } gc.drawImage(tint(L.col), (L.x - L.r) * SC, (L.y - L.r) * SC, L.r * 2 * SC, L.r * 2 * SC); if (L.poly) gc.restore(); }
     gc.globalAlpha = 1;
     c.imageSmoothingEnabled = true; c.drawImage(dark, 0, 0, dark.width, dark.height, ox, oy, WW, WH);
     c.globalCompositeOperation = 'lighter'; c.globalAlpha = .6; c.drawImage(glow, 0, 0, glow.width, glow.height, ox, oy, WW, WH);
@@ -249,16 +260,18 @@ const FX = (() => {
     const t0 = performance.now();
     try {
       const G_ = G; if (st.g !== G_) { st.g = G_; st.ready = false; }
-      if (!st.ready) { st.ready = true; setupTorches(G_); tver++; prev = { items: new Map(), enemies: new Set(), hp: [], chests: [], t: null }; pulses.length = 0; SEEN.clear(); for (const p of pool) p.on = 0; lastT = t0; st.tier = 0; st.cost = 0; st.over = 0; }
+      if (!st.ready) { st.ready = true; setupTorches(G_); prev = { items: new Map(), enemies: new Set(), hp: [], chests: [], t: null }; pulses.length = 0; SEEN.clear(); for (const p of pool) p.on = 0; lastT = t0; st.cost = 0; st.over = 0; st.late = 0; }   // a device that had to step down stays there for the next match
       const dt = Math.min(.05, Math.max(0, (t0 - lastT) / 1000)); lastT = t0; const paused = U.screen === 'pause';
       const V = lvl(); st.P = V.P; st.F = V.F; st.L = V.L;
       if (!paused) { for (const p of pulses) p.t += dt; watch(t0, dt); for (const q of G_.projs) trail(q, dt, t0); for (const p of G_.players) if (p.aw && p.alive) { if (rnd() < .9 * V.P * 2.5) emit(p.x + rr(-6, 6), p.y + rr(-4, 8), rr(-6, 6), rr(-26, -10), rr(.5, 1), { c: rnd() < .5 ? 2 : 1, blink: 1 }); } ambient(dt, cam); if (G_.hunt) mystics(dt, cam, t0); }
       if (V.L > 0) { gather(t0, cam, V); light(c, V, cam); }
       if (V.P > 0 || live) parts(c, paused ? 0 : dt);
     } catch (e) { st.errors++; if (st.errors === 1) console.warn('FX', e.message); }
-    // keep the cost in check: more than 3 ms a frame for a while means the device is struggling
+    // keep the cost in check: more than 3 ms a frame for a while means the device is struggling; so does a picture that falls behind
+    // on a device where this layer is not nearly free (a fast PC on a 30 Hz television is slow for another reason)
     const cost = performance.now() - t0; st.cost += (cost - st.cost) * .05;
     if (st.cost > 3 && st.tier < 3) { if (++st.over > 90) { st.tier++; st.over = 0; st.cost = 0; } } else st.over = Math.max(0, st.over - 1);
+    if (ASCV.avg > Math.max(.0215, DISP.fps ? 1.25 / DISP.fps : 0) && st.cost > 1.2 && st.tier < 3) { if (++st.late > 60) { st.tier++; st.late = 0; } } else st.late = Math.max(0, st.late - 2);
   }
   const apply = name => { const p = PRESETS[name]; if (!p) return; Object.assign(DISP, p, { look: name }); st.tier = 0; save(); };
   const custom = (k, v) => { DISP[k] = v; DISP.look = 'custom'; st.tier = 0; save(); };

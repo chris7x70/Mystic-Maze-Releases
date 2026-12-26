@@ -206,7 +206,7 @@ function lanControl(p) {
   const rumble = Input.rumble;
   Input.rumble = (...a) => { if (!LAN.muteRumble) rumble(...a); };
   const update = updatePlayer;
-  updatePlayer = (p, dt) => { LAN.muteRumble = !!p.net; try { update(p, dt); } finally { LAN.muteRumble = false; } };   // the host never buzzes for someone else
+  updatePlayer = (p, dt) => { if (!p.net) return update(p, dt); LAN.muteRumble = true; try { update(p, dt); } finally { LAN.muteRumble = false; } };   // the host never buzzes for someone else
   const play = Sfx.play;
   Sfx.play = n => { if (LAN.role === 'host' && LAN.G && LAN.sfx.length < 24 && !LAN.sfx.includes(n)) LAN.sfx.push(n); play(n); };
 }

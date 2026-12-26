@@ -47,14 +47,16 @@ function moveEnt(e, dx, dy, hw) {
     else { const cx = Math.floor(e.x / TS) * TS + 8, off = cx - e.x, nt = Math.floor((e.y + Math.sign(dy) * (hw + 1)) / TS); if (Math.abs(off) > .01 && Math.abs(off) <= 8 && !shutT(Math.floor(e.x / TS), nt)) { const st = Math.sign(off) * Math.min(Math.abs(off), Math.abs(dy)); if (!blocked(e.x + st, e.y, hw)) e.x += st; } }
   }
 }
+const openT = (x, y) => !solidT(x, y);   // the commonest question by far, so a search answers it by itself
+let bfsQ = null;   // one waiting line for all searches: twelve warriors ask many times a second
 function bfs(sx, sy, pass, maxD) {
-  const dist = new Int16Array(MW * MH).fill(-1), par = new Int16Array(MW * MH).fill(-1), q = new Int16Array(MW * MH);
-  let h = 0, tl = 0; q[tl++] = sy * MW + sx; dist[sy * MW + sx] = 0;
+  const W = MW, H = MH, N = W * H, dist = new Int16Array(N).fill(-1), par = new Int16Array(N).fill(-1), q = bfsQ && bfsQ.length === N ? bfsQ : new Int16Array(N); bfsQ = null;   // a search inside a search gets its own
+  let h = 0, tl = 0; q[tl++] = sy * W + sx; dist[sy * W + sx] = 0; const t = pass === openT ? G.t : null;
   while (h < tl) {
-    const c = q[h++], cx = c % MW, cy = (c / MW) | 0, dd = dist[c]; if (maxD && dd >= maxD) continue;
-    for (let d = 0; d < 4; d++) { const nx = cx + DX[d], ny = cy + DY[d]; if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue; const n = ny * MW + nx; if (dist[n] >= 0 || !pass(nx, ny)) continue; dist[n] = dd + 1; par[n] = c; q[tl++] = n; }
+    const c = q[h++], dd = dist[c]; if (maxD && dd >= maxD) continue; const cx = c % W, cy = (c / W) | 0;
+    for (let d = 0; d < 4; d++) { const nx = cx + DX[d], ny = cy + DY[d]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const n = ny * W + nx; if (dist[n] >= 0 || (t ? SOLID[t[n]] === 1 : !pass(nx, ny))) continue; dist[n] = dd + 1; par[n] = c; q[tl++] = n; }
   }
-  return { dist, par };
+  bfsQ = q; return { dist, par };
 }
 
 // ---------- tiles ----------
@@ -592,7 +594,7 @@ function aiPass(p) {
   const canCrack = canBreakStone(p);
   return (x, y) => {
     const t = tileAt(x, y);
-    if (G.mines.some(m => m.tx === x && m.ty === y && m.own !== p && m.arm <= 0)) return false;
+    if (G.mines.length && G.mines.some(m => m.tx === x && m.ty === y && m.own !== p && m.arm <= 0)) return false;
     if (t === T.WALL || t === T.SPAWN || t === T.ARROW || t === T.GATEC || t === T.PIT || t >= T.SEAL) return false;
     if (t === T.CRACK) return canCrack; if (t === T.DOOR) return p.key === 'gold';
     if (G.haz[idx(x, y)] >= 1) return false;
@@ -609,13 +611,13 @@ function aiFlee(p, pass) {
   if (!foes.length) return false;
   const x = tx(p), y = ty(p), walk = (a, b) => !solidT(a, b) && tileAt(a, b) !== T.PIT;
   const F = foes.map(q => ({ q, R: bfs(tx(q), ty(q), walk, 40) }));
-  const threat = (a, b) => Math.min(...F.map(f => { const d = f.R.dist[idx(a, b)]; return d < 0 ? 40 : d; }));
+  const near = new Int16Array(MW * MH).fill(40); for (const f of F) { const D = f.R.dist; for (let i = 0; i < D.length; i++) if (D[i] >= 0 && D[i] < near[i]) near[i] = D[i]; } const threat = (a, b) => near[idx(a, b)];   // how soon the nearest of them could stand there
   const here = threat(x, y); if (here > CFG.awaken.fear) return false;
   const B = bfs(x, y, (a, b) => pass(a, b) && threat(a, b) > Math.min(2, here - 1), 16);
   let best = null, bs = -1e9;
   for (let b = 1; b < MH - 1; b++) for (let a = 1; a < MW - 1; a++) {
     const d = B.dist[idx(a, b)]; if (d < 0) continue;
-    const t = threat(a, b), seen = F.some(f => sightClear(tx(f.q), ty(f.q), a, b) && (a === tx(f.q) || b === ty(f.q)));
+    const t = threat(a, b), seen = F.some(f => (a === tx(f.q) || b === ty(f.q)) && sightClear(tx(f.q), ty(f.q), a, b));
     let exits = 0; for (let k = 0; k < 4; k++) if (walk(a + DX[k], b + DY[k])) exits++;
     const s = t - .35 * d - (seen ? 4 : 0) - (d >= t ? 8 : 0) + (exits > 1 ? 1.5 : -2);
     if (s > bs) { bs = s; best = { x: a, y: b, d, kind: 'flee' }; }
@@ -773,7 +775,7 @@ function newGame(o) {
 function computeFields() {
   // more than four warriors take turns, so that no single step has to look at everybody
   const N = G.players.length, k = N > 4 ? 3 : 1; G.dfN = ((G.dfN || 0) + 1) % k; if (k > 1) G.dfT = .25 / k;
-  for (let i = G.dfN; i < N; i += k) { const p = G.players[i]; if (p && p.alive && !p.escaped) G.df[i] = bfs(tx(p), ty(p), (x, y) => !solidT(x, y), 24); else G.df[i] = null; }
+  for (let i = G.dfN; i < N; i += k) { const p = G.players[i]; if (p && p.alive && !p.escaped) G.df[i] = bfs(tx(p), ty(p), openT, 24); else G.df[i] = null; }
 }
 function updateGame(dt) {
   if (G.over) { G.endT += dt; return; }

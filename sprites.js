@@ -5,8 +5,8 @@ const D = {};
 const Spr = {
   cache: new Map(),
   get(name, pal, o) {
-    o = o || {};
-    const k = name + '|' + pal.join() + '|' + JSON.stringify(o);
+    let k = name + '|' + pal[0] + pal[1] + pal[2]; if (pal.length > 3) k += pal.join();   // hundreds of times a frame, so the name is put together by hand
+    if (o) for (const q in o) { const v = o[q]; k += '|' + q + ':' + (typeof v === 'object' ? JSON.stringify(v) : v); } else o = {};
     let c = this.cache.get(k); if (c) return c;
     if (this.cache.size > 1200) this.cache.clear();   // bounded: sprites are cheap to regenerate, stale palettes are not
     c = document.createElement('canvas'); c.width = c.height = 16;

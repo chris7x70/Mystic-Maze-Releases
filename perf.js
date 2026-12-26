@@ -7,6 +7,7 @@ const Perf = (() => {
   // wrap by assigning to the global binding
   const hook = (name, get, set) => { const f = get(); const w = function () { const t = performance.now(); try { return f.apply(this, arguments); } finally { S[name].acc += performance.now() - t; } }; set(w); };
   let ready = false;
+  // only once somebody looks: measuring twelve warriors one by one costs time of its own
   function install() {
     if (ready) return; ready = true;
     hook('sim', () => updateGame, v => { updateGame = v; });
@@ -39,17 +40,17 @@ const Perf = (() => {
       '\nrender ' + f('render') + ' ms\nsim    ' + f('sim') + ' ms (incl. AI)\nAI     ' + f('ai') + ' ms\npath   ' + f('fields') + ' ms\naudio  ' + f('audio') + ' ms\nheap   ' + mem +
       (g ? '\nwarriors ' + g.players.filter(p => p.alive).length + '  monsters ' + g.enemies.length + '  projs ' + g.projs.length + '  fx ' + g.fx.length + '  fires ' + g.fires.length + '\nspr cache ' + Spr.cache.size + '  text cache ' + textCache.size : '');
   }
-  addEventListener('keydown', e => { if (e.code === 'F3') { e.preventDefault(); on = !on; box.style.display = on ? 'block' : 'none'; if (on) draw(); } });
-  install(); requestAnimationFrame(frame);
-  return { S, stats, spikes: () => spikes, reset() { nf = 0; fi = 0; spikes = 0; for (const n of names) S[n].avg = 0; }, toggle() { on = !on; box.style.display = on ? 'block' : 'none'; } };
+  addEventListener('keydown', e => { if (e.code === 'F3') { e.preventDefault(); on = !on; if (on) install(); box.style.display = on ? 'block' : 'none'; if (on) draw(); } });
+  requestAnimationFrame(frame);
+  return { S, install, stats, spikes: () => spikes, reset() { nf = 0; fi = 0; spikes = 0; for (const n of names) S[n].avg = 0; }, toggle() { on = !on; if (on) install(); box.style.display = on ? 'block' : 'none'; } };
 })();
 
 // ---- Benchmark Arena: 4 AI warriors, 24 monsters kept alive, specials fired constantly, music + sfx on ----
 Perf.bench = { running: false, last: '' };
 Perf.runBenchmark = function (seconds) {
   seconds = seconds || 60; const B = Perf.bench; if (B.running) return; B.running = true; B.last = 'RUNNING...';
-  startMatch({ auto: true, seed: 4242, world: 7 }); MSE.ctx(); G.dur = 99999;
-  Perf.reset(); const heap0 = performance.memory ? performance.memory.usedJSHeapSize : 0; let t = 0, spT = 0; const ids = Object.keys(BEST); let k = 0;
+  Perf.install(); startMatch({ auto: true, seed: 4242, world: 7 }); MSE.ctx(); G.dur = 99999;
+  Perf.reset(); const heap0 = performance.memory ? performance.memory.usedJSHeapSize : 0; let t = 0, spT = 0; const ids = Object.keys(BEST).filter(id => D['m_' + id]); let k = 0;
   const iv = setInterval(() => {
     t += .5; spT += .5;
     if (G.enemies.length < 24) for (let i = G.enemies.length; i < 24; i++) spawnEnemy(ids[k++ % ids.length], 2 + Math.floor(Math.random() * 44), 2 + Math.floor(Math.random() * 28), false);

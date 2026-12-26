@@ -4,7 +4,12 @@ const TALLY = { each: 1.1, count: .8, wait: .4 };   // seconds between two place
 // a shape for each side, for eyes that do not tell the colors apart: diamond, square, triangle, circle
 const MARKS = ['0010001110111110111000100', '1111111111111111111111111', '0010000100011100111011111', '0111011111111111111101110'];
 Object.assign(Teams, {
-  bits(s, n, x, y, z, col) { ctx.fillStyle = col; for (let i = 0; i < s.length; i++) if (s[i] === '1') ctx.fillRect(Math.round(x) + i % n * z, Math.round(y) + Math.floor(i / n) * z, z, z); },
+  pics: new Map(),   // every badge is kept as a picture: with twelve warriors they are drawn a dozen times a frame
+  bits(s, n, x, y, z, col) {
+    const k = s + n + col + z; let c = Teams.pics.get(k);
+    if (!c) { if (Teams.pics.size > 120) Teams.pics.clear(); c = document.createElement('canvas'); c.width = n * z; c.height = Math.ceil(s.length / n) * z; const q = c.getContext('2d'); q.fillStyle = col; for (let i = 0; i < s.length; i++) if (s[i] === '1') q.fillRect(i % n * z, Math.floor(i / n) * z, z, z); Teams.pics.set(k, c); }
+    ctx.drawImage(c, Math.round(x), Math.round(y));
+  },
   mark(t, x, y, z, col) { Teams.bits(MARKS[hueOf(t)], 5, x, y, z, col || PCOL[hueOf(t)]); },
   crest(q, x, y, z, col) { const f = FELLOWSHIPS.find(f => f.id === q.id); if (f) Teams.bits(f.crest, 9, x, y, z, col); else Teams.mark(Math.max(0, G.teams.indexOf(q)), x + 2 * z, y + 2 * z, z, col); },
   face(p, x, y, z, col) { const pal = G.pal; ctx.drawImage(Spr.get('warrior', [pal[0], col || colOf(p), pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: Realms.still() ? 0 : Math.floor(U.menuT * 3) % 2 }), Math.round(x), Math.round(y), z, z); },

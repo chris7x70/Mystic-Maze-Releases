@@ -1,7 +1,7 @@
 'use strict';
 // ===== Rendering, HUD, menus and main loop =====
 const cv = document.getElementById('c');
-const ctx = cv.getContext('2d');
+let ctx = cv.getContext('2d', { alpha: false });   // nothing shows through the picture, so the device need not blend it
 cv.width = VW; cv.height = VH;
 const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1, skin: 'universal', alock: 1, dnum: 1 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
@@ -79,8 +79,8 @@ function initLayer() {
   if (G.adv) return chunkLayer();
   const l = document.createElement('canvas'); l.width = MW * TS; l.height = MH * TS; const lc = l.getContext('2d'); lc.imageSmoothingEnabled = false;
   G.layer = l; G.lctx = lc;
-  G.redrawTile = (x, y) => { if (!G.seen || G.seen[idx(x, y)]) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };   // in an adventure only what the party has seen is ever drawn
-  G.redrawAll = () => { for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (!G.seen || G.seen[idx(x, y)]) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };
+  G.redrawTile = (x, y) => { G.layerV = (G.layerV | 0) + 1; if (!G.seen || G.seen[idx(x, y)]) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };   // in an adventure only what the party has seen is ever drawn
+  G.redrawAll = () => { G.layerV = (G.layerV | 0) + 1; for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (!G.seen || G.seen[idx(x, y)]) drawStaticTile(lc, G.t, G.pal, x, y, G.exitOpen); };
   G.redrawAll();
 }
 function previewLayer(worldIdx, seed) {
@@ -145,14 +145,9 @@ function itemSprite(it) {
   if (t === 'cursed') return Spr.get('gem', pal);
   return Spr.get(t, pal);
 }
-// the maze and everything in it, seen through a window on the screen (vx, vy, pw, ph) from the camera corner (cx0, cy0)
-function drawField(z, cx0, cy0, vx, vy, pw, ph) {
-  const pal = G.pal, fl = Math.floor(G.time * 8) % 2, c = ctx;
-  c.save(); c.beginPath(); c.rect(vx, vy, pw, ph); c.clip(); c.translate(vx, vy); c.scale(z, z); c.translate(-cx0, -cy0);
-  if (G.shake > 0 && DISP.shake !== 0) { const k = 4 * (DISP.shake === undefined ? 1 : DISP.shake) + (G.shake > .2 && DISP.shake !== .5 ? 2 : 0); c.translate(Math.round((Math.random() - .5) * k), Math.round((Math.random() - .5) * k)); }
-  const vw = pw / z, vh = ph / z, big = pw !== VW || G.layer.width > VW || G.layer.height > AH * TS, see = (x, y) => !big || (x * TS > cx0 - 24 && y * TS > cy0 - 24 && x * TS < cx0 + vw + 8 && y * TS < cy0 + vh + 8 && (!G.seen || G.seen[idx(x, y)]));
-  if (G.layer.draw) G.layer.draw(c, cx0, cy0, vw, vh); else if (big) c.drawImage(G.layer, cx0, cy0, vw, vh, cx0, cy0, vw, vh); else c.drawImage(G.layer, 0, 0);
-  const S = (n, o) => Spr.get(n, pal, o);
+function drawItem(it) { const pal = G.pal, c = ctx; const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
+function drawFixtures(see) {
+  const pal = G.pal, c = ctx, fl = Math.floor(G.time * 8) % 2, S = (n, o) => Spr.get(n, pal, o);
   // torches & dynamic wall objects
   for (const t of G.W.torches) if (see(t.x, t.y) && G.t[idx(t.x, t.y)] === T.WALL) c.drawImage(S('torch', { f: Math.floor(G.time * 6 + t.ph) % 3 }), t.x * TS, t.y * TS);
   for (const s of G.W.spawners) { const st = s.sealed ? 'sealed' : s.state === 'warning' ? 'warning' : s.state === 'spawning' ? 'spawning' : 'dormant'; c.drawImage(S('spawn', { s: st, f: fl, k: s.style }), s.x * TS, s.y * TS); }
@@ -165,6 +160,36 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
     else if (tr.type === 'gate') { const h = !(solidT(tr.x - 1, tr.y) && solidT(tr.x + 1, tr.y)); c.drawImage(S('gate', { s: G.t[idx(tr.x, tr.y)] === T.GATEC ? 'closed' : tr.s === 'warning' ? 'warning' : 'open', h, f: fl }), X, Y); }
   }
   for (const ch of G.W.chests) if (see(ch.x, ch.y)) if (ch.kind === 'ancient') Royale.drawChest(ch); else c.drawImage(S('chest', { s: ch.state === 0 ? 0 : 2 }), ch.x * TS, ch.y * TS);
+}
+// The floor on two sheets. The first is the maze with its torches, doors, traps and chests, the second the treasure that lies still.
+// Both are renewed twenty times a second (they only flicker and bob), and at once when a trap, a wall or a treasure changes;
+// whatever is moving is drawn on every frame as before. A long dungeon is drawn in pieces already and does without.
+const FLOOR = { floor: null, f: null, loot: null, l: null, g: null, sig: 0, t: 0, n: 0, k: [], x: [], y: [], at: [], live: 0,
+  items(cx, cy, w, h, big) { if (big) ctx.drawImage(FLOOR.loot, cx, cy, w, h, cx, cy, w, h); else ctx.drawImage(FLOOR.loot, 0, 0); if (FLOOR.live) for (let i = 0; i < G.items.length; i++) if (FLOOR.x[i] !== G.items[i].x || FLOOR.y[i] !== G.items[i].y) drawItem(G.items[i]); } };
+function floorSheets() {
+  if (G.adv || G.seen || G.layer.draw) return null; const F = FLOOR, L = G.items, now = performance.now(), one = c => c.charCodeAt(0) + c.length * 7;
+  if (!F.floor) { F.floor = document.createElement('canvas'); F.loot = document.createElement('canvas'); F.f = F.floor.getContext('2d', { alpha: false }); F.l = F.loot.getContext('2d'); }
+  let sig = (G.layerV | 0) * 31 + L.length; for (const q of G.W.traps) sig = Math.imul(sig, 31) + one(q.s) | 0; for (const q of G.W.spawners) sig = Math.imul(sig, 31) + one(q.state) + (q.sealed ? 1 : 0) | 0; for (const q of G.W.chests) sig = Math.imul(sig, 31) + q.state | 0;
+  const known = F.g === G; let moved = !known || F.sig !== sig; for (let i = 0; i < L.length && !moved; i++) if (F.k[i] !== L[i].type || F.x[i] === F.x[i] && (F.x[i] !== L[i].x || F.y[i] !== L[i].y)) moved = true;
+  F.n++; if (!moved && now >= F.t && now - F.t < 47) return F; if (!moved && F.n < 3) return F;   // a slow device gets at least two frames out of each
+  F.g = G; F.t = now; F.n = 0; F.live = 0; const w = G.layer.width, h = G.layer.height;
+  for (const [c, x] of [[F.floor, F.f], [F.loot, F.l]]) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else if (c === F.loot) x.clearRect(0, 0, w, h); x.imageSmoothingEnabled = false; }
+  const screen = ctx; try {
+    ctx = F.f; ctx.drawImage(G.layer, 0, 0); drawFixtures(() => true); ctx = F.l;
+    for (let i = 0; i < L.length; i++) { const it = L[i], still = !known || F.sig !== sig || F.k[i] !== it.type || F.at[i] === it.x + it.y * 4096; F.k[i] = it.type; F.at[i] = it.x + it.y * 4096; if (still) { F.x[i] = it.x; F.y[i] = it.y; drawItem(it); } else { F.x[i] = F.y[i] = NaN; F.live++; } }   // on the move: drawn live until it rests
+  } finally { ctx = screen; }
+  F.sig = sig; return F;
+}
+// the maze and everything in it, seen through a window on the screen (vx, vy, pw, ph) from the camera corner (cx0, cy0)
+function drawField(z, cx0, cy0, vx, vy, pw, ph) {
+  const pal = G.pal, fl = Math.floor(G.time * 8) % 2, c = ctx;
+  c.save(); c.beginPath(); c.rect(vx, vy, pw, ph); c.clip(); c.translate(vx, vy); c.scale(z, z); c.translate(-cx0, -cy0);
+  if (G.shake > 0 && DISP.shake !== 0) { const k = 4 * (DISP.shake === undefined ? 1 : DISP.shake) + (G.shake > .2 && DISP.shake !== .5 ? 2 : 0); c.translate(Math.round((Math.random() - .5) * k), Math.round((Math.random() - .5) * k)); }
+  const vw = pw / z, vh = ph / z, big = pw !== VW || G.layer.width > VW || G.layer.height > AH * TS, see = (x, y) => !big || (x * TS > cx0 - 24 && y * TS > cy0 - 24 && x * TS < cx0 + vw + 8 && y * TS < cy0 + vh + 8 && (!G.seen || G.seen[idx(x, y)]));
+  const F = floorSheets(), under = F ? F.floor : G.layer;
+  if (G.layer.draw) G.layer.draw(c, cx0, cy0, vw, vh); else if (big) c.drawImage(under, cx0, cy0, vw, vh, cx0, cy0, vw, vh); else c.drawImage(under, 0, 0);
+  const S = (n, o) => Spr.get(n, pal, o);
+  if (!F) drawFixtures(see);
   // drop markers
   for (const d of G.drops) {
     const X = d.tx * TS, Y = d.ty * TS;
@@ -175,7 +200,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   drawStageGround();
   drawModeGround();
   if (G.adv) Adventure.drawGround(see);
-  for (const it of G.items) { if (!see(Math.floor(it.x / TS), Math.floor(it.y / TS))) continue; const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
+  if (F) F.items(cx0, cy0, vw, vh, big); else for (const it of G.items) if (see(Math.floor(it.x / TS), Math.floor(it.y / TS))) drawItem(it);
   for (const f of G.fires) { if (f.delay > 0) { if (fl) c.drawImage(S('fireW'), f.tx * TS, f.ty * TS); } else c.drawImage(S('fireT', { f: Math.floor(G.time * 10 + f.tx) % 2 }), f.tx * TS, f.ty * TS); }
   for (const o of G.orbs) {
     c.drawImage(S('wicon', { w: 'orb' }), o.tx * TS, o.ty * TS);
@@ -206,12 +231,22 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
 }
 // under the mode's own bar, and at the foot of the map while your warrior is up near the top
 function drawGuide(w) { if (G.over || G.adv) return; const p = G.players[G.follow !== undefined ? G.follow : G.me || 0], top = p && p.alive && (p.y - (G.cy || 0)) * (G.cz || 1) < 74 && !splitOn(); Guide.hud(top ? OY + AH * TS - 26 : HUDH + 21, w); }
+// The bars, scores and hints are hundreds of letters and icons that change a few times a second: they are drawn on a sheet of their
+// own twenty times a second, and the sheet is laid over the maze in one go (they were two fifths of all the drawing on a tablet).
+const PANEL = { c: null, x: null, t: 0, n: 0, key: '', g: null };
+function drawPanels() {
+  const now = performance.now(), key = VH + ',' + HUDH + ',' + U.screen + ',' + G.me + ',' + G.follow + ',' + G.over; if (!PANEL.c) { PANEL.c = document.createElement('canvas'); PANEL.x = PANEL.c.getContext('2d'); }
+  if (PANEL.g !== G || PANEL.key !== key || now < PANEL.t || now - PANEL.t > 47 && PANEL.n > 1) {
+    PANEL.g = G; PANEL.key = key; PANEL.t = now; PANEL.n = 0; if (PANEL.c.width !== VW || PANEL.c.height !== VH) { PANEL.c.width = VW; PANEL.c.height = VH; } else PANEL.x.clearRect(0, 0, VW, VH); PANEL.x.imageSmoothingEnabled = false;
+    const screen = ctx; ctx = PANEL.x; try { drawHUD(); drawModeHUD(); drawGuide(740); drawBossBar(); } finally { ctx = screen; }
+  }
+  PANEL.n++; ctx.drawImage(PANEL.c, 0, 0);
+}
 function drawGame() {
   if (splitOn()) return drawSplit();
   const pal = G.pal; rectF('#000', 0, 0, VW, VH);
   const z = camUpdate(); drawField(z, Math.round(G.cx), Math.round(G.cy), 0, OY, VW, AH * TS);
-  drawHUD();
-  drawModeHUD(); drawGuide(740); drawBossBar();
+  drawPanels();
   if (G.lab) drawLab();
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + AH * TS - 14, 2, 1, pal); }
   // the alert drops to the lower part of the map when your warrior is up near the top
@@ -220,7 +255,7 @@ function drawGame() {
 function playerPal(p) { return G.pcolors ? [G.pal[0], colOf(p), G.pal[2]] : G.pal; }
 const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
 const ease = u => u * u * (3 - 2 * u);
-function pxLine(x0, y0, x1, y1, col, th) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let i = 0; i <= n; i++) rectF(col, Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), th, th); }
+function pxLine(x0, y0, x1, y1, col, th) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); let X = Math.round(x0), Y = Math.round(y0), a = X, b = Y; const put = () => rectF(col, Math.min(a, X), Math.min(b, Y), Math.abs(X - a) + th, Math.abs(Y - b) + th); for (let i = 1; i <= n; i++) { const p = Math.round(x0 + (x1 - x0) * i / n), q = Math.round(y0 + (y1 - y0) * i / n); if (p !== a && q !== b) { put(); a = p; b = q; } X = p; Y = q; } put(); }   // a straight stretch goes down as one stroke
 function drawHeld(p) {
   const pal = G.pal, wid = p.weapons[p.wi], st = WSTYLE[wid]; if (!st) return;
   const pw = powerOf(p), z = CFG.power.size[pw], Z = n => Math.round(n * z), wide = pw >= 2 ? 1 : 0;   // the hand stays put, the weapon grows out of it

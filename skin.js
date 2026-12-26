@@ -66,7 +66,7 @@ const Skin = (function () {
     knob.style.left = 62 + kx + 'px'; knob.style.top = 62 + ky + 'px';
   };
   function aim(x, y) {
-    window.__joy(x, y); leftKey = '';
+    window.__joy(x, y);
     digital([x > .5 && 'right', x < -.5 && 'left', y > .5 && 'down', y < -.5 && 'up'].filter(Boolean));
   }
   function steer(e) {
@@ -264,7 +264,7 @@ const Skin = (function () {
   const rgba = (h, a) => { const [r, g, b] = rgb(h); return 'rgba(' + r + ',' + g + ',' + b + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; };
   const IDS = ['main', 'defend', 'special', 'alt', 'use'];
   const SK = {}; for (const k of [...IDS, 'full', 'zoom', 'pause']) SK[k] = { pr: 0, qs: 0, ready: 0, rp: 0, fg: 1, delay: 0, attn: 0, tp: 0 };
-  const taps = [], parts = [], MAXP = 240, fsig = {}; let stickA = 0, lastT = 0, drawn = false, tmr = 0;
+  const taps = [], parts = [], MAXP = 240, fsig = {}; let stickA = 0, lastT = 0, drawn = false, tmr = 0, lowOn = true, highOn = true;
   let rs = 987654321; const rnd = () => { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; return (rs >>> 0) / 4294967296; };
   const rr = (a, b) => a + (b - a) * rnd();
   const look = () => { const classic = DISP.look === 'classic'; return { gk: classic ? 0 : .5 + DISP.light, pk: classic ? 0 : .2 + DISP.part * 2.2, calm: !!DISP.flash }; };
@@ -287,7 +287,7 @@ const Skin = (function () {
   const sectorNow = () => sector;
   function frameTick(now) {
     requestAnimationFrame(frameTick);
-    if (!on || !L) return;
+    if (!on || !L) return; if (ASCV.lean && now - lastT < 30) return;   // when the match needs the time, the glow of the buttons makes do with thirty pictures a second
     const dt = Math.min(.05, Math.max(0, (now - (lastT || now)) / 1000)); lastT = now; tmr += dt;
     const V = look(), pal = curPal(), held = k => [...owners.values()].some(v => v.key === k), lq = liveQ();
     let busy = parts.length > 0 || taps.length > 0 || stickA > .01;
@@ -302,6 +302,8 @@ const Skin = (function () {
       if (s.fg < 1) { if (s.delay > 0) s.delay -= dt; else { s.fg = Math.min(1, s.fg + dt / .6); if (!s.forged) { s.forged = true; const [cx, cy] = center(k); for (let i = 0; i < Math.round(14 * V.pk); i++) { const a = rnd() * 6.283, r = rr(110, 170); spawn({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, tx: cx, ty: cy, x0: cx + Math.cos(a) * r, y0: cy + Math.sin(a) * r, life: rr(.3, .5), s: 6, c: 2, mode: 'seek' }); } } } }
       if (s.pr > .01 || s.qs > 0 || s.rp > .01 || s.fg < 1 || s.attn > .01 || s.tp > .01) busy = true;
     }
+    // each of these sheets covers the whole screen: one with nothing on it is taken away, so the device need not lay it over the picture
+    const pool = IDS.some(k => SK[k].qs > 0); if (pool !== lowOn) { lowOn = pool; lowC.style.display = pool ? '' : 'none'; } if (busy !== highOn) { highOn = busy; highC.style.display = busy ? '' : 'none'; }
     if (!busy) { if (drawn) { low.setTransform(1, 0, 0, 1, 0, 0); low.clearRect(0, 0, lowC.width, lowC.height); high.setTransform(1, 0, 0, 1, 0, 0); high.clearRect(0, 0, highC.width, highC.height); drawn = false; } return; }
     drawn = true;
     const calm = V.calm ? .5 : 1, hot = pal[2], warm = pal[1], dim = mix(pal[0], pal[1], .5);
