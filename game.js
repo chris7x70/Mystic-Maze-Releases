@@ -134,7 +134,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     let d = opt && opt.hp ? dmg : LEGACY_HP[Math.min(4, Math.max(1, Math.round(dmg)))];
     if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
-    if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul); if (G.teams && owner && owner.isPlayer) d = Math.max(1, Math.round(d * TEAMS.duel));
+    if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul); if (G.teams) d = Math.max(1, Math.round(d * (owner && owner.isPlayer ? TEAMS.duel : 1) / TEAMS.guard));
     if (env && t.envDr) d = Math.max(1, Math.round(d * (1 - t.envDr))); if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
@@ -314,7 +314,7 @@ function updatePlayer(p, dt) {
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
   p.mana = Math.min(100, p.mana + p.regen * dt);
   p.envCd = Math.max(0, p.envCd - dt); combatTimers(p, dt);
-  if (p.poison > 0) { p.poison -= dt; p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
+  if (p.poison > 0) { p.poison -= dt; p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= G.teams ? 2 : 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt); }
   const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
   if (!p.ai) useHand(p, ctl);

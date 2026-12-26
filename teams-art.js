@@ -64,6 +64,7 @@ Object.assign(Teams, {
       });
       ctx.globalAlpha = 1;
     });
+    if (t > .6) T2('YOUR HEALTH STAYS THE SAME. IN A BATTLE OF FELLOWSHIPS, BLOWS LAND SOFTER', VW / 2, y0 + ch + 6, 2, 1, pal, 'c');
   },
 
   // ---------- after it: from the last place up. Every press shows the next at once; nothing leaves the screen by itself ----------

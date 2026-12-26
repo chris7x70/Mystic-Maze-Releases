@@ -2,7 +2,7 @@
 // ===== Fellowships: several teams of warriors on one board =====
 // Any mode may call Teams.form() from its setup. From then on a warrior's side is p.team, G.teams holds what everyone may know about each side,
 // and friends cannot hurt each other. Everything else in the game asks colOf(), PNAME() and allied(), so it works for four warriors or twelve.
-const TEAMS = { size: 3, lives: 0, back: [6, 12, 2], safe: 3, hp: 1, grit: 1.6, duel: .5, top: 2, say: 14, crown: [.6, 1.3] };   // warriors on a side; shared lives (0: no limit); seconds before a fallen warrior returns: first, most, and how much longer each time; seconds nobody can harm whoever returns, unless they strike first; health they return with; how much more health everybody has, and how hard warriors hit each other, with twelve of them about; places that go through; seconds between two reports of your place; the first's extra gold and experience
+const TEAMS = { size: 3, lives: 0, back: [6, 12, 2], safe: 3, hp: 1, guard: 1.6, duel: .5, top: 2, say: 14, crown: [.6, 1.3] };   // warriors on a side; shared lives (0: no limit); seconds before a fallen warrior returns: first, most, and how much longer each time; seconds nobody can harm whoever returns, unless they strike first; health they return with; how much softer every blow lands on a warrior, and how hard warriors hit each other, with twelve of them about (health itself is never changed: a warrior's number is the same in every mode); places that go through; seconds between two reports of your place; the first's extra gold and experience
 // Fellowships that may stand against you. id: their name in a saved game, never to change. seat: the corner and color they take. style: how they like to play.
 // want: the callings they gather, best first; the first one leads them. crest: nine rows of nine
 const FELLOWSHIPS = [
@@ -58,7 +58,7 @@ const Teams = {
     }
     const at = f.n === 2 ? mrand.shuffle([0, 3]) : f.n === 3 ? mrand.shuffle([0, 1, 2, 3]) : [0, 1, 2, 3]; rows.forEach((r, t) => { r.corner = at[t]; });   // two sides face each other; of three, one stands between the others, and nobody knows who
     G.format = f.id; Teams.form(rows); G.lineup = rows;
-    for (const p of G.players) { p.maxhp = p.hp = Math.round(p.maxhp * TEAMS.grit); if (G.teams[p.team].human) p.aiSkill = COMRADE; else if (o.skill !== null && o.skill !== undefined) p.aiSkill = o.skill + Math.random() * .12; }
+    for (const p of G.players) { if (G.teams[p.team].human) p.aiSkill = COMRADE; else if (o.skill !== null && o.skill !== undefined) p.aiSkill = o.skill + Math.random() * .12; }
   },
   // a companion who completes the party: somebody to stand in front, somebody who is not
   comrade(l, used) {

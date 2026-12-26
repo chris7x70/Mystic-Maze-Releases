@@ -110,8 +110,7 @@ const Expedition = {
   // three rival Fellowships take the other corners. They grow with your own, and with every stage and expedition
   war(party, n, exp) {
     const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; Teams.form([{ name: 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...Teams.rivals(party, 3, Expedition.hero.fw.rivals)]);
-    for (const q of mine) { q.maxhp = Math.round(q.maxhp * TEAMS.grit); q.hp = Math.round(q.hp * TEAMS.grit); }   // a war of twelve is long: everybody stands more
-    for (const q of G.players) if (q.team) { q.maxhp = q.hp = Math.round(avg * TEAMS.grit * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1) + W.old * Math.min(6, (G.teams[q.team].rec || {}).met || 0)); }
+    for (const q of G.players) if (q.team) { q.maxhp = q.hp = Math.round(avg * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1) + W.old * Math.min(6, (G.teams[q.team].rec || {}).met || 0)); }
   },
   // back on their feet
   raise(p, hp, say) {
