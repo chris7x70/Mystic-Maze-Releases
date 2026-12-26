@@ -29,7 +29,7 @@ const RISE = [1, 1.1, 1.25, 1.4, 1.6, 1.85], RISE8 = [1, 1.1, 1.2, 1.35, 1.4, 1.
 // what an expedition is called: the number is all that counts, and it never ends
 const RANKS = ['ADVENTURER', 'VETERAN', 'CHAMPION', 'HEROIC', 'LEGENDARY', 'MYTHIC', 'ASCENDANT'], rankOf = exp => RANKS[clamp(exp, 1, RANKS.length) - 1];
 // a rival warrior in Relic Royale: health as a share of your party's, damage and skill. The first stage, more for each stage, the most it can be, more for each expedition
-const WARBAND = { hp: [.88, .04, 1.25, .05], dmg: [.88, .035, 1.3, .06], skill: [.6, .05] };
+const WARBAND = { hp: [.88, .04, 1.25, .05], dmg: [.88, .035, 1.3, .06], skill: [.6, .05], old: .02 };
 const GOALUP = .04, GOALMAX = .32;   // each further expedition asks a little more of every goal that is counted in points
 const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'CAREFUL', 'HOLD'];
 const ORDER_TIP = { FOLLOW: 'STAY CLOSE, FIGHT WHAT COMES', ATTACK: 'HUNT FOES DOWN, FIGHT HARD', DEFEND: 'GUARD YOU, BLOCK OFTEN', CAREFUL: 'AVOID TRAPS, KEEP DISTANCE', HOLD: 'STAND GROUND HERE' };
@@ -109,9 +109,9 @@ const Expedition = {
   },
   // three rival Fellowships take the other corners. They grow with your own, and with every stage and expedition
   war(party, n, exp) {
-    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; Teams.form([{ name: 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...Teams.rivals(party)]);
+    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; Teams.form([{ name: 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...Teams.rivals(party, 3, Expedition.hero.fw.rivals)]);
     for (const q of mine) { q.maxhp = Math.round(q.maxhp * TEAMS.grit); q.hp = Math.round(q.hp * TEAMS.grit); }   // a war of twelve is long: everybody stands more
-    for (const q of G.players) if (q.team) { q.maxhp = q.hp = Math.round(avg * TEAMS.grit * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1)); }
+    for (const q of G.players) if (q.team) { q.maxhp = q.hp = Math.round(avg * TEAMS.grit * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1) + W.old * Math.min(6, (G.teams[q.team].rec || {}).met || 0)); }
   },
   // back on their feet
   raise(p, hp, say) {
@@ -172,7 +172,7 @@ const Expedition = {
     G.winner = G.players[win ? G.me : 3]; G.ranking = G.players.slice(); sfx(win ? 'win' : 'die');
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
     const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : win && G.teams && G.place === 1 ? Math.round(plain * TEAMS.crown[0]) : 0), xp = Math.round(((G.stageXp || 0) + (win ? 40 + 15 * n : 0)) * (win && G.teams && G.place === 1 ? TEAMS.crown[1] : 1));
-    const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) rep.place = G.place;
+    const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) { rep.place = G.place; Teams.remember(F); }
     R.score += score; R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
     Fellow.party(p).forEach((cls, i) => {
       const m = Fellow.entry(p, cls), up = Experience.add(m, xp); if (up.length) rep.levels.push(CLASSES[cls].name + ' ' + m.level);
