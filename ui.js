@@ -238,7 +238,7 @@ function drawPanels() {
   const now = performance.now(), key = VH + ',' + HUDH + ',' + U.screen + ',' + G.me + ',' + G.follow + ',' + G.over; if (!PANEL.c) { PANEL.c = document.createElement('canvas'); PANEL.x = PANEL.c.getContext('2d'); }
   if (PANEL.g !== G || PANEL.key !== key || now < PANEL.t || now - PANEL.t > 47 && PANEL.n > 1) {
     PANEL.g = G; PANEL.key = key; PANEL.t = now; PANEL.n = 0; if (PANEL.c.width !== VW || PANEL.c.height !== VH) { PANEL.c.width = VW; PANEL.c.height = VH; } else PANEL.x.clearRect(0, 0, VW, VH); PANEL.x.imageSmoothingEnabled = false;
-    const screen = ctx; ctx = PANEL.x; try { drawHUD(); drawModeHUD(); drawGuide(740); drawBossBar(); } finally { ctx = screen; }
+    const screen = ctx; ctx = PANEL.x; try { drawHUD(); if (!hudTab()) { drawModeHUD(); drawGuide(740); drawBossBar(); } } finally { ctx = screen; }
   }
   PANEL.n++; ctx.drawImage(PANEL.c, 0, 0);
 }
@@ -250,7 +250,7 @@ function drawGame() {
   if (G.lab) drawLab();
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + AH * TS - 14, 2, 1, pal); }
   // the alert drops to the lower part of the map when your warrior is up near the top
-  if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + AH * TS - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
+  if (G.banner && !hudTab()) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + AH * TS - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], colOf(p), G.pal[2]] : G.pal; }
 const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
@@ -420,6 +420,7 @@ function drawFx(f) {
   else drawAscFx(f);
 }
 function drawHUD() {
+  if (hudTab()) return drawTabletHUD();
   if (hudFull()) return drawFullHUD();
   if (G.stage) return drawPartyHUD();
   const pal = G.pal, c = ctx;
@@ -678,7 +679,7 @@ function drawControls() {
 function selSprite(cls, cos, pal, dir) { return Spr.get('warrior', [pal[0], PCOL[0], pal[2]], { cls, cos, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 3) % 2 }); }
 const stagePauseRows = () => G.adv ? Adventure.pauseRows().map(r => r[0]) : stagePauseRows_();
 const stageDone = () => Vaults.menu() || !!(G.hunt && G.stage && G.hunt.met && !G.over);
-const stagePauseRows_ = () => ['RESUME'].concat(stageDone() ? ['FINISH STAGE'] : [], 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', 'HUD: ' + hudName(), 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION');
+const stagePauseRows_ = () => ['RESUME'].concat(stageDone() ? ['FINISH STAGE'] : [], 'SWITCH WARRIOR', 'ORDERS: ' + ORDERS[G.order], 'SETTINGS', tabletScreen() ? [] : ['HUD: ' + hudName()], 'LEAVE STAGE', U.quitAll ? 'PRESS A AGAIN TO GIVE UP' : 'ABANDON EXPEDITION');
 function updateStagePause() {
   if (G.adv) return Adventure.updatePause();
   const more = stageDone() ? 1 : 0, d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 7 + more) % (7 + more); U.quitAll = 0; sfx('menu'); }
@@ -701,7 +702,7 @@ function openPauseSettings() { U.setBack = 'pause'; U.setCat = -1; U.setCur = 0;
 function drawPause() {
   const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
 }
-const pauseRows = () => [['resume', 'RESUME'], ...(G.teams && !G.tv && G.teams[G.players[G.me || 0].team].order !== undefined && Teams.crew(G.players[G.me || 0].team).some(p => p.ai) ? [['order', 'ORDER: ' + WARORDERS[G.teams[G.players[G.me || 0].team].order]]] : []), ['settings', 'SETTINGS'], ['hud', 'HUD: ' + hudName()], ['quit', 'QUIT MATCH']];
+const pauseRows = () => [['resume', 'RESUME'], ...(G.teams && !G.tv && G.teams[G.players[G.me || 0].team].order !== undefined && Teams.crew(G.players[G.me || 0].team).some(p => p.ai) ? [['order', 'ORDER: ' + WARORDERS[G.teams[G.players[G.me || 0].team].order]]] : []), ['settings', 'SETTINGS'], ...(tabletScreen() ? [] : [['hud', 'HUD: ' + hudName()]]), ['quit', 'QUIT MATCH']];
 function drawPauseBox(pal) {
   if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); const gap = G.adv ? 29 : 34; if (G.hunt && stageDone()) T2('THE APPRAISAL MAY STILL FALL SHORT OF ' + G.goal.need, VW / 2, 141, 2, 1, pal, 'c'); else if (Vaults.menu()) T2('IF ALL FALL BEFORE YOU FINISH, THE STAGE IS LOST', VW / 2, 141, 2, 1, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 158 + i * gap, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
   pauseRows().forEach(([, s], i, L) => { const y = 216 + i * (L.length > 4 ? 30 : 34), sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
@@ -906,9 +907,9 @@ U.tseed = Math.floor(Math.random() * 99999) + 1;
 const startLoop = () => { last = lastR = performance.now(); requestAnimationFrame(frame); };
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', startLoop, { once: true }); else startLoop();
 
-function drawBossBar() {
+function drawBossBar(at) {
   const e = G.enemies.find(m => m.boss && !m.decoy); if (!e) return;
-  const pal = G.pal, w = 360, x = (VW - w) / 2, y = OY + AH * TS - 26;
+  const pal = G.pal, w = 360, x = (VW - w) / 2, y = at || OY + AH * TS - 26;
   rectF(pal[0], x - 4, y - 14, w + 8, 34); T2(e.b.name, VW / 2, y - 10, 2, 1, pal, 'c');
   rectF(pal[1], x, y + 1, w, 12); rectF(pal[0], x + 2, y + 3, w - 4, 8); rectF(pal[2], x + 2, y + 3, Math.max(1, Math.round((w - 4) * e.hp / e.maxhp)), 8);
 }

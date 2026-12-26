@@ -19,23 +19,29 @@ const Skin = (function () {
 
   const wanted = () => {
     const a = innerWidth / innerHeight;
-    return document.body.classList.contains('touch') && DISP.skin !== 'classic' && DISP.hand !== 'left' && a >= 1.45 && a <= 2.7;
+    return document.body.classList.contains('touch') && DISP.skin !== 'classic' && DISP.hand !== 'left' && (a >= 1.45 && a <= 2.7 || squarish());
   };
+  // an iPad is nearly square: it gets a frame of its own, with the HUD above and below the maze
+  const squarish = () => { const a = innerWidth / innerHeight; return a > 1.15 && a < 1.57 && innerHeight >= 600; };
   // called by fit(): returns true when this screen is laid out, with the game canvas sitting in the frame's window
   function place() {
     const was = on; on = wanted();
     document.body.classList.toggle('skin', on); root.style.display = on ? 'block' : 'none';
     if (!on) { if (was) { drop(); cv.style.position = cv.style.left = cv.style.top = ''; } return false; }
     const a = innerWidth / innerHeight;
-    name = Object.keys(SKIN_ART).reduce((b, n) => Math.abs(Math.log(a / (SKIN_ART[n].screen[0] / SKIN_ART[n].screen[1]))) < Math.abs(Math.log(a / (SKIN_ART[b].screen[0] / SKIN_ART[b].screen[1]))) ? n : b);
+    name = squarish() ? 'iPad' : Object.keys(SKIN_ART).filter(n => n !== 'iPad').reduce((b, n) => Math.abs(Math.log(a / (SKIN_ART[n].screen[0] / SKIN_ART[n].screen[1]))) < Math.abs(Math.log(a / (SKIN_ART[b].screen[0] / SKIN_ART[b].screen[1]))) ? n : b);
     L = SKIN_ART[name];
-    const [W, H] = L.screen, s = Math.min(innerWidth / W, innerHeight / H);
-    view = { s, x: Math.round((innerWidth - W * s) / 2), y: Math.round((innerHeight - H * s) / 2) };
+    // the tablet keeps clear of the clock and battery line along the top
+    const tab = name === 'iPad' && safe && safe.clientWidth, aw = tab ? safe.clientWidth : innerWidth, ah = tab ? safe.clientHeight : innerHeight;
+    const [W, H] = L.screen, s = Math.min(aw / W, ah / H);
+    view = { s, x: Math.round((aw - W * s) / 2) + (tab ? safe.offsetLeft : 0), y: Math.round((ah - H * s) / 2) + (tab ? safe.offsetTop : 0) };
     const css = (e, x, y, w, h) => { e.style.left = view.x + x * s + 'px'; e.style.top = view.y + y * s + 'px'; e.style.width = w * s + 'px'; e.style.height = h * s + 'px'; };
     const [wx, wy, ww, wh] = L.window;
     css(frame, 0, 0, W, H); for (const c of [lowC, highC]) { css(c, 0, 0, W, H); const cw = Math.round(W / 2), ch = Math.round(H / 2); if (c.width !== cw) { c.width = cw; c.height = ch; } } css(leftC, 0, 0, wx, H); css(rightC, wx + ww, 0, W - wx - ww, H);
     css(pads[0], 0, 0, wx, H); css(pads[1], wx + ww, 0, W - wx - ww, H);
-    Object.assign(cv.style, { position: 'fixed', margin: '0', left: view.x + wx * s + 'px', top: view.y + wy * s + 'px', width: ww * s + 'px', height: wh * s + 'px' });
+    // the phones fill their window; on the tablet the picture keeps its own shape inside it (menus are wider than the match screen)
+    const k = name === 'iPad' ? Math.min(ww / cv.width, wh / cv.height) : 0, pw = k ? cv.width * k : ww, ph = k ? cv.height * k : wh;
+    Object.assign(cv.style, { position: 'fixed', margin: '0', left: view.x + (wx + (ww - pw) / 2) * s + 'px', top: view.y + (wy + (wh - ph) / 2) * s + 'px', width: pw * s + 'px', height: ph * s + 'px' });
     // a thumb that lands just inside the maze, low on the left, still gets the stick
     const low = L.portrait[1] + L.portrait[3];
     css(pads[2], wx, low, 70 / s, H - low);
@@ -168,7 +174,8 @@ const Skin = (function () {
     const span = y => { const xs = []; z.touch.forEach(([a, b], j) => { const [c, d] = z.touch[(j + 1) % z.touch.length]; if (b !== d && y >= Math.min(b, d) && y <= Math.max(b, d)) xs.push(a + (c - a) * (y - b) / (d - b)); }); return [Math.min(...xs), Math.max(...xs)]; };
     // both lines of a two-line name have to fit, so take the narrower of the socket above and below the middle
     const a = span(cy - 32), b = span(cy + 32);
-    const l = Math.max(a[0], b[0]) + 30, r = Math.min(a[1] - 24, b[1] - 24, L.screen[0] - Math.max(Math.min(inset, 96), 40));
+    const k = name === 'iPad' ? .25 : 1;   // the tablet's sockets are narrower, so names may run closer to the seams
+    const l = Math.max(a[0], b[0]) + 30 * k, r = Math.min(a[1] - 24 * k, b[1] - 24 * k, L.screen[0] - Math.max(Math.min(inset, 96), 40 * k));
     return [(l + r) / 2, cy, r - l];
   }
   function socket(g, id, o, pal) {
@@ -237,7 +244,7 @@ const Skin = (function () {
     pal.forEach((c, i) => root.style.setProperty('--c' + i, c));
     pads[2].style.display = U.screen === 'game' ? 'block' : 'none';   // menus keep the maze area tappable
     // left: utility captions, portrait and stick
-    const war = p && G.teams && !G.stage && G.teams[p.team] ? G.teams[p.team].order : undefined, ord = p && G.stage && G.coop ? ORDERS[G.order] : war !== undefined ? WARORDERS[war] : '';
+    const war = p && G.teams && !G.stage && G.teams[p.team] ? G.teams[p.team].order : undefined, ord = p && G.stage && G.coop ? ORDERS[G.order] : war !== undefined && name !== 'iPad' ? WARORDERS[war] : '';
     const lk = [name, pal.join(), cls, cos, !!p, lab, steering, ord, G && G.pcolors && p ? p.id : -1, held('pause'), held('zoom')].join();
     if (lk !== leftKey) {
       leftKey = lk; leftC.width = wx; leftC.height = H; const g = leftC.getContext('2d'); g.imageSmoothingEnabled = false;

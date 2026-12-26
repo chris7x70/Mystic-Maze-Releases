@@ -38,7 +38,7 @@ Object.assign(Teams, {
   corner4(x, y, w) {
     const pal = G.pal, t = Teams.mine(), q = G.teams[t], g = Teams.gap(t), own = q.order !== undefined && Teams.crew(t).some(p => p.ai); hudBox(x, y, w, 50, pal); Teams.mark(t, x + 10, y + 9, 2); T2(ORDINAL[q.place] + ' OF ' + G.teams.length, x + 26, y + 7, 2, 2, pal);
     T2(!G.teams.some(o => o.pts) ? 'ONLY ALTARS EARN DOMINION' : Teams.chase(g) + ' POINTS', x + 10, y + 27, 2, 1, pal); T2(formatOf(G.format).name, x + 10, y + 39, 1, 1, pal);
-    if (own) { rectF(pal[1], x + w - 96, y + 6, 1, 38); T2('COMPANIONS', x + w - 48, y + 8, 1, 1, pal, 'c'); T2(WARORDERS[q.order], x + w - 48, y + 19, 2, 2, pal, 'c'); T2(MN() ? 'CHANGE IN MENU' : 'F OR L1', x + w - 48, y + 39, 1, 1, pal, 'c'); }
+    if (own) { rectF(pal[1], x + w - 96, y + 6, 1, 38); T2('COMPANIONS', x + w - 48, y + 8, 1, 1, pal, 'c'); T2(WARORDERS[q.order], x + w - 48, y + 19, 2, 2, pal, 'c'); T2(document.body.classList.contains('touch') ? hudFull() ? 'TAP TO CHANGE' : 'CHANGE IN MENU' : 'F OR L1', x + w - 48, y + 39, 1, 1, pal, 'c'); }
   },
   beside(t, x) { const pal = G.pal, q = G.teams[t]; Teams.mark(t, x, 13, 2); T2(ORDINAL[q.place] + ' OF ' + G.teams.length, x + 16, 13, 2, 1, pal); T2(String(q.pts), x, 28, 2, 2, pal); T2(G.teams.some(o => o.pts) ? Teams.chase(Teams.gap(t)) : '', x, 46, 1, 1, pal); if (q.order !== undefined && Teams.crew(t).some(p => p.ai)) T2(WARORDERS[q.order], x + 104, 46, 2, 1, pal, 'r'); },
   // a monitor that only shows the scores

@@ -9,11 +9,16 @@ const hudName = () => hudMode() === 'full' ? 'FULL' : 'SLIM';
 function toggleHud() { DISP.hud = hudMode() === 'full' ? 'slim' : 'full'; saveDisp(); sfx('menu'); }
 // who sits where: P1 top left, P2 top right, P3 bottom left, P4 bottom right (a quest has three warriors; the fourth corner shows the stage)
 function hudSlots() { const o = [null, null, null, null]; if (!G || !G.players) return o; (G.teams && !G.stage ? Teams.shown() : G.stage ? G.players.slice(0, 3) : G.bossFight ? G.players.slice(0, 1) : G.players.slice(0, 4)).forEach((p, i) => { o[i] = p; }); return o; }
-const hudFull = () => OY === HUD_TOP;
+const TAB_BAND = 128;   // iPad: this much above and below the maze
+const hudTab = () => OY === TAB_BAND;
+const hudFull = () => OY === HUD_TOP || hudTab();
+const tabletScreen = () => typeof Skin !== 'undefined' && Skin.on && Skin.layout === 'iPad';
 // called every frame before drawing: sizes the screen for the HUD in use (menus always use the standard 768x544)
 function applyHudLayout() {
   let top = 32, bot = 0;
   if ((U.screen === 'game' || U.screen === 'pause') && typeof G !== 'undefined' && G && G.players && hudMode() === 'full') { top = HUD_TOP; bot = (hudSlots()[2] || hudSlots()[3] || G.stage || G.teams) ? HUD_BOT : 0; }
+  const tab = tabletScreen() && (U.screen === 'game' || U.screen === 'pause') && typeof G !== 'undefined' && G && G.players && !(typeof LAN !== 'undefined' && LAN.pad);
+  if (tab) { top = TAB_BAND; bot = TAB_BAND; }
   const two = splitOn(), sw = two ? SPLIT.W : VW; if (two) { top = SPLIT.TOP; bot = 0; }
   const vh = AH * TS + top + bot;
   if (top !== HUDH || vh !== VH || sw !== SW) { HUDH = OY = top; VH = vh; SW = sw; if (cv.width !== SW) cv.width = SW; cv.height = VH; fit(); }
@@ -140,12 +145,24 @@ function drawFullBottom() {
   }
 }
 function drawFullHUD() { drawFullTop(); if (OY === HUD_TOP && VH > AH * TS + HUD_TOP) drawFullBottom(); }
+// The iPad screen: the cards as usual, and everything that used to lie over the maze (scores, announcements, what to do next,
+// the boss's health) in the two bands around it
+function drawTabletHUD() {
+  const pal = G.pal, y0 = hudBottomY();
+  rectF(pal[0], 0, 0, VW, HUDH); rectF(pal[0], 0, y0, VW, TAB_BAND);
+  drawFullTop(); drawFullBottom(); rectF(pal[0], 0, HUDH - 3, VW, 3); rectF(pal[1], 0, HUDH - 2, VW, 1);
+  const top = HUDH; HUDH = 57; try { drawModeHUD(); } finally { HUDH = top; }
+  if (G.banner) { const b = G.banner, w = textW(b.text, 2) + 28; box(Math.round((VW - w) / 2), 93, w, 30, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, 101, 2, 2, pal, 'c'); }
+  if (typeof Guide !== 'undefined' && !G.over && !G.adv) Guide.hud(y0 + 64, 750);
+  drawBossBar(y0 + 108);
+}
 
 // quest: click a warrior's card to take control of them; click the stage card to change the order
 cv.addEventListener('pointerdown', e => {
   if (U.screen !== 'game' || !G || !(G.stage || G.teams) || !hudFull() || splitOn()) return;
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
   const row = y > hudBottomY() ? 1 : y < HUDH ? 0 : -1; if (row < 0 || x > 304 && x < 464) return;
+  if (hudTab() && (row === 0 ? y > 56 : y > hudBottomY() + 56)) return;   // the cards only, not the hints beside them
   const i = row * 2 + (x > 384 ? 1 : 0);
   if (!G.stage) { if (i === 3 && LAN.role !== 'client' && !hudSlots()[3] && !G.tv) Teams.command(G.players[G.me || 0], 1); return; }
   if (i === 3) Expedition.order(); else if (i < 3) Expedition.take(i);
