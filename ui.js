@@ -702,7 +702,7 @@ function openPauseSettings() { U.setBack = 'pause'; U.setCat = -1; U.setCur = 0;
 function drawPause() {
   const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
 }
-const pauseRows = () => [['resume', 'RESUME'], ...(G.teams && !G.tv && G.teams[G.players[G.me || 0].team].order !== undefined && Teams.crew(G.players[G.me || 0].team).some(p => p.ai) ? [['order', 'ORDER: ' + WARORDERS[G.teams[G.players[G.me || 0].team].order]]] : []), ['settings', 'SETTINGS'], ...(tabletScreen() ? [] : [['hud', 'HUD: ' + hudName()]]), ['quit', 'QUIT MATCH']];
+const pauseRows = () => [['resume', 'RESUME'], ...(G.teams && !G.tv && G.teams[G.players[G.me || 0].team].order !== undefined && Teams.crew(G.players[G.me || 0].team).some(p => p.ai) ? [['order', 'ORDER: ' + WARORDERS[G.teams[G.players[G.me || 0].team].order]]] : []), ['settings', 'SETTINGS'], ...(tabletScreen() ? [] : [['hud', 'HUD: ' + hudName()]]), ['quit', !G.champ ? 'QUIT MATCH' : U.quitAll ? 'PRESS A AGAIN TO FORFEIT' : 'FORFEIT THE TRIAL']];
 function drawPauseBox(pal) {
   if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); const gap = G.adv ? 29 : 34; if (G.hunt && stageDone()) T2('THE APPRAISAL MAY STILL FALL SHORT OF ' + G.goal.need, VW / 2, 141, 2, 1, pal, 'c'); else if (Vaults.menu()) T2('IF ALL FALL BEFORE YOU FINISH, THE STAGE IS LOST', VW / 2, 141, 2, 1, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 158 + i * gap, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
   pauseRows().forEach(([, s], i, L) => { const y = 216 + i * (L.length > 4 ? 30 : 34), sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
@@ -734,12 +734,12 @@ function drawResults() {
   const pal = G.pal; box(114, 90, 540, 380, pal);
   T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
   const w = G.winner; const up = G.players.filter(p => p.alive).length;
-  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.siege ? Siege.failed() : G.mode === 'relic' ? 'NO ALTAR WAS RAISED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: P' + (w.id + 1) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms && !G.siege ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
+  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.siege ? Siege.failed() : G.mode === 'relic' ? 'NO ALTAR WAS RAISED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: ' + (w.band ? w.band.replace(/^THE /, '') : 'P' + (w.id + 1)) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms && !G.siege ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
   const r = G.ranking || [];
   r.forEach((p, i) => {
     const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
     rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? colOf(p) : pal[2], 144, y, 16, 16);
-    T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. P' + (p.id + 1) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
+    T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. ' + (G.champ ? (p.id ? p.band.replace(/^THE /, '') : 'YOU') : 'P' + (p.id + 1)) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
     if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else if (G.jail) T2(Jail.result(p), 170, y + 20, 1, 1, pal); else if (G.royale) T2(Royale.result(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
   });
   if (G.quest && QuestSession.cur) { const S = QuestSession.cur; T2('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 418, 2, 1, pal, 'c'); }
@@ -830,14 +830,15 @@ function updateUI(dt) {
     updateGame(dt);
     if (G.over && G.endT > 1.6 && G.stage && (G.hunt || G.teams)) { U.screen = 'results'; return; }
     if (G.over && G.endT > 2.2 && G.stage) return stageOver();
+    if (G.over && G.endT > 2.2 && G.champ) { U.screen = 'results'; Champ.finish(); return; }   // a champion's trial: nothing is posted to any board
     if (G.over && G.endT > 2.2) { U.screen = 'results'; if (G.quest) QuestSession.finish(G); scoreRound(); postResult(); }
   } else if (U.screen === 'pause') {
     if (G.stage) return updateStagePause();
-    const R = pauseRows(), k = R[U.pauseCur = Math.min(U.pauseCur, R.length - 1)][0], d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + R.length) % R.length; sfx('menu'); return; }
+    const R = pauseRows(), k = R[U.pauseCur = Math.min(U.pauseCur, R.length - 1)][0], d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + R.length) % R.length; U.quitAll = 0; sfx('menu'); return; }
     if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; }
     if (k === 'order' && (Input.pressed('left') || Input.pressed('right') || Input.pressed('attack'))) { Teams.command(G.players[G.me || 0], Input.pressed('left') ? -1 : 1); return; }
     if (k === 'hud' && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
-    if (Input.pressed('attack')) { if (k === 'resume') U.screen = 'game'; else if (k === 'settings') { openPauseSettings(); return; } else if (k === 'hud') { toggleHud(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
+    if (Input.pressed('attack')) { if (k === 'resume') U.screen = 'game'; else if (k === 'settings') { openPauseSettings(); return; } else if (k === 'hud') { toggleHud(); return; } else if (G.champ && !U.quitAll) { U.quitAll = 1; sfx('menu'); return; } else { if (G.champ) { U.quitAll = 0; Champ.finish(true); openReport(); } else if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
   } else if (U.screen === 'results') {
     if (G.teams) { if (Input.pressed('attack') || Input.pressed('start')) Teams.press(); return; }
     if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block')) { if (!Hunter.beat().done) Hunter.skip(); else if (!G.stage) return openMystics('results'); } else if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('right')) Hunter.next(); else if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }

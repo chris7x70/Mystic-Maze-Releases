@@ -205,6 +205,6 @@ const Royale = {
   // ---------- words ----------
   marks(me) { const out = G.royale.altars.map(a => [a.x * TS + 8, a.y * TS + 8, a.lord >= 0 ? lordCol(a.lord) : G.pal[2]]); if (me && !me.relic) for (const e of G.enemies) if (e.bears) out.push([e.x, e.y, G.pal[2]]); for (const c of G.W.chests) if (c.kind === 'ancient' && !c.state) out.push([c.x * TS + 8, c.y * TS + 8, G.pal[2]]); return out; },
   line(p) { const n = Royale.held(p); return 'DOMINION ' + Royale.purse(p) + (n ? '  +' + ROYALE.rate[n] : ''); },
-  tip(p) { return G.teams && G.stage && Math.floor(G.time / 12) % 3 === 0 ? 'FINISH FIRST OR SECOND OF THE FOUR FELLOWSHIPS TO GO ON' : p.relic ? 'CARRY THE RELIC TO A SLEEPING ALTAR AND STAY BESIDE IT FOR A MOMENT' : Royale.held(p) ? 'ONLY ALTARS AND THEIR ARMIES EARN POINTS. MORE ALTARS PAY MUCH MORE' : 'RELICS LIE IN ANCIENT CHESTS AND WITH RELIC BEARERS. BRING ONE TO AN ALTAR'; },
+  tip(p) { return G.teams && G.stage && Math.floor(G.time / 12) % 3 === 0 ? G.championship ? 'THE MORE DOMINION YOU HOLD AT THE END, THE MORE CHAMPIONSHIP POINTS' : 'FINISH FIRST OR SECOND OF THE FOUR FELLOWSHIPS TO GO ON' : p.relic ? 'CARRY THE RELIC TO A SLEEPING ALTAR AND STAY BESIDE IT FOR A MOMENT' : Royale.held(p) ? 'ONLY ALTARS AND THEIR ARMIES EARN POINTS. MORE ALTARS PAY MUCH MORE' : 'RELICS LIE IN ANCIENT CHESTS AND WITH RELIC BEARERS. BRING ONE TO AN ALTAR'; },
   result: p => 'ALTARS RAISED ' + (p.raised || 0) + '  BROKEN ' + (p.broke || 0) + '  KILLS BY ARMY ' + (p.reaped || 0)
 };

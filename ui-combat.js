@@ -148,7 +148,7 @@ function drawVersus() {
   for (let i = 0; i < 70; i++) { const x = (i * 97 + Math.floor(t * 12 * (1 + i % 3))) % VW, y = (i * 53) % VH; rectF(pal[1], x, y, 2, 2); }   // drifting embers
   rectF(pal[1], 0, 96, VW, 2); rectF(pal[1], 0, VH - 96, VW, 2);
   if (G.quick && U.series && U.series.n > 1) T2('ROUND ' + U.series.r + ' OF ' + U.series.n, VW / 2, 16, 1, 2, pal, 'c');
-  T2(mode.name, VW / 2, 44, 2, 3, pal, 'c');
+  T2(G.champ ? mode.name + ': CHAMPION\'S TRIAL' : mode.name, VW / 2, 44, 2, G.champ ? 2 : 3, pal, 'c');
   T2(WORLDS[G.worldIdx].name, VW / 2, 76, 1, 2, pal, 'c');
   if (G.teams) Teams.versus(t); const cw = 168, gap = 12, x0 = (VW - (cw * who.length + gap * (who.length - 1))) / 2, y0 = 148, ch = 240;
   if (!G.teams) who.forEach((p, i) => {
@@ -158,7 +158,7 @@ function drawVersus() {
     ctx.globalAlpha = k;
     rectF(me ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6);
     rectF(colOf(p), x + 3, y + 3, cw - 6, 22);
-    T2(me ? 'YOU' : quest ? 'COMPANION' : p.ai ? 'CPU' : 'P' + (p.id + 1), x + cw / 2, y + 8, 0, 2, pal, 'c');
+    const tag = me ? 'YOU' : p.band ? p.band.replace(/^THE /, '') : quest ? 'COMPANION' : p.ai ? 'CPU' : 'P' + (p.id + 1); T2(tag, x + cw / 2, y + 8, 0, textW(tag, 2) > cw - 8 ? 1 : 2, pal, 'c');
     rectF(pal[1], x + 30, y + 36, cw - 60, cw - 60);
     const bob = Math.floor(t * 3) % 2;
     ctx.drawImage(Spr.get('warrior', [pal[0], colOf(p), pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: bob }), x + 36, y + 42 - bob * 2, cw - 72, cw - 72);
@@ -169,7 +169,7 @@ function drawVersus() {
     T2(kit.form, x + cw / 2, y + 214, 2, 1, pal, 'c');
     ctx.globalAlpha = 1;
   });
-  T2(mode.desc, VW / 2, VH - 80, 1, 2, pal, 'c');
+  T2(G.championship ? 'THE MOST DOMINION PLACES FIRST' : mode.desc, VW / 2, VH - 80, 1, 2, pal, 'c');
   T2('SEED ' + (G.seed || ''), 24, VH - 24, 1, 1, pal);
   if (t > VS_SKIP) T2('PRESS ANY BUTTON', VW - 24, VH - 24, 1, Math.floor(t * 3) % 2 ? 1 : 2, pal, 'r');
 }

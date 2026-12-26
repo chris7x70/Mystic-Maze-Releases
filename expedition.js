@@ -14,7 +14,7 @@ const OBJ = {
   king: { family: 'relic', name: 'KING OF THE MAZE', tip: 'HOLD THE MARKED GROUND', dur: 210 },
   goblin: { family: 'rush', name: 'TREASURE GOBLIN', tip: 'CATCH THE THIEF BEFORE HE TIRES OF YOU', dur: 150 },
   champion: { family: 'last', name: 'RIVAL CHAMPION', tip: 'DEFEAT THE RIVAL WARRIOR', dur: 200 },
-  escape: { family: 'jail', name: 'DUNGEON ESCAPE', tip: 'FREE THREE PRISONERS AND LEAD THEM OUT', dur: 240 },
+  escape: { family: 'jail', name: 'PRISON BREAK', tip: 'FREE THREE PRISONERS AND LEAD THEM OUT', dur: 240 },
   awaken: { family: 'hunt', name: 'MYSTIC AWAKENING', tip: 'GATHER THREE STONES AND AWAKEN', dur: 210 },
   cursed: { family: 'hunt', name: 'CURSED MAZE', tip: 'HUNT THE MONSTERS UNDER A CURSE', dur: 210 },
   boss: { family: 'boss', name: 'FINAL BOSS', tip: 'DEFEAT THE LORD OF THIS WORLD', dur: 300 }
@@ -56,6 +56,11 @@ const Expedition = {
     Expedition.hero = p;
     startMatch({ cls: p.cls, cos: p.cos, world: S.world, mode: S.type === 'key' ? 'key' : 'rush', seed: S.seed, dur: undefined, stage: S });
   },
+  // a warrior of the party as they are today: level, bonuses, equipment, health and power carried from before
+  outfit(p, q, i) {
+    const R = p.fw.run, b = Fellow.bonus(p, q.cls);
+    q.maxhp = Fellow.maxhp(p, q.cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.envDr = b.env; q.res = b.res; Legends.arm(p, q); Equip.begin(q); if (G.runes && R.power) q.power = Math.min(CFG.power.carry, R.power[i] || 0);   // a little of the last stage's power comes along
+  },
   // called by newGame() once the maze exists: swap in the party and set the objective
   setup(G, S) {
     const p = Expedition.hero, F = p.fw, R = F.run, n = R.stage, exp = F.exp, party = Fellow.party(p), O = OBJ[S.type], rise = (Expedition.long(R) > STAGES ? RISE8 : RISE)[n] || 1.85;
@@ -65,8 +70,8 @@ const Expedition = {
     G.budgetBase = Math.min(70, Math.round(30 * rise) + 3 * (exp - 1) + (S.mods.includes('swarm') ? 16 : 0));
     G.players = [];
     party.forEach((cls, i) => {
-      const b = Fellow.bonus(p, cls), q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
-      q.team = 0; q.maxhp = Fellow.maxhp(p, cls); q.hp = Math.max(1, Math.round(q.maxhp * R.hp[i])); q.dmgMul = 1 + b.dmg; q.dr = b.dr; q.regen += b.regen; q.speed *= 1 + b.speed; q.shieldMax += b.guard; q.shieldE = q.shieldMax; q.awPlus = b.aw; q.life = b.life; q.chestT = Math.max(.25, q.chestT - b.chest); q.useBonus = b.uses; q.envDr = b.env; q.res = b.res; q.aiSkill = .95; Legends.arm(p, q); Equip.begin(q); if (G.runes && R.power) q.power = Math.min(CFG.power.carry, R.power[i] || 0);   // a little of the last stage's power comes along
+      const q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
+      q.team = 0; Expedition.outfit(p, q, i); q.aiSkill = .95;
       q.x = q.safeX = (STARTS[0].x + (i === 2 ? 0 : i)) * TS + 8; q.y = q.safeY = (STARTS[0].y + (i === 2 ? 1 : 0)) * TS + 8;
       G.players.push(q);
     });
@@ -109,9 +114,11 @@ const Expedition = {
   },
   // three rival Fellowships take the other corners. They grow with your own, and with every stage and expedition
   war(party, n, exp) {
-    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; Teams.form([{ name: 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...Teams.rivals(party, 3, Expedition.hero.fw.rivals)]);
-    for (const q of G.players) if (q.team) { q.maxhp = q.hp = Math.round(avg * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1) + W.old * Math.min(6, (G.teams[q.team].rec || {}).met || 0)); }
+    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; const R = Expedition.hero.fw.run; G.championship = !!R.champ; Teams.form([{ name: 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...(R.champ ? Champ.lineup() : Teams.rivals(party, 3, Expedition.hero.fw.rivals))]);
+    for (const q of G.players) if (q.team) { Expedition.arm(q, avg, n, exp, (G.teams[q.team].rec || {}).met); if (R.champ) q.hp = Math.max(1, Math.round(q.maxhp * R.champ.rivals[q.team - 1].who[q.no].hp)); }   // in a championship they carry their wounds too
   },
+  // how strong a rival warrior is at this point of the road, from the average health of your three
+  arm(q, avg, n, exp, met) { const W = WARBAND; q.maxhp = q.hp = Math.round(avg * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1) + W.old * Math.min(6, met || 0)); },
   // back on their feet
   raise(p, hp, say) {
     p.revT = 0; p.revNeed = 0; p.alive = true; p.out = false; p.hp = Math.round(p.maxhp * hp); p.mana = 50; p.inv = 2.5; p.frozen = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.shieldE = p.shieldMax; p.shieldBreak = 0; p.plan = null; p.aiPath = null; p.aiT = 0;
@@ -172,6 +179,7 @@ const Expedition = {
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
     const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : win && G.teams && G.place === 1 ? Math.round(plain * TEAMS.crown[0]) : 0), xp = Math.round(((G.stageXp || 0) + (win ? 40 + 15 * n : 0)) * (win && G.teams && G.place === 1 ? TEAMS.crown[1] : 1));
     const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) { rep.place = G.place; Teams.remember(F); }
+    const row = R.champ && Champ.record(R.champ, S.type, Champ.places()); if (row) R.champ.rivals.forEach((r, k) => r.who.forEach((m, i) => { m.hp = Champ.mend(m.hp, G.players.find(q => q.team === k + 1 && q.no === i)); }));
     R.score += score; R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
     Fellow.party(p).forEach((cls, i) => {
       const m = Fellow.entry(p, cls), up = Experience.add(m, xp); if (up.length) rep.levels.push(CLASSES[cls].name + ' ' + m.level);
@@ -184,6 +192,7 @@ const Expedition = {
     if (win) for (let i = 0; i < (G.stageFind || 0); i++) { const id = Fellow.loot(p, false); R.loot.push(id); rep.loot.push(gearById(id).name); }   // carried by a Guardian of the seals
     if (win && G.teams && G.place === 1) { const id = Fellow.loot(p, true); R.loot.push(id); rep.loot.push(gearById(id).name); }   // the winner's prize: always something, and more often something rare
     if (win && G.rush && G.rush.best >= 0) { const id = Vaults.prize(p, G.rush.best); R.loot.push(id); rep.loot.push(gearById(id).name); }   // from the best chest the Fellowship opened
+    if (row) return Champ.after(p, rep, row);   // a championship goes on, win or lose
     if (win) R.stage++;
     if (!win || R.stage >= Expedition.long(R)) Expedition.close(win, rep);
     SaveManager.save();
@@ -191,13 +200,15 @@ const Expedition = {
   // the expedition is over, won or lost
   close(win, rep) {
     const p = Expedition.hero, F = p.fw, R = F.run; if (!R) return;
+    const last = R.champ && R.stage >= Expedition.long(R) ? Champ.verdict(R) : null; if (last) { win = last.win; rep.win = win; rep.rank = last.rank; }   // a championship walked to its end is judged by the table
     if (win) { const id = Fellow.loot(p, true); R.loot.push(id); if (rep.loot) rep.loot.push(gearById(id).name); R.gold += rep.crown = 60 + 40 * F.exp; }   // coming home is worth something of its own, more each time
-    const kept = win ? R.gold : Math.floor(R.gold * .25);
+    const kept = last ? Math.floor(R.gold * last.share) : win ? R.gold : Math.floor(R.gold * .25);
     F.bank += kept; p.gold = F.bank;
     if (win) { F.inv.push(...R.loot); for (const id of R.loot) if (gearById(id).tier >= 5) F.total.legend++; for (const c of R.comps) if (!F.recruited.includes(c)) { F.recruited.push(c); rep.recruited.push(CLASSES[c].name); } F.total.done++; F.exp++; }
+    const saved = !win && last ? R.loot.map(gearById).sort((a, b) => b.tier - a.tier).slice(0, last.items).map(g => g.id) : []; F.inv.push(...saved);   // a fair finish keeps the best of what was found
     F.total.score += R.score; F.total.best = Math.max(F.total.best, R.score);
-    F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world) }); F.hall.length = Math.min(F.hall.length, 20);
-    rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : 0;
+    F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world), place: last ? last.rank : 0 }); F.hall.length = Math.min(F.hall.length, 20);
+    rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : saved.length;
     F.run = null; SaveManager.save();
   }
 };

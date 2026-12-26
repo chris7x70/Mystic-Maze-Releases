@@ -1,0 +1,115 @@
+'use strict';
+// ===== The Fellowship Championship: four Fellowships, six trials, one champion =====
+// A second kind of expedition. R = p.fw.run holds R.champ: the three rival Fellowships, who fights next, and every placing so far.
+// Fellowship 0 is yours; 1 to 3 are the rivals, in the order of their corners and colors. A stage lost never ends the road.
+// Relic Royale is fought with full Fellowships (Expedition). Every other trial is one champion from each, under the four-warrior rules of Arcade.
+const CHAMP = { points: [5, 3, 2, 1], finale: [8, 5, 3, 1], keep: [1, .75, .5, .25], items: [99, 2, 1, 0], rest: .6, heal: .35, fell: .4, share: .25, gold: [[30, 12], [20, 8], [10, 4], [0, 0]] };
+const Champ = {
+  MODE: { treasure: 'rush', key: 'key', hunt: 'hunt', escape: 'jail', siege: 'siege' },
+  full: type => type === 'relic',
+  form: type => Champ.full(type) ? 'FULL FELLOWSHIPS: TWELVE WARRIORS' : 'CHAMPION\'S TRIAL: ONE FROM EACH FELLOWSHIP',
+  // a new championship: the rivals are chosen now and stay to the end; no curses, the rivals are the hazard
+  begin(p) {
+    Expedition.begin(p); const F = p.fw, R = F.run; for (const s of R.route) s.mods = [];
+    R.champ = { rivals: Teams.rivals(Fellow.party(p), 3, F.rivals).map(r => ({ id: r.id, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: [] };
+    SaveManager.save();
+  },
+  // the rivals as Fellowships of twelve-warrior battles know them
+  lineup() { const F = Expedition.hero.fw; return F.run.champ.rivals.map(r => ({ id: r.id, name: r.name, hue: r.hue, style: r.style, rec: F.rivals && F.rivals[r.id] ? Object.assign({}, F.rivals[r.id]) : undefined, who: r.who.map(m => ({ cls: m.cls, cos: m.cos })) })); },
+  play(p) {
+    const R = p.fw.run, S = R.route[R.stage], C = R.champ; Expedition.hero = p;
+    if (Champ.full(S.type)) return Expedition.play(p);
+    // each rival decides from its own people alone: whoever is freshest, give or take
+    const foes = C.rivals.map(r => r.who.map((m, i) => [m.hp + Math.random() * .15, i]).sort((a, b) => b[0] - a[0])[0][1]), cls = Fellow.party(p)[C.pick], cos = C.pick ? 0 : p.cos;
+    startMatch({ cls, cos, world: S.world, mode: Champ.MODE[S.type], seed: S.seed, dur: undefined, champ: { foes }, roster: [{ cls, cos }, ...C.rivals.map((r, i) => r.who[foes[i]])] });
+  },
+  // called by newGame() once the Arcade round is laid out
+  setup(G, c) {
+    const p = Expedition.hero, F = p.fw, R = F.run, C = R.champ, avg = Fellow.party(p).reduce((a, cls) => a + Fellow.maxhp(p, cls), 0) / 3;
+    G.champ = { who: [C.pick, ...c.foes], done: false }; G.me = 0;
+    Expedition.outfit(p, G.players[0], C.pick);
+    C.rivals.forEach((r, i) => { const q = G.players[i + 1], m = r.who[c.foes[i]]; Expedition.arm(q, avg, R.stage, F.exp, ((F.rivals || {})[r.id] || {}).met); q.hp = Math.max(1, Math.round(q.maxhp * m.hp)); q.band = r.name; });
+  },
+  // who finished where, and whether they achieved anything at all: [yours, rival, rival, rival]
+  places() {
+    if (G.teams) return G.teams.map(t => ({ place: t.place, ok: t.pts > 0 }));
+    const shared = G.rush ? G.rush.places : G.hunt ? G.hunt.places : null, L = G.ranking || G.players;
+    const did = p => G.rush ? p.bank > 0 : G.hunt ? !!G.hunt.result && G.hunt.result.rows[p.id].total > 0 : G.siege ? !!G.bossDown && p.ms > 0 : G.seals ? !!p.escaped || p.seals > 0 : !!p.escaped || p.ms > 0 || p.freed > 0;
+    return G.players.map(p => ({ place: shared ? shared[p.id] : L.indexOf(p) + 1, ok: !!did(p) }));
+  },
+  record(C, type, res) {
+    const table = type === 'siege' ? CHAMP.finale : CHAMP.points, row = { type, place: res.map(r => r.place), pts: res.map(r => r.ok ? table[r.place - 1] : 0) };
+    C.log.push(row); return row;
+  },
+  total: (C, t) => C.log.reduce((a, r) => a + r.pts[t], 0),
+  // the table, best first: points, then most firsts, most seconds, the better place in the latest trial, then trials finished ahead of one another
+  table(C) {
+    const n = (t, k) => C.log.filter(r => r.place[t] === k && r.pts[t]).length, last = t => { const r = C.log[C.log.length - 1]; return !r ? 0 : r.pts[t] ? r.place[t] : 5; }, ahead = (a, b) => C.log.reduce((s, r) => s + Math.sign(r.pts[a] - r.pts[b]), 0);
+    return [0, 1, 2, 3].sort((a, b) => Champ.total(C, b) - Champ.total(C, a) || n(b, 1) - n(a, 1) || n(b, 2) - n(a, 2) || last(a) - last(b) || ahead(b, a) || (a === 0 ? 1 : b === 0 ? -1 : a - b));
+  },
+  name: (C, t) => t ? C.rivals[t - 1].name : 'YOUR FELLOWSHIP',
+  short: (C, t) => t ? C.rivals[t - 1].name.replace(/^THE /, '') : 'YOU',
+  // the end of the road. Coming home takes first place, and the lord of the last dungeon beaten
+  verdict(R) {
+    const C = R.champ, rank = Champ.table(C).indexOf(0) + 1, win = rank === 1 && !!C.lord, k = win ? 0 : Math.max(1, rank - 1);
+    return { rank, win, share: CHAMP.keep[k], items: CHAMP.items[k] };
+  },
+  // health between trials. played: the warrior who fought, or null for somebody who rested
+  mend: (hp, played) => !played ? Math.min(1, hp + CHAMP.rest) : played.alive || played.escaped ? Math.min(1, played.hp / played.maxhp + CHAMP.heal) : CHAMP.fell,
+  // a champion's trial is over. forfeit: walked out of it
+  finish(forfeit) {
+    if (!G.champ || G.champ.done) return; G.champ.done = true; G.over = true;
+    const p = Expedition.hero, F = p.fw, R = F.run, C = R.champ, S = R.route[R.stage], n = R.stage, pick = G.champ.who[0], me = G.players[0];
+    const res = Champ.places(); if (forfeit) res[0] = { place: 4, ok: false };
+    if (S.type === 'siege') C.lord = !!G.bossDown && !forfeit;
+    const row = Champ.record(C, S.type, res), place = res[0].place, ok = res[0].ok, kills = me.stats.kills;
+    const gold = ok ? Math.floor(me.score / 40) + CHAMP.gold[place - 1][0] + CHAMP.gold[place - 1][1] * n : 0, xp = Math.round((40 + 15 * n + 8 * kills) * (ok && place === 1 ? TEAMS.crown[1] : 1));
+    const rep = G.report = { win: ok && place <= 2, stage: n + 1, type: S.type, world: S.world, score: me.score, gold, xp, kills, levels: [], loot: [], recruited: [], goals: [], done: false, place };
+    R.score += me.score; R.gold += gold; R.kills += kills; F.total.kills += kills; R.log.push({ world: S.world, type: S.type, win: rep.win, score: me.score });
+    Fellow.party(p).forEach((cls, i) => {
+      const m = Fellow.entry(p, cls), mine = i === pick, up = Experience.add(m, mine ? xp : Math.round(xp * CHAMP.share)); if (up.length) rep.levels.push(CLASSES[cls].name + ' ' + m.level);
+      if (mine) { m.kills += kills; m.gold += gold; if (rep.win) { m.stages++; if (S.type === 'siege') m.bosses++; } }
+      R.hp[i] = Champ.mend(R.hp[i], mine ? me : null); if (mine) (R.power || (R.power = []))[i] = me.alive || me.escaped ? Math.min(CFG.power.carry, powerOf(me)) : 0;
+      const g = GOALS[cls]; if (!m.goal && m[g[2]] >= g[3]) { m.goal = 1; F.inv.push('L' + cls); F.total.legend++; rep.goals.push(g[4]); }
+    });
+    C.rivals.forEach((r, k) => r.who.forEach((m, i) => { m.hp = Champ.mend(m.hp, i === G.champ.who[k + 1] ? G.players[k + 1] : null); }));
+    const hm = Fellow.entry(p, p.cls); p.level = hm.level; p.xp = hm.xp; p.sp = hm.sp; p.stats.kills += kills; p.stats.matches++;
+    if (ok && (place === 1 || place === 2 && Math.random() < .6)) { const id = Fellow.loot(p, place === 1); R.loot.push(id); rep.loot.push(gearById(id).name); }
+    C.pick = R.hp.indexOf(Math.max(...R.hp));
+    Champ.after(p, rep, row);
+  },
+  // shared with the twelve-warrior stages: tell how it stands, then move on
+  after(p, rep, row) {
+    const R = p.fw.run, C = R.champ; rep.champ = { mine: row.pts[0], table: Champ.table(C).map(t => Champ.short(C, t) + ' ' + Champ.total(C, t)) };
+    R.stage++; if (R.stage >= Expedition.long(R)) { rep.champ.rank = Champ.table(C).indexOf(0) + 1; rep.champ.lord = !!C.lord; Expedition.close(false, rep); }
+    SaveManager.save();
+  },
+
+  // ---------- the road between two trials ----------
+  // left and right: the buttons. up and down: who fights next
+  pick(p, d) { const C = p.fw.run.champ; C.pick = (C.pick + d + 3) % 3; U.abandon = 0; sfx('menu'); },
+  road(s, p, F, H) {
+    const R = F.run, C = R.champ, S = R.route[R.stage], O = OBJ[S.type], full = Champ.full(S.type), party = Fellow.party(p);
+    panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
+    panel(12, 170, 300, 170, s); T2(WORLDS[S.world].name, 162, 180, s.gold, fitK(WORLDS[S.world].name, 280, 3), s.pal, 'c'); T2(O.name, 162, 212, s.l, fitK(O.name, 280, 2), s.pal, 'c');
+    wrap(Champ.form(S.type), 276).forEach((l, i) => T2(l, 162, 236 + i * 14, s.gold, 1, s.pal, 'c'));
+    wrap(full ? 'FOUR FELLOWSHIPS, THREE ALTARS. THE MOST DOMINION PLACES FIRST' : (MODES.find(m => m.id === Champ.MODE[S.type]) || O).desc || O.tip, 276).slice(0, 4).forEach((l, i) => T2(l, 162, 272 + i * 15, s.dim, 1, s.pal, 'c'));
+    // the standings: every trial, then the sum
+    panel(320, 170, 436, 170, s); T2('CHAMPIONSHIP', 332, 180, s.gold, 1, s.pal); for (let k = 0; k < 6; k++) T2(String(k + 1), 578 + k * 24, 180, k === R.stage ? s.l : s.dim, 1, s.pal, 'c'); T2('TOTAL', 744, 180, s.gold, 1, s.pal, 'r');
+    Champ.table(C).forEach((t, i) => {
+      const y = 196 + i * 34, hue = t ? C.rivals[t - 1].hue : 0; plate(328, y, 420, 30, t ? s.stone : s.l, s.lo); rectF(PCOL[hue], 336, y + 9, 12, 12);
+      const nm = Champ.name(C, t).replace(/^THE /, ''); T2(nm, 356, y + 8, t ? s.l : s.gold, fitK(nm, 208, 2), s.pal);
+      for (let k = 0; k < 6; k++) T2(C.log[k] ? String(C.log[k].pts[t]) : '-', 578 + k * 24, y + 11, C.log[k] && C.log[k].pts[t] ? s.l : s.dim, 1, s.pal, 'c'); T2(String(Champ.total(C, t)), 740, y + 7, s.gold, 2, s.pal, 'r');
+    });
+    party.forEach((cl, i) => {
+      const x = 12 + i * 250, fights = full || C.pick === i, hp = R.hp[i]; plate(x, 346, 244, 62, fights ? s.l : s.stone, fights ? s.lo : s.bg); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 32, 352, 46, PCOL[0]);
+      T2(cname(cl), x + 62, 353, s.l, fitK(cname(cl), 120, 2), s.pal); T2('LV ' + Fellow.entry(p, cl).level, x + 234, 355, s.dim, 1, s.pal, 'r'); T2(Math.round(Fellow.maxhp(p, cl) * hp) + ' / ' + Fellow.maxhp(p, cl) + ' HEALTH', x + 62, 372, hp > .5 ? s.dim : s.gold, 1, s.pal);
+      T2(fights ? 'FIGHTS' : 'RESTS  +' + Math.round(CHAMP.rest * 100) + '%', x + 62, 388, fights ? s.gold : s.dim, 1, s.pal);
+      if (!full) hit(x, 346, 244, 62, () => { C.pick = i; U.abandon = 0; sfx('menu'); });
+    });
+    const bs = [['BEGIN THE TRIAL', 12, 330], ['SAVE AND REST', 350, 190], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 548, 208]], acts = HQD.road.acts(p);
+    bs.forEach(([l, x, w], i) => { button(x, 414, w, 56, s, H.rb === i, l, '', fitK(l, w - 24, 3)); hit(x, 414, w, 56, () => { H.rb = i; acts[i](); }); });
+    T2(H.rb === 0 ? full ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : 'UP/DOWN OR TAP: CHOOSE WHO FIGHTS' : H.rb === 1 ? 'RETURN LATER, RIGHT HERE' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
+    return full ? 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK' : 'UP/DOWN: CHAMPION   LEFT/RIGHT: CHOOSE   A: GO';
+  }
+};

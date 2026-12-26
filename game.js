@@ -26,7 +26,7 @@ const ETYPES = {
 };
 const MODES = [{ id: 'key', name: 'MYSTIC KEY', desc: 'HUNT THE GUARDIANS, BREAK THREE SEALS, ESCAPE' }, { id: 'last', name: 'LAST MAN STANDING', desc: 'NO RESPAWNS. THE ARENA CLOSES IN.' }, { id: 'rush', name: 'TREASURE RUSH', desc: 'FIND KEYS. RAID THREE VAULTS. ONLY BANKED TREASURE WINS.' }, { id: 'hunt', name: 'MONSTER HUNTER', desc: 'HUNT FOR BOUNTY. CATCH MYSTIC MONSTERS. THE APPRAISAL DECIDES.' },
   { id: 'siege', name: 'DUNGEON SIEGE', desc: 'BREAK THE PORTALS. SURVIVE THE GUARDIANS. DEFEAT THE BOSS.' }, { id: 'survival', name: 'SURVIVAL', desc: 'FIVE WAVES. ALL FOUR ON ONE SIDE.' }, { id: 'relic', name: 'RELIC ROYALE', desc: 'RAISE ALTARS, COMMAND THE DUNGEON' },
-  { id: 'jail', name: 'DUNGEON ESCAPE', desc: 'FREE THREE PRISONERS. LEAD THEM OUT. FIRST TO ESCAPE WINS.' }];
+  { id: 'jail', name: 'PRISON BREAK', desc: 'FREE THREE PRISONERS. LEAD THEM OUT. FIRST TO ESCAPE WINS.' }];
 const TRAPCFG = { spike: { dorm: 1.7, warn: .6, act: .8, rec: .3 }, vent: { dorm: 3.2, warn: .9, act: 1.6, rec: .5 }, arrow: { dorm: 2.6, warn: .7, act: .12, rec: .2 }, gate: { dorm: 3.6, warn: .9, act: 2.0, rec: .3 } };
 
 let G = null;
@@ -245,7 +245,7 @@ function collect(p, it) {
   if (t.startsWith('w:')) { const w = t.slice(2); sfx('pick'); giveEquip(p, w); floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true; }
   return false;
 }
-function PNAME(p) { return G.teams ? CLASSES[p.cls].name : 'P' + (p.id + 1); }
+function PNAME(p) { return G.teams || G.champ ? CLASSES[p.cls].name : 'P' + (p.id + 1); }
 function openChest(p, c) {
   if (p.tl && !(G.adv && c.state)) Legends.opened(p, c);
   if (G.adv) return Adventure.openChest(p, c);
@@ -770,6 +770,7 @@ function newGame(o) {
   if (o.bossFight) setupBossFight(G);
   if (sides) Teams.arcade(o);
   if (!o.stage && !o.adv && !o.bossFight && !o.lab && !o.quest && !o.plain) setupMode(G);
+  if (o.champ) Champ.setup(G, o.champ);
   return G;
 }
 function computeFields() {

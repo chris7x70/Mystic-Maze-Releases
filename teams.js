@@ -44,7 +44,7 @@ const Teams = {
     Teams.rank();
   },
   // the place that is good enough: two go on in an expedition, only one wins in Arcade
-  top: () => G.stage ? TEAMS.top : 1,
+  top: () => G.stage && !G.championship ? TEAMS.top : 1,
   corner: t => STARTS[G.teams[t].corner === undefined ? t % 4 : G.teams[t].corner],
   // ---------- Arcade ----------
   // o.format; o.heads: the people, [{ cls, cos, pn: player number, slot }]; o.together: all on one side, or each leading their own; o.sides: a line-up to play again
@@ -119,7 +119,7 @@ const Teams = {
   tick(dt) {
     const S = G.teamPlan || (G.teamPlan = { t: 0, quiet: TEAMS.say, was: 0 }); S.quiet -= dt; for (const p of G.players) if (p.safe > 0) { p.safe -= dt; if (p.alive && (p.atkT > 0 || p.relic && G.royale && Royale.waking(p))) { p.inv = 0; p.safe = 0; } } if ((S.t -= dt) > 0) return; S.t = .25; Teams.rank(); const me = G.teams[G.players[G.me || 0].team], ok = me.place <= TEAMS.top ? 1 : -1;
     if (!S.met && G.time > 5 && !G.banner) { S.met = 1; const old = G.teams.filter(q => q.rec && q.rec.met); if (old.length) { announce(old.length > 1 ? 'OLD RIVALS ENTER THE MAZE!' : old[0].name + ' RETURNS!', 2.4); sfx('secret'); } }
-    if (!G.teams.some(q => q.pts)) return; if (!G.stage) return Teams.report(S); if (S.was && ok !== S.was && S.quiet <= 0) { S.quiet = TEAMS.say; announce(ok > 0 ? 'YOU ARE ' + ORDINAL[me.place] + ': GOOD ENOUGH TO GO ON' : 'YOU HAVE FALLEN TO ' + ORDINAL[me.place] + ' PLACE!', 2.4); sfx(ok > 0 ? 'unlock' : 'warn'); S.was = ok; } else if (!S.was) S.was = ok;
+    if (!G.teams.some(q => q.pts)) return; if (!G.stage || G.championship) return Teams.report(S); if (S.was && ok !== S.was && S.quiet <= 0) { S.quiet = TEAMS.say; announce(ok > 0 ? 'YOU ARE ' + ORDINAL[me.place] + ': GOOD ENOUGH TO GO ON' : 'YOU HAVE FALLEN TO ' + ORDINAL[me.place] + ' PLACE!', 2.4); sfx(ok > 0 ? 'unlock' : 'warn'); S.was = ok; } else if (!S.was) S.was = ok;
     const left = G.dur + G.bonusTime - G.time; if (left < 60 && !S.last) { S.last = 1; const g = Teams.gap(G.players[G.me || 0].team); announce('ONE MINUTE: ' + (me.place <= TEAMS.top ? g + ' POINTS AHEAD' : (-g) + ' POINTS TO QUALIFY'), 3); sfx('warn'); }
   },
   // Arcade: the same words for everybody, because several people may be looking at one screen

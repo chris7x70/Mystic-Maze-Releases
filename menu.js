@@ -111,6 +111,7 @@ function seriesLine() {
   return s.done ? (who.length > 1 ? 'TIED: ' + who.join(' ') : who[0] + ' IS CHAMPION') + '   POINTS ' + tally + '   PRESS A' : 'ROUND ' + s.r + ' OF ' + s.n + '   POINTS ' + tally + '   A: NEXT ROUND';
 }
 function leaveResults() {
+  if (G.champ) return stageOver();
   if (G.quest) U.screen = 'qsheet';
   else if (G.quick && U.series && !U.series.done) { U.series.r++; startQuick(true); return; }
   else { U.screen = G.quick ? 'quick' : 'title'; QUICK.cur = 9; }
