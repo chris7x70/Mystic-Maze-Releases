@@ -35,6 +35,7 @@ function drawSplitHUD() {
   hudBox(W / 2 - 80, 6, 160, 50, pal, true); const top = G.stage ? OBJ[G.stage.type].name : m ? m.name : ''; if (top) T2(top, W / 2, 12, 2, 1, pal, 'c');
   T2(Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), W / 2, 25, low ? 1 : 2, 3, pal, 'c');
   if (G.stage) { const x = W / 2 + 90, Q = G.goal; T2('STAGE ' + (Expedition.hero.fw.run ? Expedition.hero.fw.run.stage + 1 : STAGES) + ' OF ' + Expedition.long(Expedition.hero.fw.run), x, 13, 1, 1, pal); T2(G.teams ? ORDINAL[G.teams[0].place] + ' OF 4' : Q.need > 1 ? Math.min(Q.have, Q.need) + '/' + Q.need : ORDERS[G.order], x, 28, 2, 2, pal); if (G.teams) T2((G.teams[0].lives !== undefined ? 'LIVES ' + G.teams[0].lives : Teams.gap(0) < 0 ? 'NEED ' + -Teams.gap(0) : 'SAFE BY ' + Teams.gap(0)), x, 46, 2, 1, pal); else hudBar(x, 46, 104, 7, Q.need ? Q.have / Q.need : 0, pal[2], pal); }
+  if (G.teams && !G.stage) { const u = a.team, v = b.team !== a.team ? b.team : Teams.order().find(t => t !== a.team); Teams.beside(u, W / 2 - 80 - 10 - 104); Teams.beside(v, W / 2 + 90); return; }
   G.players.filter(p => !G.split.includes(p.id) && !(G.stage && p.team !== 0)).slice(0, 2).forEach((p, i) => {   // the two rivals, or the third of the Fellowship: name, score and health
     const x = i ? W / 2 + 90 : W / 2 - 80 - 10 - 104; hudBadge(p, x, 12, pal); T2(cname(p.cls).slice(0, 12), x + 21, 13, 1, 1, pal);
     T2(String(hudScore(p)), x, 28, 2, 2, pal); hudBar(x, 46, 104, 7, p.alive ? p.hp / p.maxhp : 0, G.pcolors ? colOf(p) : pal[2], pal);

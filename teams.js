@@ -22,8 +22,14 @@ const FELLOWSHIPS = [
 const STURDY = [0, 4, 5, 10, 13, 15], ODD = .12, OLD = .55;   // callings that can stand in front; how often a strange party comes along; how often a corner goes to somebody you have met before
 const STYLES = { defend: 'DEFENDERS', warlord: 'WARLORDS', raid: 'RAIDERS', hunter: 'OPPORTUNISTS', conquer: 'CONQUERORS' };
 const ORDINAL = ['', '1ST', '2ND', '3RD', '4TH'];
+// Arcade: how many sides, how many warriors on each. Only the modes named here may be played in Fellowships
+const FORMATS = [{ id: 'free', name: 'FREE FOR ALL', n: 4, size: 1, desc: 'FOUR WARRIORS, EACH FOR THEMSELVES' }, { id: 'duos', name: 'DUOS', n: 2, size: 2, desc: 'TWO AGAINST TWO' }, { id: 'duel', name: 'FELLOWSHIP DUEL', n: 2, size: 3, desc: 'THREE AGAINST THREE' }, { id: 'triple', name: 'TRIPLE THREAT', n: 3, size: 3, desc: 'THREE FELLOWSHIPS OF THREE' }, { id: 'royale', name: 'FELLOWSHIP ROYALE', n: 4, size: 3, desc: 'FOUR FELLOWSHIPS OF THREE' }], TEAMMODES = ['relic'];
+const formatOf = id => FORMATS.find(f => f.id === id) || FORMATS[0];
+const HUES = ['RED', 'BLUE', 'GREEN', 'YELLOW'], COMRADE = .85;   // the colors by name; how clever a player's own companions are, whatever the difficulty
+const WARORDERS = ['FREE', 'ATTACK', 'DEFEND', 'RELICS'];         // what a player may ask of the companions in Arcade
+const hueOf = t => G && G.teams && G.teams[t] && G.teams[t].hue !== undefined ? G.teams[t].hue : t % 4;   // a side's color and shape
 // the color of a warrior: their own in a match for four, their side's when Fellowships meet
-const colOf = p => PCOL[G && G.teams ? p.team : p.id % 4];
+const colOf = p => PCOL[G && G.teams ? hueOf(p.team) : p.id % 4];
 const lordCol = id => id >= 0 && G.players[id] ? colOf(G.players[id]) : undefined;
 const sideName = p => G.teams ? G.teams[p.team].name : PNAME(p);   // who is said to have done it
 const Teams = {
@@ -31,19 +37,45 @@ const Teams = {
   form(rows) {
     const all = []; G.teams = []; G.pcolors = true; if (!G.coop) G.friendly = true;
     rows.forEach((r, t) => {
-      G.teams.push({ name: r.name, style: r.style || '', id: r.id, rec: r.rec, pts: 0, place: t + 1, fell: 0, held: 0 });
-      if (TEAMS.lives) G.teams[t].lives = TEAMS.lives; for (const m of r.who) { const q = m.isPlayer ? m : makePlayer(all.length, m.cls, m.cos || 0, true); q.id = all.length; q.team = t; q.alive = true; q.out = false; all.push(q); }
+      G.teams.push({ name: r.name, style: r.style || '', id: r.id, rec: r.rec, pts: 0, place: t + 1, fell: 0, held: 0 }); if (!G.stage) Object.assign(G.teams[t], { hue: r.hue, corner: r.corner, human: r.human, order: r.human ? 0 : undefined });
+      if (TEAMS.lives) G.teams[t].lives = TEAMS.lives; r.who.forEach((m, k) => { const q = m.isPlayer ? m : makePlayer(all.length, m.cls, m.cos || 0, true); q.id = all.length; q.team = t; q.no = k; q.alive = true; q.out = false; if (m.pn) { q.pn = m.pn; q.slot = m.slot; q.ai = !!G.auto; } all.push(q); });
     });
     G.players = all; G.df = all.map(() => null); for (const p of all) { const [x, y] = Teams.home(p); p.x = p.safeX = x * TS + 8; p.y = p.safeY = y * TS + 8; }
     Teams.rank();
   },
+  // the place that is good enough: two go on in an expedition, only one wins in Arcade
+  top: () => G.stage ? TEAMS.top : 1,
+  corner: t => STARTS[G.teams[t].corner === undefined ? t % 4 : G.teams[t].corner],
+  // ---------- Arcade ----------
+  // o.format; o.heads: the people, [{ cls, cos, pn: player number, slot }]; o.together: all on one side, or each leading their own; o.sides: a line-up to play again
+  arcade(o) {
+    const f = formatOf(o.format), heads = o.heads || [{ cls: o.cls, cos: o.cos, pn: 1, slot: 0 }]; let rows = o.sides;
+    if (!rows) {
+      const S = Array.from({ length: f.n }, () => []); heads.forEach((h, k) => { let t = o.together ? 0 : k % f.n; while (S[t].length >= f.size) t = (t + 1) % f.n; S[t].push(h); });
+      const mine = S.filter(l => l.length), used = new Set(heads.map(h => h.cls)); for (let k = 1; k < f.size; k++) for (const l of mine) if (l.length <= k) l.push(Teams.comrade(l, used));
+      rows = mine.map((who, t) => ({ name: mine.length > 1 ? 'THE ' + HUES[t] + ' FELLOWSHIP' : 'YOUR FELLOWSHIP', hue: t, human: true, who }));
+      rows.push(...Teams.rivals(used, f.n - mine.length, null, f.size, mrand.shuffle([1, 2, 3].filter(h => h >= mine.length))));
+    }
+    const at = f.n === 2 ? mrand.shuffle([0, 3]) : f.n === 3 ? mrand.shuffle([0, 1, 2, 3]) : [0, 1, 2, 3]; rows.forEach((r, t) => { r.corner = at[t]; });   // two sides face each other; of three, one stands between the others, and nobody knows who
+    G.format = f.id; Teams.form(rows); G.lineup = rows;
+    for (const p of G.players) { p.maxhp = p.hp = Math.round(p.maxhp * TEAMS.grit); if (G.teams[p.team].human) p.aiSkill = COMRADE; else if (o.skill !== null && o.skill !== undefined) p.aiSkill = o.skill + Math.random() * .12; }
+  },
+  // a companion who completes the party: somebody to stand in front, somebody who is not
+  comrade(l, used) {
+    const hard = l.some(m => STURDY.includes(m.cls)), all = CLASSES.map((q, i) => i).filter(i => !used.has(i)), fit = all.filter(i => STURDY.includes(i) !== hard), cls = mrand.pick(fit.length ? fit : all); used.add(cls); return { cls, cos: 0 };
+  },
+  // a player's word to the companions
+  command(p, d) { const q = G.teams && G.teams[p.team]; if (!q || q.order === undefined || G.over || !Teams.crew(p.team).some(c => c.ai)) return; q.order = (q.order + d + WARORDERS.length) % WARORDERS.length; const C = G.royalePlan && G.royalePlan.side; if (C) C[p.team].t = 0; floatText(p.x, p.y - 20, WARORDERS[q.order] + '!', 2); sfx('menu'); },
+  // the end of an Arcade match
+  finish() { const L = Teams.rank(), none = !G.teams.some(q => q.pts); G.failed = none; G.ranking = L.flatMap(t => Teams.crew(t).sort((a, b) => b.ms - a.ms)); G.winner = none ? null : G.ranking[0]; sfx(none ? 'die' : 'win'); },
+  people: () => G.players.filter(p => p.pn),
   // rivals for a party, and no calling twice on the whole board. known: the records of those met before (p.fw.rivals); they like to come back
-  rivals(taken, n, known) {
+  rivals(taken, n, known, size = TEAMS.size, hues) {
     const used = new Set(taken), out = [], styles = new Set(), K = known || {};
-    for (let seat = 1; seat <= (n || 3); seat++) { const L = FELLOWSHIPS.filter(q => q.seat === seat), old = L.filter(q => K[q.id]), f = mrand.pick(old.length && mrand.chance(OLD) ? old : L), st = f.style.find(s => !styles.has(s)) || f.style[0]; styles.add(st); out.push({ id: f.id, name: f.name, style: st, want: f.want, rec: K[f.id] ? Object.assign({}, K[f.id]) : undefined, who: [] }); }
-    for (let k = 0; k < TEAMS.size; k++) for (const r of k % 2 ? out.slice().reverse() : out) { let c = r.want.find(c => !used.has(c)); if (c === undefined) c = mrand.shuffle(CLASSES.map((q, i) => i).filter(i => !used.has(i)))[0]; used.add(c); r.who.push({ cls: c, cos: r.rec ? Math.min(3, 1 + (r.rec.met >> 1)) : 0 }); }
+    for (let k = 1; k <= n; k++) { const seat = hues ? hues[k - 1] : k, L = FELLOWSHIPS.filter(q => q.seat === seat), old = L.filter(q => K[q.id]), f = mrand.pick(old.length && mrand.chance(OLD) ? old : L), st = f.style.find(s => !styles.has(s)) || f.style[0]; styles.add(st); out.push({ id: f.id, name: f.name, hue: seat, style: st, want: f.want, rec: K[f.id] ? Object.assign({}, K[f.id]) : undefined, who: [] }); }
+    for (let k = 0; k < size; k++) for (const r of k % 2 ? out.slice().reverse() : out) { let c = r.want.find(c => !used.has(c)); if (c === undefined) c = mrand.shuffle(CLASSES.map((q, i) => i).filter(i => !used.has(i)))[0]; used.add(c); r.who.push({ cls: c, cos: r.rec ? Math.min(3, 1 + (r.rec.met >> 1)) : 0 }); }
     if (!mrand.chance(ODD)) for (const r of out) {   // somebody to stand in front, and not three of them
-      const hard = q => q.who.filter(m => STURDY.includes(m.cls)).length, h = hard(r), free = CLASSES.map((q, i) => i).filter(i => !used.has(i) && STURDY.includes(i) === !h); if (h && h < 3) continue; const m = r.who[2];
+      const hard = q => q.who.filter(m => STURDY.includes(m.cls)).length, h = hard(r), free = CLASSES.map((q, i) => i).filter(i => !used.has(i) && STURDY.includes(i) === !h); if (h && h < size) continue; const m = r.who[size - 1];
       if (free.length) { used.delete(m.cls); m.cls = mrand.pick(free); used.add(m.cls); } else { const o = out.find(q => q !== r && (h ? hard(q) < 2 : hard(q) > 1)), w = o && o.who.slice().reverse().find(q => STURDY.includes(q.cls) === !h); if (w) [m.cls, w.cls] = [w.cls, m.cls]; }
     }
     return out;
@@ -60,12 +92,12 @@ const Teams = {
   mine: () => (G.players[G.follow !== undefined ? G.follow : G.me || 0] || G.players[0]).team || 0,
   // a corner of their own, with room for everybody
   home(p) {
-    const s = STARTS[p.team % 4], k = Teams.crew(p.team).indexOf(p), D = Vaults.walk(G.t, [[s.x, s.y]]), L = []; for (let y = s.y - 3; y <= s.y + 3; y++) for (let x = s.x - 3; x <= s.x + 3; x++) if (x > 0 && y > 0 && x < MW && y < MH && D[idx(x, y)] >= 0 && tileAt(x, y) === T.FLOOR && !G.W.traps.some(t => t.x === x && t.y === y)) L.push([x, y, D[idx(x, y)]]);
+    const s = Teams.corner(p.team), k = Teams.crew(p.team).indexOf(p), D = Vaults.walk(G.t, [[s.x, s.y]]), L = []; for (let y = s.y - 3; y <= s.y + 3; y++) for (let x = s.x - 3; x <= s.x + 3; x++) if (x > 0 && y > 0 && x < MW && y < MH && D[idx(x, y)] >= 0 && tileAt(x, y) === T.FLOOR && !G.W.traps.some(t => t.x === x && t.y === y)) L.push([x, y, D[idx(x, y)]]);
     L.sort((a, b) => a[2] - b[2]); return L[k] || L[0] || [s.x, s.y];
   },
   // where a fallen warrior returns: at home, but not into the arms of somebody waiting there
   haven(p) {
-    const s = STARTS[p.team % 4], D = Vaults.walk(G.t, [[s.x, s.y]]), F_ = G.players.filter(q => q.alive && q.team !== p.team).concat(G.enemies.filter(e => !e.altar && e.st !== 'dormant' && !ours(p, e))); let b = null, bs = 1e9;
+    const s = Teams.corner(p.team), D = Vaults.walk(G.t, [[s.x, s.y]]), F_ = G.players.filter(q => q.alive && q.team !== p.team).concat(G.enemies.filter(e => !e.altar && e.st !== 'dormant' && !ours(p, e))); let b = null, bs = 1e9;
     for (let y = Math.max(1, s.y - 9); y <= Math.min(MH - 2, s.y + 9); y++) for (let x = Math.max(1, s.x - 9); x <= Math.min(MW - 2, s.x + 9); x++) { const d = D[idx(x, y)]; if (d < 0 || d > 12 || tileAt(x, y) !== T.FLOOR || G.W.traps.some(t => t.x === x && t.y === y)) continue; const v = d + F_.reduce((n, q) => n + Math.max(0, 5 - Math.abs(tx(q) - x) - Math.abs(ty(q) - y)) * 4, 0) + (G.players.some(q => q !== p && q.alive && tx(q) === x && ty(q) === y) ? 2 : 0); if (v < bs) { bs = v; b = [x, y]; } }
     return b || Teams.home(p);
   },
@@ -83,11 +115,17 @@ const Teams = {
     const L = G.teams.map((q, t) => t).sort((a, b) => G.teams[b].pts - G.teams[a].pts || (Q[b].held || 0) - (Q[a].held || 0) || sum(b, 'raised') - sum(a, 'raised') || sum(b, 'broke') - sum(a, 'broke') || sum(b, 'reaped') - sum(a, 'reaped') || Q[a].fell - Q[b].fell || a - b); L.forEach((t, i) => { G.teams[t].place = i + 1; }); return L;
   },
   // points between you and going on (below zero), or between you and those who would push you out
-  gap(t) { const me = G.teams[t], q = G.teams.find(q => q.place === (me.place <= TEAMS.top ? TEAMS.top + 1 : TEAMS.top)); return q ? me.pts - q.pts : 0; },
+  gap(t) { const me = G.teams[t], q = G.teams.find(q => q.place === (me.place <= Teams.top() ? Teams.top() + 1 : Teams.top())); return q ? me.pts - q.pts : 0; },
   tick(dt) {
     const S = G.teamPlan || (G.teamPlan = { t: 0, quiet: TEAMS.say, was: 0 }); S.quiet -= dt; for (const p of G.players) if (p.safe > 0) { p.safe -= dt; if (p.alive && (p.atkT > 0 || p.relic && G.royale && Royale.waking(p))) { p.inv = 0; p.safe = 0; } } if ((S.t -= dt) > 0) return; S.t = .25; Teams.rank(); const me = G.teams[G.players[G.me || 0].team], ok = me.place <= TEAMS.top ? 1 : -1;
     if (!S.met && G.time > 5 && !G.banner) { S.met = 1; const old = G.teams.filter(q => q.rec && q.rec.met); if (old.length) { announce(old.length > 1 ? 'OLD RIVALS ENTER THE MAZE!' : old[0].name + ' RETURNS!', 2.4); sfx('secret'); } }
-    if (!G.teams.some(q => q.pts)) return; if (S.was && ok !== S.was && S.quiet <= 0) { S.quiet = TEAMS.say; announce(ok > 0 ? 'YOU ARE ' + ORDINAL[me.place] + ': GOOD ENOUGH TO GO ON' : 'YOU HAVE FALLEN TO ' + ORDINAL[me.place] + ' PLACE!', 2.4); sfx(ok > 0 ? 'unlock' : 'warn'); S.was = ok; } else if (!S.was) S.was = ok;
+    if (!G.teams.some(q => q.pts)) return; if (!G.stage) return Teams.report(S); if (S.was && ok !== S.was && S.quiet <= 0) { S.quiet = TEAMS.say; announce(ok > 0 ? 'YOU ARE ' + ORDINAL[me.place] + ': GOOD ENOUGH TO GO ON' : 'YOU HAVE FALLEN TO ' + ORDINAL[me.place] + ' PLACE!', 2.4); sfx(ok > 0 ? 'unlock' : 'warn'); S.was = ok; } else if (!S.was) S.was = ok;
     const left = G.dur + G.bonusTime - G.time; if (left < 60 && !S.last) { S.last = 1; const g = Teams.gap(G.players[G.me || 0].team); announce('ONE MINUTE: ' + (me.place <= TEAMS.top ? g + ' POINTS AHEAD' : (-g) + ' POINTS TO QUALIFY'), 3); sfx('warn'); }
+  },
+  // Arcade: the same words for everybody, because several people may be looking at one screen
+  report(S) {
+    const i = G.teams.findIndex(q => q.place === 1), q = G.teams[i], left = G.dur + G.bonusTime - G.time, by = Teams.gap(i); if (!S.first && S.first !== 0) S.first = i;
+    if (S.first !== i && S.quiet <= 0 && by >= 100) { S.first = i; S.quiet = TEAMS.say; announce(q.name + ' TAKES THE LEAD!', 2.4); sfx('unlock'); }
+    if (left < 60 && !S.last) { S.last = 1; announce('ONE MINUTE: ' + q.name + ' LEADS BY ' + by, 3); sfx('warn'); }
   }
 };

@@ -732,11 +732,12 @@ function aiControl(p, dt) {
 
 // ---------- new game / update ----------
 function newGame(o) {
+  const sides = !!o.format && o.format !== 'free' && TEAMMODES.includes(o.mode); if (sides) o.war = true;   // Fellowships in Arcade
   const seed = o.seed >>> 0 || ((Math.random() * 4294967295) >>> 0);
   if (o.adv) setDims(ADV.w, AdvGen.height(o.adv.contract)); else setDims(AW, AH);
   const W = o.adv ? AdvGen.build(o.adv) : genWorld(seed);
   const runes = o.runes === undefined ? RULESET.power : !!o.runes;
-  if (!o.adv) shapeWorld(W, o.stage ? (o.stage.type === 'treasure' ? 'vaults' : o.stage.type === 'relic' ? 'war' : OBJ[o.stage.type].family) : !o.lab && !o.bossFight && !o.quest && !o.plain && (o.mode || 'rush') === 'rush' ? 'vaults' : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
+  if (!o.adv) shapeWorld(W, o.stage ? (o.stage.type === 'treasure' ? 'vaults' : o.stage.type === 'relic' ? 'war' : OBJ[o.stage.type].family) : o.war ? 'war' : !o.lab && !o.bossFight && !o.quest && !o.plain && (o.mode || 'rush') === 'rush' ? 'vaults' : (o.lab || o.bossFight || o.quest) ? null : (o.mode || 'rush'), seed);
   if (runes && !o.adv) placeRunes(W, (o.mode || 'rush') === 'survival' || !!(o.stage && OBJ[o.stage.type].family === 'survival'), seed);
   const world = WORLDS[o.world || 0];
   G = {
@@ -765,6 +766,7 @@ function newGame(o) {
   if (o.adv) Adventure.setup(G, o.adv);
   if (o.stage) Expedition.setup(G, o.stage);
   if (o.bossFight) setupBossFight(G);
+  if (sides) Teams.arcade(o);
   if (!o.stage && !o.adv && !o.bossFight && !o.lab && !o.quest && !o.plain) setupMode(G);
   return G;
 }
@@ -814,6 +816,7 @@ function endGame() {
   const arr = G.players.slice();
   if (G.rush && !G.stage) { Vaults.rank(); sfx('win'); return; }
   if (G.hunt && !G.stage) { Hunter.rank(); Hunter.keep(); sfx('win'); return; }
+  if (G.teams && !G.stage) return Teams.finish();
   if (!G.stage && !G.bossFight && judge(arr)) return;
   if (G.mode === 'last') { const surv = arr.filter(p => !p.out); if (surv.length === 1) { surv[0].score += 1000; } }
   if (G.ms) { arr.sort((a, b) => b.ms - a.ms || b.score - a.score); G.winner = G.lost ? null : arr[0]; G.ranking = arr; sfx(G.lost ? 'die' : 'win'); return; }

@@ -237,7 +237,7 @@ const Skin = (function () {
     pal.forEach((c, i) => root.style.setProperty('--c' + i, c));
     pads[2].style.display = U.screen === 'game' ? 'block' : 'none';   // menus keep the maze area tappable
     // left: utility captions, portrait and stick
-    const ord = p && G.stage && G.coop ? ORDERS[G.order] : '';
+    const war = p && G.teams && !G.stage && G.teams[p.team] ? G.teams[p.team].order : undefined, ord = p && G.stage && G.coop ? ORDERS[G.order] : war !== undefined ? WARORDERS[war] : '';
     const lk = [name, pal.join(), cls, cos, !!p, lab, steering, ord, G && G.pcolors && p ? p.id : -1, held('pause'), held('zoom')].join();
     if (lk !== leftKey) {
       leftKey = lk; leftC.width = wx; leftC.height = H; const g = leftC.getContext('2d'); g.imageSmoothingEnabled = false;

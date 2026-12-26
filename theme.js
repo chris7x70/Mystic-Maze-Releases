@@ -160,20 +160,20 @@ function drawMenu() {
 function drawQuick() {
   const s = scene(U.world), mayhem = QUICK.rounds[QUICK.r] === MODES.length;
   banner('QUICK MATCH', 16, s);
-  const vals = [mayhem ? 'ALL EIGHT' : MODES[U.mode].name, WORLDS[U.world].name, QUICK.diff[QUICK.d][0], mayhem ? 'MAYHEM  8' : String(QUICK.rounds[QUICK.r]), QUICK.time[QUICK.t] + ' MIN'];
-  vals.forEach((v, i) => {
-    const y = 80 + i * 76, sel = QUICK.cur === i; button(52, y, 400, 66, s, sel, '');
-    T2(QROWS[i], 252, y + 9, sel ? s.l : s.dim, 2, s.pal, 'c');
-    const k = textW(v, 3) > 320 ? 2 : 3; T2(v, 252, y + 34, s.l, k, s.pal, 'c'); T2('<', 68, y + 28, s.gold, 3, s.pal); T2('>', 436, y + 28, s.gold, 3, s.pal, 'r');
-    hit(52, y, 400, 66, x => { QUICK.cur = i; quickChange(i, x < 252 ? -1 : 1); });
+  const vals = { MODE: mayhem ? 'ALL EIGHT' : MODES[U.mode].name, WORLD: WORLDS[U.world].name, TEAMS: FORMATS[QUICK.f].name, 'CPU DIFFICULTY': QUICK.diff[QUICK.d][0], ROUNDS: mayhem ? 'MAYHEM  8' : String(QUICK.rounds[QUICK.r]), 'TIME LIMIT': QUICK.time[QUICK.t] + ' MIN' }, R = quickRows(), last = R.length - 1, step = last > 5 ? 63 : 76, H = step - (last > 5 ? 7 : 10), cur = Math.min(QUICK.cur, last);
+  R.slice(0, last).forEach((name, i) => {
+    const v = vals[name], y = 80 + i * step, sel = cur === i; button(52, y, 400, H, s, sel, '');
+    T2(name, 252, y + (last > 5 ? 6 : 9), sel ? s.l : s.dim, 2, s.pal, 'c');
+    const k = textW(v, 3) > 320 ? 2 : 3; const yv = y + (last > 5 ? 27 : 34); T2(v, 252, yv, s.l, k, s.pal, 'c'); T2('<', 68, y + H / 2 - 9, s.gold, 3, s.pal); T2('>', 436, y + H / 2 - 9, s.gold, 3, s.pal, 'r');
+    hit(52, y, 400, H, x => { QUICK.cur = i; quickChange(name, x < 252 ? -1 : 1); });
   });
   panel(464, 80, 252, 370, s);
   const L = previewLayer(U.world, U.tseed), px = 476, py = 112, pw = 228, ph = 180;
   ctx.drawImage(L, 0, 0, 304, 240, px, py, pw, ph); warrior(U.world, U.sel, U.cos, px + 60, py + 60, 32);
   const nk = textW(WORLDS[U.world].name, 2) > 230 ? 1 : 2; T2(WORLDS[U.world].name, 590, 92, s.gold, nk, s.pal, 'c');
-  const text = mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME. PLACING SCORES 5, 3, 2, 1.' : MODES[U.mode].desc;
+  const text = mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME. PLACING SCORES 5, 3, 2, 1.' : MODES[U.mode].desc + (quickFormat().id !== 'free' ? '. ' + quickFormat().desc : '');
   wrap(text, 226).forEach((l, i) => T2(l, 590, 306 + i * 22, s.l, 2, s.pal, 'c'));
-  const sel = QUICK.cur === 5; button(204, 466, 360, 46, s, sel, 'SELECT WARRIOR'); hit(204, 466, 360, 46, () => quickPick());
+  const sel = cur === last; button(204, 466, 360, 46, s, sel, 'SELECT WARRIOR'); hit(204, 466, 360, 46, () => quickPick());
   hints('LEFT/RIGHT: CHANGE   B: BACK', s);
 }
 

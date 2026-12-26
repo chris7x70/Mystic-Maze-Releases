@@ -301,7 +301,7 @@ function drawPlayer(p) {
   if (p.frenzy > 0 && Math.floor(G.time * 14) % 2) { rectF(G.pal[2], Math.round(p.x - 6), Math.round(p.y - 14), 1, 3); rectF(G.pal[2], Math.round(p.x + 6), Math.round(p.y - 12), 1, 2); }
   // player marker
   c.fillStyle = G.pcolors ? colOf(p) : G.pal[2]; c.fillRect(Math.round(p.x) - 3, Math.round(p.y) - 17, 7, 5);
-  c.drawImage(textCanvas(String(G.teams ? p.id % TEAMS.size + 1 : p.id + 1), G.pal[0], 1), Math.round(p.x) - 2, Math.round(p.y) - 17, 5, 8); if (G.teams) Teams.tag(p, me_);
+  c.drawImage(textCanvas(String(G.teams ? (p.no || 0) + 1 : p.id + 1), G.pal[0], 1), Math.round(p.x) - 2, Math.round(p.y) - 17, 5, 8); if (G.teams) Teams.tag(p, me_);
   { const me = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], r = powerOf(p); if (r >= 4 && p !== me && !allied(p, me)) for (let k = 0; k < 2; k++) { const x = Math.round(p.x) - 12, y = Math.round(p.y) - 9 - k * 4; rectF(G.pal[0], x - 1, y - 1, 5, 4); rectF(G.pal[r >= 4 + k ? 2 : 1], x, y, 3, 2); } }   // a rival to respect
   if (p.powT > 0) { const k = Math.round((.8 - p.powT) * 24); for (const s of [0, 6]) for (let i = 0; i < 3; i++) for (const e of [1, -1]) rectF(G.pal[2], Math.round(p.x) + e * i - (e < 0 ? 0 : 0), Math.round(p.y) + 4 - k + s + i, 1, 2); }   // rising arrowheads
   if (p.key === 'mystic' && G.seals) c.drawImage(Spr.get('key', G.pal, { k: p.key }), Math.round(p.x) - 8, Math.round(p.y) - 36 + Math.round(Math.sin(G.time * 5) * 2), 16, 16);
@@ -393,11 +393,11 @@ function drawHUD() {
   const ts = mm + ':' + (ss < 10 ? '0' : '') + ss;
   const low = left <= 30 && Math.floor(G.time * 3) % 2;
   T2(G.lab ? 'LAB' : ts, 384, 6, low ? 1 : 2, 3, pal, 'c');
-  const slots = [0, 168, 432, 600];
+  const slots = [0, 168, 432, 600], who = G.teams ? Teams.shown() : G.players;
   for (let i = 0; i < 4; i++) {
-    const p = G.players[i], x = slots[i];
-    if (G.bossFight && i) continue;
-    rectF(G.pcolors ? PCOL[i] : pal[2], x + 3, 3, 14, 14); c.drawImage(textCanvas(String(i + 1), pal[0], 2), x + 4, 3, 12, 14);
+    const p = who[i], x = slots[i];
+    if (G.bossFight && i) continue; if (!p) { if (G.teams) { const t = Teams.mine(), q = G.teams[t]; Teams.mark(t, x + 4, 5, 2); T2(ORDINAL[q.place] + ' OF ' + G.teams.length, x + 22, 4, 2, 2, pal); if (q.order !== undefined) T2('ORDER: ' + WARORDERS[q.order], x + 22, 20, 1, 1, pal); } continue; }
+    rectF(G.pcolors ? colOf(p) : pal[2], x + 3, 3, 14, 14); c.drawImage(textCanvas(String(G.teams ? (p.no || 0) + 1 : i + 1), pal[0], 2), x + 4, 3, 12, 14);
     if (p.out) { T2('OUT', x + 24, 8, 1, 2, pal); continue; }
     if (p.escaped) { T2('ESCAPED ' + p.score, x + 22, 3, 2, 1, pal); T2(String(p.score), x + 22, 14, 2, 1, pal); continue; }
     T2(String(G.ms ? p.ms : p.score), x + 22, 3, 2, 2, pal);
@@ -586,7 +586,7 @@ function updateBoard() {
   if (Input.pressed('block') || Input.pressed('select') || Input.pressed('start')) { U.screen = 'online'; sfx('menu'); }
 }
 function postResult() {
-  U.post = '';
+  U.post = ''; if (G.teams) return;   // the leaderboard compares warriors who fought alone
   if (G.auto || (G.quick && (QUICK.d !== 1 || QUICK.t !== 1))) return; const p = G.players.find(q => !q.ai); if (!p) return;
   U.post = 'POSTING SCORE...';
   ONLINE.submit({ mode: G.mode, world: G.worldIdx, warrior: p.cls, score: p.score }).then(r => { U.post = r ? ('SCORE POSTED  +' + r.gain + ' XP  LV ' + r.level + (r.up ? '  LEVEL UP!' : '')) : 'OFFLINE - SCORE NOT POSTED'; }).catch(() => { U.post = 'OFFLINE - SCORE NOT POSTED'; });
@@ -666,9 +666,10 @@ function openPauseSettings() { U.setBack = 'pause'; U.setCat = -1; U.setCur = 0;
 function drawPause() {
   const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
 }
+const pauseRows = () => [['resume', 'RESUME'], ...(G.teams && !G.tv && G.teams[G.players[G.me || 0].team].order !== undefined && Teams.crew(G.players[G.me || 0].team).some(p => p.ai) ? [['order', 'ORDER: ' + WARORDERS[G.teams[G.players[G.me || 0].team].order]]] : []), ['settings', 'SETTINGS'], ['hud', 'HUD: ' + hudName()], ['quit', 'QUIT MATCH']];
 function drawPauseBox(pal) {
   if (G.stage) { box(214, 100, 340, 330, pal); T2('MENU', VW / 2, 114, 2, 3, pal, 'c'); const gap = G.adv ? 29 : 34; if (G.hunt && stageDone()) T2('THE APPRAISAL MAY STILL FALL SHORT OF ' + G.goal.need, VW / 2, 141, 2, 1, pal, 'c'); else if (Vaults.menu()) T2('IF ALL FALL BEFORE YOU FINISH, THE STAGE IS LOST', VW / 2, 141, 2, 1, pal, 'c'); stagePauseRows().forEach((s, i) => { const y = 158 + i * gap, sel = U.pauseCur === i; if (sel) rectF(pal[1], 228, y - 5, 312, 26); T2((sel ? '>' : ' ') + s, 240, y, sel ? 0 : 2, 2, pal); }); return; } box(244, 140, 280, 240, pal); T2('MENU', VW / 2, 156, 2, 4, pal, 'c');
-  ['RESUME', 'SETTINGS', 'HUD: ' + hudName(), 'QUIT MATCH'].forEach((s, i) => { const y = 216 + i * 34, sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
+  pauseRows().forEach(([, s], i, L) => { const y = 216 + i * (L.length > 4 ? 30 : 34), sel = U.pauseCur === i; if (sel) rectF(pal[1], 258, y - 5, 252, 26); T2((sel ? '>' : ' ') + s, 270, y, sel ? 0 : 2, 2, pal); });
 }
 // championship standings between rounds, and the podium at the end
 function drawSeries(s) {
@@ -691,7 +692,7 @@ function drawSeries(s) {
   T2('PRESS A FOR ROUND ' + (s.r + 1), VW / 2, 488, 2, 2, pal, 'c');
 }
 function drawResults() {
-  if (G.teams && G.stage) return Teams.standings();
+  if (G.teams) return Teams.standings();
   if (G.hunt && G.hunt.result && Hunter.showing()) return Hunter.appraisal();
   if (G.quick && U.series && U.series.n > 1) return drawSeries(U.series);
   const pal = G.pal; box(114, 90, 540, 380, pal);
@@ -733,7 +734,7 @@ function musicTick(dt) {
     MSE.setWorld('w' + G.worldIdx);
     const hum = G.players.filter(p => !p.ai && p.alive && !p.escaped); const watch = hum.length ? hum : G.players.filter(p => p.alive && !p.escaped);
     const left = G.dur + G.bonusTime - G.time;
-    if (G.over) st = (G.winner && G.winner.id === 0) ? 'victory' : 'defeat';
+    if (G.over) st = (G.winner && (G.teams && !G.stage ? G.teams[G.winner.team].human : G.winner.id === 0)) ? 'victory' : 'defeat';
     else if (s === 'results') st = 'results';
     else if (G.time < 1.2) st = 'intro';
     else if (G.siege && G.siege.act === 3 && !G.siege.born) { if (MSE.state() !== 'off') MSE.stop(); return; }   // silence before the lord arrives
@@ -787,6 +788,7 @@ function updateUI(dt) {
     if (G.lab && updateLab()) return;
     if (G.stage && G.coop) { if (Input.pressed('swchar')) Expedition.switchNext(); else if (Input.pressed('nextw')) Expedition.switchNext(); else if (Input.pressed('prevw')) Expedition.switchPrev(); if (Input.pressed('orup')) Expedition.order(-1); else if (Input.pressed('ordn')) Expedition.order(1); }
     else if (G.coop && (Input.pressed('nextw') || Input.pressed('prevw'))) Expedition.switchNext();
+    else if (G.teams && !G.stage && !G.tv) { const p = G.players[G.me || 0]; if (Input.pressed('orup')) Teams.command(p, -1); else if (Input.pressed('ordn')) Teams.command(p, 1); }
     if (Input.pressed('select')) { U.zoom = (U.zoom + 1) % ZOOMS.length; U.zoomMsg = 1.2; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
     if (Input.pressed('start')) { U.screen = 'pause'; U.pauseCur = 0; sfx('menu'); return; }
     updateGame(dt);
@@ -795,12 +797,13 @@ function updateUI(dt) {
     if (G.over && G.endT > 2.2) { U.screen = 'results'; if (G.quest) QuestSession.finish(G); scoreRound(); postResult(); }
   } else if (U.screen === 'pause') {
     if (G.stage) return updateStagePause();
-    const d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + 4) % 4; sfx('menu'); }
+    const R = pauseRows(), k = R[U.pauseCur = Math.min(U.pauseCur, R.length - 1)][0], d = menuNav(); if (d) { U.pauseCur = (U.pauseCur + d + R.length) % R.length; sfx('menu'); return; }
     if (Input.pressed('start') || Input.pressed('block')) { U.screen = 'game'; }
-    if (U.pauseCur === 2 && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
-    if (Input.pressed('attack')) { if (U.pauseCur === 0) U.screen = 'game'; else if (U.pauseCur === 1) { openPauseSettings(); return; } else if (U.pauseCur === 2) { toggleHud(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
+    if (k === 'order' && (Input.pressed('left') || Input.pressed('right') || Input.pressed('attack'))) { Teams.command(G.players[G.me || 0], Input.pressed('left') ? -1 : 1); return; }
+    if (k === 'hud' && (Input.pressed('left') || Input.pressed('right'))) { toggleHud(); return; }
+    if (Input.pressed('attack')) { if (k === 'resume') U.screen = 'game'; else if (k === 'settings') { openPauseSettings(); return; } else if (k === 'hud') { toggleHud(); return; } else { if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; } } sfx('ok'); }
   } else if (U.screen === 'results') {
-    if (G.teams && G.stage) { if (Input.pressed('attack') || Input.pressed('start')) Teams.press(); return; }
+    if (G.teams) { if (Input.pressed('attack') || Input.pressed('start')) Teams.press(); return; }
     if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block')) { if (!Hunter.beat().done) Hunter.skip(); else if (!G.stage) return openMystics('results'); } else if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('right')) Hunter.next(); else if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }
     if (Input.pressed('attack') || Input.pressed('start')) leaveResults();
   }

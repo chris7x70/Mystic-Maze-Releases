@@ -10,7 +10,7 @@ const ROYALE = {
   guard: 7, see: 6, claw: [12, 26], chip: [5, 11],           // how far a guard strays, how far a monster notices another; what a monster's blow takes from another monster, and from an altar
   chests: 3, spare: 2, renew: 11, bearer: 130,              // ancient chests at the start; relics that should always be waiting; seconds before a new one; health of a Relic Bearer
   wild: 20, spaced: 13, clear: 8, tries: 160,
-  war: { most: 6, crowd: 18, wild: 14, few: 10, budget: 30, heal: .25, plan: 1.5, post: 420, army: 4, cross: 8, escort: 520, wits: .65, with: 14 }   // four Fellowships: monsters for each altar, for all altars, and wild ones; health a raised altar gives its side; seconds between two plans; the army a warlord waits for; crossroads made wider; how much an escort cares, how clever rivals must be to send one, and how close they must be
+  war: { most: 6, crowd: 18, wild: 14, few: 10, budget: 30, heal: .25, plan: 1.5, post: 420, army: 4, cross: 8, escort: 520, wits: .65, with: 14, strain: 25 }   // four Fellowships: monsters for each altar, for all altars, and wild ones; health a raised altar gives its side; seconds between two plans; the army a warlord waits for; crossroads made wider; how much an escort cares, how clever rivals must be to send one, and how close they must be; with only two sides: what the oldest altar loses each second while the rival has none
 };
 // how much each task cares about: relics and sleeping altars, breaking altars, hunting whoever carries a relic, saving an altar of their own
 const JOBS = { seek: { relic: 1.5, raid: .5, carry: .8, save: .6 }, guard: { relic: .35, raid: .25, carry: .5, save: 2 }, raid: { relic: .55, raid: 1.7, carry: 1.7, save: .7 }, escort: { relic: .3, raid: .3, carry: .8, save: .6 } };
@@ -92,7 +92,7 @@ const Royale = {
   raise(p, i) {
     const a = G.royale.altars[i], e = spawnEnemy('portal', a.x, a.y, false); if (!e) return null; p.relic = 0; p.raised++; a.lord = p.id; a.by = -1; a.t = 0; a.at = G.time;
     e.portal = 1; e.altar = i + 1; e.lord = p.id; e.elite = false; e.aware = true; e.st = 'move'; e.hx = e.x; e.hy = e.y; e.pts = 300; e.hp = e.maxhp = a.hp = a.max = ROYALE.hp; e.spawnT = ROYALE.first;
-    G.shake = .5; sfx('ult'); sfx('chest'); G.fx.push({ k: 'ring', x: e.x, y: e.y, t: .5 }); announce(sideName(p) + (G.teams && !p.team ? ' HAS RAISED THE ' : ' RAISES THE ') + Royale.name() + '!', 2.4); Royale.count();
+    G.shake = .5; sfx('ult'); sfx('chest'); G.fx.push({ k: 'ring', x: e.x, y: e.y, t: .5 }); announce(sideName(p) + (sideName(p)[0] === 'Y' ? ' HAS RAISED THE ' : ' RAISES THE ') + Royale.name() + '!', 2.4); Royale.count();
     if (G.teams) for (const q of G.players) if (q.team === p.team && q.alive) { q.hp = Math.min(q.maxhp, q.hp + Math.round(q.maxhp * ROYALE.war.heal)); floatText(q.x, q.y - 14, 'RALLY!', 2); }   // a Fellowship takes heart
     return e;
   },
@@ -119,11 +119,17 @@ const Royale = {
     const S = G.royale, l = S.altars[0].lord, full = l >= 0 && S.altars.every(a => a.lord >= 0 && ours(G.players[l], a)); if (full && S.total < 0) { S.total = l; S.totalAt = G.time; sfx('win'); G.shake = .7; announce(sideName(G.players[l]) + ': TOTAL DOMINION!', 3); } else if (!full && S.total >= 0) { S.total = -1; announce('THE DOMINION IS BROKEN!', 2.2); }
   },
 
+  // two sides only: whoever holds two or three altars while the rival has none sees the oldest crumble, so that no match is over early
+  strain() {
+    const S = G.royale; if (!G.teams || G.teams.length !== 2) return; let i = -1; const on = S.altars.filter(a => a.lord >= 0); if (on.length < 2 || on.some(a => !ours(G.players[on[0].lord], a))) return; S.altars.forEach((a, k) => { if (a.lord >= 0 && (i < 0 || a.at < S.altars[i].at)) i = k; }); const e = Royale.altar(i), a = S.altars[i]; if (!e) return;
+    e.hp -= ROYALE.war.strain; a.hp = Math.max(0, e.hp); if (!S.told) { S.told = 1; announce('UNOPPOSED ALTARS CRUMBLE!', 2.4); } G.fx.push({ k: 'spark', x: e.x + mrand.int(-9, 9), y: e.y - mrand.int(0, 14), t: .3 }); if (e.hp <= 0) killEnemy(e, null);
+  },
+
   // ---------- every step ----------
   tick(dt) {
     if (G.over) return false; const S = G.royale, P = G.royalePlan; Royale.offer(dt); Royale.stock(dt); if ((P.tick -= dt) <= 0) { P.tick = 2; Royale.maps(); }
     if ((P.beat -= dt) <= 0) {
-      P.beat += 1; const by = {}; for (const a of S.altars) if (a.lord >= 0) { const k = Royale.side(a); (by[k] || (by[k] = [])).push(a); }
+      P.beat += 1; Royale.strain(); const by = {}; for (const a of S.altars) if (a.lord >= 0) { const k = Royale.side(a); (by[k] || (by[k] = [])).push(a); }
       for (const k in by) { const L = by[k], n = L.length, sum = ROYALE.rate[n]; if (G.teams) G.teams[G.players[L[0].lord].team].held += n; L.forEach((a, i) => { const v = Math.floor(sum * (i + 1) / n) - Math.floor(sum * i / n), p = G.players[a.lord]; p.ms += v; addScore(p, v); floatText(a.x * TS + 8, a.y * TS - 22, '+' + v, 2); }); }   // the altars of one side pay its whole rate between them
     }
     if (G.teams) { Teams.tick(dt); for (let t = 0; t < G.teams.length; t++) Royale.council(t, dt); } return false;
@@ -137,9 +143,9 @@ const Royale = {
     const mine = S.altars.filter(a => ours(L, a)), rival = S.altars.filter(a => a.lord >= 0 && !ours(L, a)), sleep = Royale.asleep(), relics = Royale.waiting() - G.players.filter(p => p.relic && p.team !== t).length, gain = sleep.length > 0 && relics > 0;
     const hit = mine.some(a => G.time - a.struck < 4), army = G.enemies.reduce((n, e) => n + (e.lord >= 0 && !e.altar && G.players[e.lord].team === t ? 1 : 0), 0), left = G.dur + G.bonusTime - G.time;
     const near = a => { const M = P.map[S.altars.indexOf(a)]; let b = 99; if (M) for (const p of all) { const d = M[idx(tx(p), ty(p))]; if (d >= 0 && d < b) b = d; } return b; };
-    const style = t === 0 && G.coop ? ['share', 'raid2', 'keep', 'relics', 'share'][G.order || 0] : left < 75 && T_.place > TEAMS.top && !gain ? 'raid' : T_.style;
+    const word = t === 0 && G.coop ? G.order || 0 : T_.order, led = word !== undefined, style = led ? ['share', 'raid2', 'keep', 'relics', 'share'][word] : left < 75 && T_.place > Teams.top() && !gain ? 'raid' : T_.style;
     const crowned = S.total >= 0 && G.players[S.total].team !== t, open = gain ? ['seek', 'seek', 'raid'] : ['raid', 'raid', 'seek']; let want;
-    if (crowned && (t || !(G.order > 1))) want = ['raid', 'raid', 'seek'];   // one side holds everything: all the others see the same danger
+    if (crowned && !(led && word > 1)) want = ['raid', 'raid', 'seek'];   // one side holds everything: all the others see the same danger
     else if (style === 'raid2') want = rival.length ? ['raid', 'raid', 'raid'] : ['seek', 'seek', 'seek']; else if (style === 'keep') want = mine.length ? ['guard', 'guard', 'guard'] : ['seek', 'seek', 'raid']; else if (style === 'relics') want = ['seek', 'seek', 'seek'];
     else if (style === 'defend') want = !mine.length ? open : ['guard', gain ? 'seek' : 'raid', hit ? 'guard' : 'seek'];
     else if (style === 'raid') want = gain && !mine.length ? ['seek', 'seek', 'raid'] : rival.length ? ['raid', 'raid', 'seek'] : ['seek', 'seek', 'raid'];
@@ -153,7 +159,7 @@ const Royale = {
     const home = p => Math.min(...mine.map(a => Math.abs(tx(p) - a.x) + Math.abs(ty(p) - a.y))), rank = { guard: p => home(p) - (p.job === 'guard' ? 6 : 0), raid: p => -p.hp - (p.job === 'raid' ? 30 : 0), seek: p => p.id };
     for (const j of ['guard', 'raid', 'seek']) while (jobs.includes(j) && pool.length) { jobs.splice(jobs.indexOf(j), 1); give(pool.slice().sort((a, b) => rank[j](a) - rank[j](b))[0], j); }
     // somebody walks with whoever carries a relic, unless an altar is in danger
-    const C_ = all.find(p => p.relic), who = C_ && !hit && !crowned && sleep.length && (t === 0 ? style === 'share' : L.aiSkill >= ROYALE.war.wits) && crew.filter(p => p !== C_ && !p.relic && p.job !== 'guard').map(p => [Math.abs(tx(p) - tx(C_)) + Math.abs(ty(p) - ty(C_)), p]).sort((a, b) => a[0] - b[0])[0]; if (who && who[0] <= ROYALE.war.with) { who[1].job = 'escort'; }
+    const C_ = all.find(p => p.relic), who = C_ && !hit && !crowned && sleep.length && (led ? style === 'share' : L.aiSkill >= ROYALE.war.wits) && crew.filter(p => p !== C_ && !p.relic && p.job !== 'guard').map(p => [Math.abs(tx(p) - tx(C_)) + Math.abs(ty(p) - ty(C_)), p]).sort((a, b) => a[0] - b[0])[0]; if (who && who[0] <= ROYALE.war.with) { who[1].job = 'escort'; }
   },
   // the altar a guard stands by: the one struck last, else the weakest, else the nearest
   post(p) { let b = null, bs = 1e9; for (const a of G.royale.altars) if (ours(p, a)) { const s = (G.time - a.struck < 6 ? -200 : 0) + a.hp * .1 + (Math.abs(tx(p) - a.x) + Math.abs(ty(p) - a.y)) * 2; if (s < bs) { bs = s; b = a; } } return b; },
@@ -199,6 +205,6 @@ const Royale = {
   // ---------- words ----------
   marks(me) { const out = G.royale.altars.map(a => [a.x * TS + 8, a.y * TS + 8, a.lord >= 0 ? lordCol(a.lord) : G.pal[2]]); if (me && !me.relic) for (const e of G.enemies) if (e.bears) out.push([e.x, e.y, G.pal[2]]); for (const c of G.W.chests) if (c.kind === 'ancient' && !c.state) out.push([c.x * TS + 8, c.y * TS + 8, G.pal[2]]); return out; },
   line(p) { const n = Royale.held(p); return 'DOMINION ' + Royale.purse(p) + (n ? '  +' + ROYALE.rate[n] : ''); },
-  tip(p) { return G.teams && Math.floor(G.time / 12) % 3 === 0 ? 'FINISH FIRST OR SECOND OF THE FOUR FELLOWSHIPS TO GO ON' : p.relic ? 'CARRY THE RELIC TO A SLEEPING ALTAR AND STAY BESIDE IT FOR A MOMENT' : Royale.held(p) ? 'ONLY ALTARS AND THEIR ARMIES EARN POINTS. MORE ALTARS PAY MUCH MORE' : 'RELICS LIE IN ANCIENT CHESTS AND WITH RELIC BEARERS. BRING ONE TO AN ALTAR'; },
+  tip(p) { return G.teams && G.stage && Math.floor(G.time / 12) % 3 === 0 ? 'FINISH FIRST OR SECOND OF THE FOUR FELLOWSHIPS TO GO ON' : p.relic ? 'CARRY THE RELIC TO A SLEEPING ALTAR AND STAY BESIDE IT FOR A MOMENT' : Royale.held(p) ? 'ONLY ALTARS AND THEIR ARMIES EARN POINTS. MORE ALTARS PAY MUCH MORE' : 'RELICS LIE IN ANCIENT CHESTS AND WITH RELIC BEARERS. BRING ONE TO AN ALTAR'; },
   result: p => 'ALTARS RAISED ' + (p.raised || 0) + '  BROKEN ' + (p.broke || 0) + '  KILLS BY ARMY ' + (p.reaped || 0)
 };
