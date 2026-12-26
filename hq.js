@@ -2,15 +2,15 @@
 // ===== Mystic Keep as a menu headquarters: no walking. Every place is a screen with its own illustrated, animated backdrop. =====
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
 const DESTS = [
-  ['fellowship', 'FELLOWSHIP', 'CHOOSE YOUR COMPANIONS AND SEE EVERY WARRIOR YOU HAVE MET'],
-  ['armory', 'ARMORY', 'EIGHT PLACES TO WEAR SOMETHING, FOR ANY OF YOUR THREE'],
-  ['merchant', 'MERCHANT', 'BUY NEW GEAR. THE SHELVES CHANGE AFTER EVERY EXPEDITION'],
-  ['training', 'TRAINING GROUNDS', 'SPEND SKILL POINTS AND UNLOCK THE NEXT RANK'],
-  ['vault', 'VAULT', 'EVERYTHING YOU OWN. EQUIP IT, OR SELL WHAT YOU DO NOT NEED'],
-  ['hall', 'HALL OF LEGENDS', 'YOUR RECORDS AND EVERY EXPEDITION YOU HAVE LED'],
-  ['bestiary', 'BESTIARY', 'THE MONSTERS AND BOSSES YOU HAVE MET, AND HOW TO BEAT THEM'],
-  ['mystics', 'MYSTIC COLLECTION', 'THE MYSTIC MONSTERS YOU HAVE CAUGHT, IN EVERY MODE'],
-  ['gate', 'EXPEDITION GATE', 'LOOK OVER YOUR PARTY AND SET OUT']
+  ['fellowship', 'FELLOWSHIP', 'YOUR COMPANIONS AND ALLIES'],
+  ['armory', 'ARMORY', 'DRESS YOUR THREE WARRIORS'],
+  ['merchant', 'MERCHANT', 'BUY NEW GEAR'],
+  ['training', 'TRAINING GROUNDS', 'SPEND YOUR SKILL POINTS'],
+  ['vault', 'VAULT', 'EQUIP OR SELL YOUR LOOT'],
+  ['hall', 'HALL OF LEGENDS', 'YOUR RECORDS AND ROADS'],
+  ['bestiary', 'BESTIARY', 'MONSTERS YOU HAVE MET'],
+  ['mystics', 'MYSTIC COLLECTION', 'CREATURES YOU HAVE CAUGHT'],
+  ['gate', 'EXPEDITION GATE', 'CHECK YOUR PARTY, SET OUT']
 ];
 const hqs = () => U.hq || (U.hq = { dest: null, dash: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
 const openHQ = id => { const H = hqs(); H.dest = id; H.sell = -1; H.slot = null; U.screen = 'hq'; sfx('page'); };
@@ -134,7 +134,7 @@ function drawKeep() {
   const s = shades(KEEPPAL), p = hero(), F = p.fw, H = hqs(), c = Math.min(H.dash, DESTS.length - 1), party = partyOf(p);
   hqBack('dash', s); hqHead(s, p);
   DESTS.forEach((d, i) => { const y = 50 + i * 45; button(12, y, 256, 40, s, c === i, d[1], '', 2); if (d[0] === 'training') { const n = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0); if (n) { plate(239, y + 8, 25, 24, s.l, s.red); T2(String(n), 252, y + 17, s.l, 1, s.pal, 'c'); } } hit(12, y, 256, 40, () => { H.dash = i; openDest(i); }); });
-  wrap(DESTS[c][2], 250).forEach((l, i) => T2(l, 140, 460 + i * 18, s.dim, 2, s.pal, 'c'));
+  Verdict.line(DESTS[c][2], 140, 466, 250, s.dim, 2, s.pal, 'c');
   panel(280, 50, 476, 372, s); T2(F.name, 518, 62, s.gold, fitK(F.name, 440, 2), s.pal, 'c');
   glow(518, 200, 150, s.m, .35); rectF(s.red, 490, 84, 56, 92); for (let i = 0; i < 7; i++) rectF(s.red, 490 + i * 4, 176 + i * 3, 56 - i * 8, 3); rectF(s.gold, 488, 80, 60, 5); rectF(s.l, 510, 100, 16, 22); rectF(s.l, 504, 108, 28, 6);
   torch(312, 330, s, 0, 1.3); torch(724, 330, s, 1, 1.3);
@@ -178,7 +178,7 @@ HQD.fellowship = {
       hit(x, y, 56, 78, () => { f.g = c; f.zone = 'grid'; if (f.slot > 0) HQD.fellowship.assign(H, p, F, c); else sfx('menu'); }); }
     panel(516, 132, 240, 376, s); const m = Fellow.entry(p, focus), b = Fellow.bonus(p, focus), g = GOALS[focus], have = Math.min(m[g[2]], g[3]);
     glow(636, 200, 70, s.m, .4); warrior(KEEPPAL, focus, focus === p.cls ? p.cos : 0, 636, 140, 80); T2(cname(focus), 636, 226, s.l, fitK(cname(focus), 220, 2), s.pal, 'c');
-    T2(focus === p.cls ? 'YOUR HERO FOR GOOD' : F.recruited.includes(focus) ? 'RECRUITED' : 'PROVISIONAL: FINISH AN EXPEDITION WITH THEM', 636, 246, s.gold, 1, s.pal, 'c');
+    T2(focus === p.cls ? 'YOUR HERO FOR GOOD' : F.recruited.includes(focus) ? 'RECRUITED' : 'NOT YET RECRUITED', 636, 246, s.gold, 1, s.pal, 'c');
     T2('LEVEL ' + m.level + '   ' + Fellow.maxhp(p, focus) / 20 + ' HEARTS', 636, 266, s.l, 1, s.pal, 'c'); T2(Legends.has(focus) ? Legends.spent(m) + ' SKILL RANKS' + (Legends.free(m) ? ', ' + Legends.free(m) + ' TO SPEND' : '') : BRANCH[focus] + '  RANK ' + m.rank + '/5', 636, 282, s.l, 1, s.pal, 'c');
     T2('+' + Math.round(b.dmg * 100) + '% DAMAGE   ' + Math.round(b.dr * 100) + '% LESS HARM', 636, 298, s.dim, 1, s.pal, 'c');
     T2('PERSONAL QUEST', 636, 326, s.gold, 1, s.pal, 'c'); wrap(g[1], 216).forEach((l, i) => T2(l, 636, 342 + i * 16, s.l, 1, s.pal, 'c'));
@@ -369,15 +369,21 @@ HQD.report = {
   go() { const r = G.report; if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
   up(H, p, F, n, lr, A) { if (A) HQD.report.go(); },
   draw(s, p, F, H) {
-    const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.champ ? (r.type === 'toc' ? '  -  ' + (r.place === 1 ? 'YOUR WARRIOR STOOD LAST' : 'YOUR WARRIOR FELL') : '  -  FINISHED ' + ORDINAL[r.place] + ': ' + (r.champ.mine ? '+' + r.champ.mine : 'NO') + ' POINTS') : r.win ? r.place ? '  -  FINISHED ' + ORDINAL[r.place] : '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
-    [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; plate(x, 170, 168, 64, s.stone, s.lo); T2(k, x + 84, 178, s.dim, 1, s.pal, 'c'); T2(String(v), x + 84, 198, s.l, 3, s.pal, 'c'); });
-    const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS TO SPEND', w.join(', ') + ' - AT THE TRAINING GROUNDS']); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
-    if (r.champ && r.champ.tie) L.push(['CHAMPIONSHIP TIED!', 'THE TRIAL OF CHAMPIONS AWAITS: ONE WARRIOR FROM EACH TIED FELLOWSHIP']);
-    if (r.champ) L.push([r.champ.rank ? 'FINAL STANDINGS: YOU ARE ' + ORDINAL[r.champ.rank] + (r.champ.rank === 1 && !r.champ.lord ? ', BUT THE LORD LIVES' : '') : 'STANDINGS', r.champ.table.join(',  ')]);
-    if (r.done) { L.push([r.win || r.adv ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win || r.adv ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD' + (r.lootCount ? ', ' + r.lootCount + ' ITEMS' : '') + ' AND ALL EXPERIENCE']); if (r.crown) L.push(['EXPEDITION COMPLETE', 'A BONUS OF ' + r.crown + ' GOLD. NEXT TITLE: ' + rankOf(p.fw.exp)]); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
-    const two = L.length > 4, half = Math.ceil(L.length / 2); let y = 244; L.forEach(([k, v], n) => { if (two && n === half) y = 244; const x = !two ? 384 : n < half ? 200 : 568, w = two ? 350 : 700; T2(k, x, y, s.gold, fitK(k, w, 2), s.pal, 'c'); const ls = wrap(v, w).slice(0, two ? 3 : 2); ls.forEach((l, i) => T2(l, x, y + 20 + i * 16, s.l, 1, s.pal, 'c')); y += 28 + ls.length * 16; });   // many things to tell: two columns, clear of the button
-    if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 300, s.dim, 2, s.pal, 'c');
-    actBtn(s, 264, 458, 240, 46, 'CONTINUE', true, () => HQD.report.go()); return 'A: CONTINUE';
+    // the whole screen: how it ended first, then what was won, one line to a thing
+    const r = G.report, ch = r.champ, t = Verdict.time();
+    const kind = ch ? r.done ? r.win ? 'win' : ch.rank > 1 && ch.rank < 4 ? 'place' : 'lose' : r.place === 1 ? 'win' : r.place < 4 ? 'place' : 'lose' : r.win ? 'win' : r.adv ? 'place' : 'lose';
+    const word = kind === 'win' ? r.done && ch ? 'CHAMPIONS' : 'VICTORY' : kind === 'lose' ? 'DEFEAT' : ch ? ORDINAL[r.done ? ch.rank : r.place] + ' PLACE' : 'HOME AGAIN';
+    const pal = Verdict.pal(kind); HITS.length = 0; Verdict.back(kind, t); Verdict.word({ kind, word }, t, 14, 9);
+    Verdict.line(WORLDS[r.world].name + (ch ? (r.type === 'toc' ? '  -  ' + (r.place === 1 ? 'YOUR WARRIOR STOOD LAST' : 'YOUR WARRIOR FELL') : '  -  ' + (ch.mine ? '+' + ch.mine : 'NO') + ' POINTS') : r.win ? r.done ? '' : '  -  STAGE CLEARED' : '  -  ' + (G.why || 'STAGE LOST')), VW / 2, 90, 720, 2, 2, pal, 'c');
+    partyOf(p).forEach((cl, i) => Verdict.warrior({ cls: cl, cos: i ? 0 : p.cos, id: i, col: PCOL[i] }, VW / 2 + (i === 1 ? -130 : i === 2 ? 130 : 0), i ? 140 : 128, i ? 56 : 72, kind, t + i * .7, !i && kind === 'win'));
+    [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; rectF(pal[1], x, 218, 168, 58); rectF(pal[0], x + 3, 221, 162, 52); T2(k, x + 84, 225, 1, 1, pal, 'c'); T2(String(v), x + 84, 243, 2, 3, pal, 'c'); });
+    const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS', w.join(', ')]); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST', r.goals.join(', ')]);
+    if (ch && ch.tie) L.push(['TIED!', 'THE TRIAL OF CHAMPIONS AWAITS']);
+    if (ch && ch.rank) L.push(['FINAL STANDINGS', ch.table.map(x => x.replace('YOUR FELLOWSHIP', 'YOU')).join('   ')]);
+    if (r.done) { L.push([r.win || r.adv ? 'BANKED' : 'YOU KEEP', r.kept + ' GOLD' + (r.lootCount ? ', ' + r.lootCount + ' ITEMS' : '') + (r.win || r.adv ? '' : ' AND ALL EXPERIENCE')]); if (r.crown) L.push(['NEW TITLE', rankOf(p.fw.exp) + '  (+' + r.crown + ' GOLD)']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
+    const step = Math.min(30, Math.floor(160 / Math.max(1, L.length))); L.forEach(([k, v], n) => { const y = 288 + n * step; rectF(pal[1], 40, y + step - 5, 688, 2); T2(k, 48, y + 8, 1, 1, pal); Verdict.line(v, 720, y + 4, 576, 2, 2, pal, 'r'); });
+    if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 330, 2, 2, pal, 'c');
+    button(264, 462, 240, 46, { ...s, pal, l: pal[2], gold: pal[1], d: pal[0], dim: pal[1], stone: pal[0], lo: pal[1], hi: pal[2], red: pal[1] }, true, 'CONTINUE', '', 3); hit(264, 462, 240, 46, () => HQD.report.go()); T2('A: CONTINUE', VW / 2, 520, 1, 1, pal, 'c'); return '';
   }
 };
 

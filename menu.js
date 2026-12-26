@@ -31,31 +31,29 @@ function newQuest() {
 const onWebsite = () => location.protocol === 'https:' && !window.MMNative && !window.MMDesk;
 
 const MENUS = {
-  title: { rows: () => [['START GAME', 'QUEST, QUICK MATCH OR PLAY WITH FRIENDS', () => { U.screen = 'start'; sfx('stir'); }],
-    ['CONTINUE GAME', 'RETURN TO A SAVED ADVENTURE', () => hasSaves() ? openQuests('title') : goScreen('nosaves')],
-    ['COLLECTION', 'EVERY MYSTIC MONSTER YOU HAVE CAUGHT', () => openMystics('title')],
-    ['SETTINGS', 'DISPLAY, SOUND, CONTROLS AND MORE', () => { U.setCur = 0; U.setCat = -1; U.upd.info = null; goScreen('settings'); }],
+  // one main menu: every way to play is one press from here
+  title: { rows: () => [['QUEST MODE', hasSaves() ? 'CONTINUE OR BEGIN ANEW' : 'EMBARK ON AN ADVENTURE', () => { sfx('stir'); goScreen('questmenu'); }],
+    ['QUICK MATCH', 'STRAIGHT INTO THE MAZE', () => { QUICK.cur = 9; goScreen('quick'); }],
+    ['PLAY TOGETHER', 'BATTLE WITH FRIENDS', () => goScreen('play')],
+    ['BOSS FIGHT', 'FACE ONE OF SEVENTEEN', () => openPage(bossMenuPage, () => { U.screen = 'title'; })],
+    ['COLLECTION', 'THE MONSTERS YOU CAUGHT', () => openMystics('title')],
+    ['SETTINGS', 'DISPLAY, SOUND, CONTROLS', () => { U.setCur = 0; U.setCat = -1; U.upd.info = null; goScreen('settings'); }],
     ['QUIT GAME', 'LEAVE MYSTIC MAZE', () => goScreen('quit')]] },
-  start: { name: 'START GAME', back: 'title', rows: () => [['QUEST MODE', 'EMBARK ON AN ADVENTURE', () => goScreen('questmenu')],
-    ['QUICK MATCH', 'JUMP STRAIGHT INTO THE MAZE', () => { QUICK.cur = 9; goScreen('quick'); }],
-    ['BOSS FIGHT', 'FACE ONE OF THE SEVENTEEN', () => openPage(bossMenuPage, () => { U.screen = 'start'; })],
-    ['ONLINE PLAY', 'BATTLE WITH FRIENDS', () => goScreen('play')]] },
-  questmenu: { name: 'QUEST MODE BETA', back: 'start', rows: () => [['NEW QUEST', 'CREATE A NEW WARRIOR', newQuest],
-    ['LOAD QUEST', hasSaves() ? 'CONTINUE A SAVED ADVENTURE' : 'NO SAVED GAMES YET', () => openQuests('questmenu')],
+  questmenu: { name: 'QUEST MODE BETA', back: 'title', rows: () => { const go = [['NEW QUEST', 'CREATE A NEW WARRIOR', newQuest],
+    [hasSaves() ? 'CONTINUE' : 'LOAD QUEST', hasSaves() ? 'RETURN TO A SAVED ADVENTURE' : 'NO SAVED GAMES YET', () => openQuests('questmenu')]]; if (hasSaves()) go.reverse(); return [...go,
     ['SAVE BACKUP', 'EXPORT, IMPORT OR RESTORE YOUR CAMPAIGN', () => openPage(backupPage, () => { U.screen = 'questmenu'; })],
-    ['CLOUD SAVE', Cloud.label(), () => openPage(cloudPage, () => { U.screen = 'questmenu'; })]] },
-  play: { name: 'ONLINE PLAY', back: 'start', rows: () => [['LOCAL ARCADE', onWebsite() ? 'NEEDS THE APP OR PC LAUNCHER' : 'SAME WI-FI. NO INTERNET NEEDED', () => { if (onWebsite()) { Sfx.play('hurt'); return; } U.ed = null; goScreen('arcade'); }],
+    ['CLOUD SAVE', Cloud.label(), () => openPage(cloudPage, () => { U.screen = 'questmenu'; })]]; } },
+  play: { name: 'PLAY TOGETHER', back: 'title', rows: () => [['LOCAL ARCADE', onWebsite() ? 'NEEDS THE APP OR PC LAUNCHER' : 'SAME WI-FI. NO INTERNET NEEDED', () => { if (onWebsite()) { Sfx.play('hurt'); return; } U.ed = null; goScreen('arcade'); }],
     ['INTERNET PLAY', 'ROOMS AND LEADERBOARD ONLINE', () => { U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); goScreen('online'); }]] },
-  nosaves: { name: 'NO SAVED GAMES', back: 'title', rows: () => [['NEW QUEST', 'START YOUR FIRST ADVENTURE', newQuest], ['BACK', '', () => goScreen('title')]] },
   quit: { name: 'QUIT GAME?', back: 'title', rows: () => [['NO, KEEP PLAYING', '', () => goScreen('title')], ['YES, QUIT', '', () => quitGame()]] }
 };
 U.menuCur = {};
 
-const menuBack = () => { if (U.screen === 'title') return; U.screen = MENUS[U.screen].back; sfx('menu'); };
+const menuBack = () => { if (U.screen === 'title') { sfx('menu'); return goScreen('quit'); } U.screen = MENUS[U.screen].back; sfx('menu'); };
 function updateMenu() {
   const m = MENUS[U.screen], rows = m.rows(); let c = Math.min(U.menuCur[U.screen] || 0, rows.length - 1);
   if (U.screen === 'title' && U.introT < INTRO) { if (Input.pressed('attack') || Input.pressed('start') || Input.pressed('block') || menuNav()) U.introT = INTRO; return; }
-  const d = menuNav() || (U.screen === 'start' ? (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0) : 0); if (d) { c = (c + d + rows.length) % rows.length; sfx('menu'); }
+  const d = menuNav(); if (d) { c = (c + d + rows.length) % rows.length; sfx('menu'); }
   if (U.screen === 'quit' && !U.quitSeen) c = 0;   // the safe answer is always selected first
   U.quitSeen = U.screen === 'quit'; U.menuCur[U.screen] = c;
   if (Input.pressed('block') || Input.pressed('select')) return menuBack();
@@ -76,7 +74,7 @@ function quickChange(k, h) {
 function quickPick() { U.qNew = null; U.stage = 0; U.selFrom = 'quick'; quickStore(); goScreen('select'); }
 function updateQuick() {
   const R = quickRows(), last = R.length - 1; QUICK.cur = Math.min(QUICK.cur, last); const d = menuNav(); if (d) { QUICK.cur = (QUICK.cur + d + R.length) % R.length; sfx('menu'); }
-  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'start'; sfx('menu'); return; }
+  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'title'; sfx('menu'); return; }
   const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack') || Input.pressed('start');
   if (QUICK.cur === last) { if (go) quickPick(); }
   else if (h || go) { const k = R[QUICK.cur]; quickChange(k, h || 1); QUICK.cur = Math.max(0, quickRows().indexOf(k)); }

@@ -117,10 +117,10 @@ Object.assign(Hunter, {
     L.slice(0, 12).forEach((q, i) => { const S = SPECIES[q.sp], x = x0 + i % 6 * w + w / 2, y = 82 + (i / 6 | 0) * 66, z = n > 6 ? 34 : 60; ctx.drawImage(preyPic(q.sp, pal, pal[2], 0), Math.round(x - z / 2), y, z, z); T2(S.name, x, y + z + 3, 2, 1, pal, 'c'); T2(RARITY[S.rare].name, x, y + z + 13, 1, 1, pal, 'c'); T2(q.f === 2 ? 'SLAIN' : 'GOT AWAY', x, y + z + 23, q.f === 2 ? 1 : 2, 1, pal, 'c'); });
   },
   appraisal() {
-    const { A, k, u, sum: cnt, open: isOpen, done } = Hunter.beat(), R = G.hunt.result, pal = G.pal, still = Realms.still(), rows = R.rows.filter(Hunter.seat), at = {}, seen = {}; rows.forEach(r => { at[r.p] = r.bounty; seen[r.p] = []; });
+    const { A, k, u, sum: cnt, open: isOpen, done } = Hunter.beat(), v = done ? Verdict.of(G) : null, R = G.hunt.result, pal = v ? Verdict.pal(v.kind) : G.pal, still = Realms.still(), rows = R.rows.filter(Hunter.seat), at = {}, seen = {}; rows.forEach(r => { at[r.p] = r.bounty; seen[r.p] = []; });
     for (let i = 0; i <= Math.min(A.top, A.steps.length - 1); i++) if (!A.steps[i].wild) for (const c of A.steps[i]) { const now = i === k && i === A.top; if (now && !isOpen) continue; seen[c.p].push(c); at[c.p] += c.v * (now ? cnt : 1); }
     if (A.top >= A.steps.length) rows.forEach(r => at[r.p] = r.total); if (k > A.heard && k < A.steps.length && isOpen) { A.heard = k; const c = A.steps[k][0]; if (c) sfx(c.sp.some(s => SPECIES[s].rare === 3) ? 'win' : c.sp.length > 1 && !c.ord ? 'unlock' : 'gem'); } else if (done && A.heard !== 999) { A.heard = 999; sfx('win'); }
-    rectF(pal[0], 0, 0, VW, VH); box(20, 6, 728, 532, pal); T2('THE GRAND APPRAISAL', VW / 2, 22, 2, 4, pal, 'c');
+    if (v) { const t = Verdict.time(); Verdict.back(v.kind, t); Verdict.word(v, t, 16, 8); } else { rectF(pal[0], 0, 0, VW, VH); box(20, 6, 728, 532, pal); T2('THE GRAND APPRAISAL', VW / 2, 22, 2, 4, pal, 'c'); }
     // the crystal under the glass, or the outcome
     const M = G.stage ? rows.reduce((a, r) => a + at[r.p], 0) : 0;
     if (k < 0) { T2('ORDINARY BOUNTY', VW / 2, 116, 2, 3, pal, 'c'); T2(R.show.length ? 'THE CRYSTALS WILL NOW BE OPENED' : 'NO CRYSTAL WAS SECURED', VW / 2, 154, 1, 2, pal, 'c'); }
@@ -133,7 +133,7 @@ Object.assign(Hunter, {
       }
       T2('CRYSTAL ' + (k + 1) + ' OF ' + R.show.filter(r => !G.stage || G.players[r.p].team === 0).length, 716, 208, 2, 1, pal, 'r');
     } else if (G.stage) { const ok = G.stageWin; T2(ok ? 'THE GOAL IS MET!' : G.why || 'THE HUNT IS LOST', VW / 2, 96, 2, ok ? 4 : fitK(G.why || 'THE HUNT IS LOST', 680, 2), pal, 'c'); T2(thousands(M) + ' OF ' + thousands(G.goal.need), VW / 2, 144, 2, 4, pal, 'c'); }
-    else { const w = G.winner; T2(w ? (w.ai ? 'WINNER: P' : 'VICTORY! P') + (w.id + 1) + ' ' + CLASSES[w.cls].name : 'SHARED VICTORY', VW / 2, 86, 2, 4, pal, 'c'); const c = R.show[R.show.length - 1]; if (c) { ctx.drawImage(gemPic(c.sp, c.ord, pal), 90, 128, 78, 78); T2('BEST CRYSTAL OF THE HUNT', 190, 138, 1, 2, pal); T2(names(c.sp), 190, 162, 2, fitK(names(c.sp), 510, 2), pal); T2('P' + (c.p + 1) + '   ' + thousands(c.v), 190, 186, 2, 2, pal); } }
+    else { const w = G.winner; T2(w ? 'P' + (w.id + 1) + ' ' + CLASSES[w.cls].name + ' WINS THE HUNT' : 'THE HUNT IS SHARED', VW / 2, 90, 2, 3, pal, 'c'); const c = R.show[R.show.length - 1]; if (c) { ctx.drawImage(gemPic(c.sp, c.ord, pal), 90, 128, 78, 78); T2('BEST CRYSTAL OF THE HUNT', 190, 138, 1, 2, pal); T2(names(c.sp), 190, 162, 2, fitK(names(c.sp), 510, 2), pal); T2('P' + (c.p + 1) + '   ' + thousands(c.v), 190, 186, 2, 2, pal); } }
     // the standings move as the totals grow
     const order = rows.slice().sort((a, b) => Math.round(at[b.p]) - Math.round(at[a.p]) || a.p - b.p), hgt = 64, y0 = 226; order.forEach((r, i) => { const want = y0 + i * hgt, was = A.pos[r.p]; A.pos[r.p] = was === undefined || still || done && Math.abs(was - want) < 1 ? want : was + (want - was) * .18; });
     for (const r of rows) {

@@ -261,7 +261,7 @@ const Skin = (function () {
     const rk = [name, pal.join(), title, inset, JSON.stringify(s, (k, v) => k === 'q' || k === 'held' ? undefined : v), p ? p.weapons.join() + (p.aw ? 1 : 0) : ''].join();
     if (rk !== rightKey) {
       rightKey = rk; rightC.width = W - wx - ww; rightC.height = H; const g = rightC.getContext('2d'); g.imageSmoothingEnabled = false; g.translate(-(wx + ww), 0);
-      const [nx, ny, nw, nh] = L.nameplate; write(g, title, nx + nw / 2, ny + nh / 2, nw - 48, nh + 6, pal[2], 6);
+      const [nx, ny, nw, nh] = L.nameplate; write(g, title, nx + nw / 2, ny + nh / 2, nw - 92, nh + 4, pal[2], 6);
       for (const k in s) socket(g, k, s[k], pal);
     }
   }

@@ -118,37 +118,16 @@ function drawTitle() {
   ctx.drawImage(backdrop(U.world), 0, 0);
   ctx.globalAlpha = fade(.45); gate(U.world, s, fade(.45)); ctx.globalAlpha = fade(1.1); logo(28, 40, s); ctx.globalAlpha = fade(1.8);
   const rows = MENUS.title.rows(), c = Math.min(U.menuCur.title || 0, rows.length - 1);
-  rows.forEach((r, i) => { const y = 184 + i * 54; button(36, y, 304, 46, s, i === c, r[0], '', 3); hit(36, y, 304, 46, () => { U.menuCur.title = i; r[2](); }); });
-  wrap(rows[c][1], 320).forEach((l, i) => T2(l, 188, 460 + i * 20, s.dim, 2, s.pal, 'c'));
-  T2('A: SELECT', 188, 510, s.gold, 2, s.pal, 'c');
+  rows.forEach((r, i) => { const y = 166 + i * 45; button(36, y, 304, 39, s, i === c, r[0], '', 3); hit(36, y, 304, 39, () => { U.menuCur.title = i; r[2](); }); });
+  Verdict.line(rows[c][1], 188, 488, 330, s.dim, 2, s.pal, 'c');
+  T2('A: SELECT', 188, 512, s.gold, 2, s.pal, 'c');
   if (Cloud.badge()) T2(Cloud.badge(), 754, 12, s.l, 2, s.pal, 'r');
   ctx.globalAlpha = 1; particles(U.world, s);
   if (t < .45) { rectF('#000', 0, 0, VW, VH); torch(384, 290, s, 0, 2.4 * clamp(t / .4, .2, 1)); }
 }
-// ---------- start: four destinations ----------
-const CARDART = [
-  (s, x, y) => { for (const d of [-44, 44]) { rectF(s.hi, x + d - 16, y + 30, 32, 96); for (let i = -1; i < 2; i++) rectF(s.hi, x + d + i * 12 - 4, y + 18, 8, 12); rectF(s.red, x + d, y + 2, 16, 10); rectF(s.gold, x + d - 2, y + 2, 2, 18); } rectF(s.stone, x - 30, y + 50, 60, 76); rectF(s.d, x - 18, y + 72, 36, 54); glow(x, y + 110, 40, s.m, .7); warrior(U.world, U.sel, 0, x, y + 110, 48); },
-  (s, x, y) => { for (let i = 0; i < 24; i++) { rectF(s.gold, x - 30 + i * 2.5, y + 80 - i * 2.5, 5, 5); rectF(s.gold, x + 30 - i * 2.5, y + 80 - i * 2.5, 5, 5); } warrior(U.world, 0, 0, x - 34, y + 90, 64, PCOL[0], 3); warrior(U.world, 2, 0, x + 34, y + 90, 64, PCOL[1], 1); },
-  (s, x, y) => { glow(x, y + 60, 80, s.m, .5); const bob = Math.round(Math.sin(U.menuT * 2) * 2); ctx.drawImage(bossSprite(0, s.pal), x - 60, y + 2 + bob, 120, 120); warrior(U.world, U.sel, 0, x, y + 118, 40, PCOL[0], 0); },
-  (s, x, y) => { for (let i = 0; i < 3; i++) { const r = 16 + i * 14; ctx.globalAlpha = Math.floor(U.menuT * 3) % 3 === i ? 1 : .55; rectF(s.gold, x - r, y + 60 - r, r * 2, 4); rectF(s.gold, x - r, y + 60 - r, 4, 8); rectF(s.gold, x + r - 4, y + 60 - r, 4, 8); ctx.globalAlpha = 1; } rectF(s.l, x - 4, y + 56, 8, 8); warrior(U.world, 4, 0, x - 34, y + 84, 56, PCOL[2]); warrior(U.world, 9, 0, x + 34, y + 84, 56, PCOL[3]); }
-];
-function drawStart() {
-  const s = scene(U.world), rows = MENUS.start.rows(), c = Math.min(U.menuCur.start || 0, rows.length - 1);
-  logoLine(s, 26); banner('START GAME', 84, s);
-  rows.forEach((r, i) => {
-    const x = 50 + i * 169, y = 152, sel = i === c, up = sel ? 8 : 0;
-    if (sel) { ctx.globalAlpha = .25 + .1 * Math.sin(U.menuT * 5); plate(x - 7, y - up - 7, 175, 294, s.gold); ctx.globalAlpha = 1; }
-    plate(x, y - up, 161, 280, sel ? s.l : s.gold, s.lo); plate(x + 6, y - up + 6, 149, 196, s.stone, s.bg);
-    CARDART[i](s, x + 80, y - up + 28);
-    const words = r[0].split(' '); plate(x + 8, y - up + 208, 145, 64, sel ? s.gold : s.stone, sel ? s.red : s.d); words.forEach((wd, j) => T2(wd, x + 80, y - up + 218 + j * 26, s.l, 3, s.pal, 'c'));
-    hit(x, y - 8, 161, 290, () => { U.menuCur.start = i; r[2](); });
-  });
-  T2(rows[c][1], VW / 2, 462, s.l, 2, s.pal, 'c'); hints('A: SELECT   B: BACK', s, 506);
-}
 function logoLine(s, y) { T2('MYSTIC MAZE', VW / 2 + 3, y + 3, s.red, 6, s.pal, 'c'); T2('MYSTIC MAZE', VW / 2, y, s.l, 6, s.pal, 'c'); }
 function drawMenu() {
   if (U.screen === 'title') return drawTitle();
-  if (U.screen === 'start') return drawStart();
   const s = scene(U.world), m = MENUS[U.screen], rows = m.rows(), c = Math.min(U.menuCur[U.screen] || 0, rows.length - 1);
   logoLine(s, 26); banner(m.name, 90, s);
   const step = rows.length > 3 ? 74 : 84, top = 172 + (3 - Math.min(3, rows.length)) * 30;
@@ -228,7 +207,7 @@ function drawQuest() {
     hit(60, y, 648, 96, () => { U.qCur = i; if (p) { U.qSlot = i; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; } else { U.qNew = i; U.selFrom = 'quest'; U.screen = 'select'; U.stage = 0; } sfx('ok'); });
   }
   button(294, 444, 180, 40, s, U.qCur === 3, 'BACK', '', 2); hit(294, 444, 180, 40, () => { U.screen = U.qBack || 'title'; sfx('menu'); });
-  wrap(SaveManager.err || 'SAVED ON THIS DEVICE. ARCADE MATCHES ARE NOT AFFECTED.', 620).forEach((l, i) => T2(l, VW / 2, 496 + i * 18, s.dim, 2, s.pal, 'c'));
+  Verdict.line(SaveManager.err || 'SAVED ON THIS DEVICE', VW / 2, 496, 700, s.dim, 2, s.pal, 'c');
 }
 
 // ---------- settings: categories on the left, the chosen category on the right ----------

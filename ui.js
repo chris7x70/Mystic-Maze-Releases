@@ -438,7 +438,7 @@ function drawHUD() {
     if (G.bossFight && i) continue; if (!p) { if (G.teams) { const t = Teams.mine(), q = G.teams[t]; Teams.mark(t, x + 4, 5, 2); T2(ORDINAL[q.place] + ' OF ' + G.teams.length, x + 22, 4, 2, 2, pal); if (q.order !== undefined) T2('ORDER: ' + WARORDERS[q.order], x + 22, 20, 1, 1, pal); } continue; }
     rectF(G.pcolors ? colOf(p) : pal[2], x + 3, 3, 14, 14); c.drawImage(textCanvas(String(G.teams ? (p.no || 0) + 1 : i + 1), pal[0], 2), x + 4, 3, 12, 14);
     if (p.out) { T2('OUT', x + 24, 8, 1, 2, pal); continue; }
-    if (p.escaped) { T2('ESCAPED ' + p.score, x + 22, 3, 2, 1, pal); T2(String(p.score), x + 22, 14, 2, 1, pal); continue; }
+    if (p.escaped) { T2('ESCAPED', x + 22, 3, 2, 1, pal); T2(String(p.score), x + 22, 14, 2, 1, pal); continue; }
     T2(String(G.ms ? p.ms : p.score), x + 22, 3, 2, 2, pal);
     if (!p.alive) { T2('RESPAWN ' + Math.ceil(p.respawnT), x + 22, 20, 1, 1, pal); continue; }
     const hearts = Math.ceil(p.maxhp / 20), step = hearts > 5 ? Math.floor(45 / hearts) : 9;
@@ -712,42 +712,41 @@ function drawPauseBox(pal) {
 }
 // championship standings between rounds, and the podium at the end
 function drawSeries(s) {
-  const pal = G.pal, order = [0, 1, 2, 3].sort((a, b) => s.pts[b] - s.pts[a]), top = s.pts[order[0]];
-  const tag = i => 'P' + (i + 1) + ' ' + CLASSES[G.players[i].cls].name;
-  const face = (i, x, y, size) => ctx.drawImage(Spr.get('warrior', [pal[0], PCOL[i], pal[2]], { cls: G.players[i].cls, cos: G.players[i].cos || 0, dir: 2, frame: Math.floor(U.menuT * 3) % 2 }), x - size / 2, y, size, size);
-  box(24, 24, 720, 496, pal);
+  const order = [0, 1, 2, 3].sort((a, b) => s.pts[b] - s.pts[a]), top = s.pts[order[0]], champs = order.filter(i => s.pts[i] === top), t = Verdict.time();
+  const tag = i => 'P' + (i + 1) + ' ' + CLASSES[G.players[i].cls].name, won = champs.some(i => !G.players[i].ai);
+  const v = s.done ? { kind: won ? 'win' : 'lose', word: won ? 'VICTORY' : 'DEFEAT', sub: champs.length > 1 ? 'TIED AT THE TOP' : tag(champs[0]) + ' IS CHAMPION' } : Verdict.of(G), pal = Verdict.pal(v.kind);
+  Verdict.back(v.kind, t); Verdict.word(v, t, 16, 9);
   if (s.done) {
-    const champs = order.filter(i => s.pts[i] === top);
-    T2(champs.length > 1 ? 'TIED AT THE TOP!' : tag(champs[0]) + ' IS CHAMPION', VW / 2, 40, 2, 3, pal, 'c');
-    [[1, 204, 96], [0, 384, 136], [2, 564, 72]].forEach(([place, x, h]) => { const i = order[place]; rectF(pal[1], x - 72, 300 - h, 144, h); rectF(pal[2], x - 72, 300 - h, 144, 5); face(i, x, 300 - h - 68, 64); T2(String(s.pts.filter(v => v > s.pts[i]).length + 1), x, 300 - h + 14, 2, 4, pal, 'c'); T2(tag(i), x, 308, 2, 2, pal, 'c'); T2(s.pts[i] + ' PTS', x, 328, 1, 2, pal, 'c'); });
-    T2('4TH  ' + tag(order[3]) + '  ' + s.pts[order[3]] + ' PTS', VW / 2, 362, 1, 2, pal, 'c');
-    const r = s.record; if (r) { T2((r.fresh ? 'NEW RECORD!  ' : '') + 'YOUR BEST ' + r.best + ' PTS', VW / 2, 406, 2, 2, pal, 'c'); T2('CHAMPIONSHIPS WON ' + r.won + ' OF ' + r.played, VW / 2, 432, 1, 2, pal, 'c'); }
-    T2('PRESS A', VW / 2, 488, 2, 2, pal, 'c'); return;
+    Verdict.line(v.sub, VW / 2, 94, 700, 2, 3, pal, 'c');
+    [[1, 204, 108], [0, 384, 148], [2, 564, 80]].forEach(([place, x, h]) => { const i = order[place], base = 400; rectF(pal[1], x - 76, base - h, 152, h); rectF(pal[2], x - 76, base - h, 152, 5); Verdict.warrior(G.players[i], x, base - h - 76, place ? 64 : 76, v.kind === 'win' && !place ? 'win' : 'place', t, !place); T2(String(s.pts.filter(n => n > s.pts[i]).length + 1), x, base - h + 16, 0, 4, pal, 'c'); Verdict.line(tag(i), x, 408, 170, 2, 2, pal, 'c'); T2(s.pts[i] + ' PTS', x, 430, 1, 2, pal, 'c'); });
+    const r = s.record; Verdict.line('4TH  ' + tag(order[3]) + '  ' + s.pts[order[3]] + ' PTS', VW / 2, 450, 720, 2, 2, pal, 'c'); if (r) Verdict.line((r.fresh ? 'NEW RECORD!  ' : '') + 'BEST ' + r.best + ' PTS   WON ' + r.won + ' OF ' + r.played, VW / 2, 472, 720, 2, 2, pal, 'c');
+    T2('A: CONTINUE', VW / 2, 500, 2, 2, pal, 'c'); return;
   }
-  T2('ROUND ' + s.r + ' OF ' + s.n + '  -  ' + MODES.find(m => m.id === G.mode).name, VW / 2, 40, 2, 2, pal, 'c');
-  T2(G.failed ? 'OBJECTIVE FAILED: NO POINTS THIS ROUND' : G.mode === 'survival' ? 'THE TEAM SURVIVED: 3 POINTS EACH' : (G.rush || G.hunt) && !G.winner ? 'THE ROUND IS SHARED' : tag(G.ranking[0].id) + ' TAKES THE ROUND', VW / 2, 66, 1, 2, pal, 'c');
-  order.forEach((i, n) => { const y = 100 + n * 70; rectF(pal[1], 48, y, 672, 62); rectF(pal[0], 51, y + 3, 666, 56); rectF(PCOL[i], 58, y + 10, 8, 42); face(i, 100, y + 7, 48); T2((n + 1) + '. ' + tag(i), 136, y + 10, 2, 2, pal); T2((s.pts[i] === top ? 'LEADER' : (top - s.pts[i]) + ' BEHIND') + '   THIS ROUND +' + s.gain[i], 136, y + 36, 1, 2, pal); T2(String(s.pts[i]), 700, y + 18, 2, 4, pal, 'r'); });
-  if (s.order) { T2('NEXT: ' + MODES.find(m => m.id === s.order[s.r]).name, VW / 2, 398, 2, 3, pal, 'c'); T2(WORLDS[s.worlds[s.r]].name, VW / 2, 428, 1, 2, pal, 'c'); }
-  T2('PRESS A FOR ROUND ' + (s.r + 1), VW / 2, 488, 2, 2, pal, 'c');
+  Verdict.line('ROUND ' + s.r + ' OF ' + s.n + '  -  ' + MODES.find(m => m.id === G.mode).name + (v.sub ? '  -  ' + v.sub : ''), VW / 2, 92, 720, 2, 2, pal, 'c');
+  order.forEach((i, n) => { const y = 126 + n * 70, p = G.players[i]; rectF(s.pts[i] === top ? pal[2] : pal[1], 48, y, 672, 62); rectF(pal[0], 51, y + 3, 666, 56); rectF(PCOL[i], 58, y + 10, 8, 42); Verdict.warrior(p, 100, y + 7, 46, 'place', t); T2((n + 1) + '. ' + tag(i), 140, y + 10, 2, 2, pal); T2((s.pts[i] === top ? 'LEADER' : (top - s.pts[i]) + ' BEHIND') + '   THIS ROUND +' + s.gain[i], 140, y + 36, 1, 2, pal); T2(String(s.pts[i]), 700, y + 18, 2, 4, pal, 'r'); });
+  if (s.order) Verdict.line('NEXT: ' + MODES.find(m => m.id === s.order[s.r]).name + '  -  ' + WORLDS[s.worlds[s.r]].name, VW / 2, 420, 720, 2, 2, pal, 'c');
+  T2('A: ROUND ' + (s.r + 1), VW / 2, 500, 2, 2, pal, 'c');
 }
 function drawResults() {
   if (G.teams) return Teams.standings();
   if (G.hunt && G.hunt.result && Hunter.showing()) return Hunter.appraisal();
   if (G.quick && U.series && U.series.n > 1) return drawSeries(U.series);
-  const pal = G.pal; box(114, 90, 540, 380, pal);
-  T2('THE RECKONING', VW / 2, 106, 2, 4, pal, 'c');
-  const w = G.winner; const up = G.players.filter(p => p.alive).length;
-  T2((G.failed ? (G.mode === 'key' || G.mode === 'jail' ? 'NOBODY ESCAPED' : G.siege ? Siege.failed() : G.mode === 'relic' ? 'NO ALTAR WAS RAISED' : 'THE MAZE WINS') : G.lost ? 'THE MAZE WINS' : G.mode === 'survival' && !G.stage ? (up === 4 ? 'ALL FOUR SURVIVED!' : up + ' OF 4 SURVIVED!') : w && w.ai ? 'WINNER: ' + (w.band ? w.band.replace(/^THE /, '') : 'P' + (w.id + 1)) + ' ' + CLASSES[w.cls].name : w ? 'VICTORY! P1 ' + CLASSES[w.cls].name : G.rush && G.players[0].bank ? 'SHARED VICTORY' : 'NO WINNER') + (G.ms && !G.failed ? '   (' + G.ms + ')' : G.ms && !G.siege ? '   - ' + G.ms + ' STANDINGS' : ''), VW / 2, 156, 1, 2, pal, 'c');
-  const r = G.ranking || [];
+  // one screen: how it ended, who it happened to, and the standings
+  const v = Verdict.of(G), pal = Verdict.pal(v.kind), t = Verdict.time(), r = G.ranking || [], win = v.kind === 'win';
+  Verdict.back(v.kind, t); Verdict.word(v, t, 16, 10);
+  Verdict.line(v.sub + (G.ms && !G.failed ? '  (' + G.ms + ')' : ''), VW / 2, 98, 720, 2, 3, pal, 'c');
+  const hero = win && G.winner && !G.winner.ai ? G.winner : v.me;
+  Verdict.warrior(hero, VW / 2, 158, 78, v.kind, t, win);
+  if (win && G.mode === 'survival') G.players.filter(p => p.alive && p !== hero).forEach((p, i) => Verdict.warrior(p, VW / 2 + (i % 2 ? 1 : -1) * (110 + (i >> 1) * 90), 174, 62, 'win', t + i + 1));
+  if (!win && G.winner && G.winner !== v.me) { Verdict.warrior(G.winner, 640, 166, 56, 'place', t, true); Verdict.line('THE VICTOR', 640, 232, 150, 1, 1, pal, 'c'); }
   r.forEach((p, i) => {
-    const y = 206 + i * 52; rectF(pal[1], 134, y - 6, 500, 44);
-    rectF(pal[0], 136, y - 4, 496, 40); rectF(G.pcolors ? colOf(p) : pal[2], 144, y, 16, 16);
-    T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. ' + (G.champ ? (p.id ? p.band.replace(/^THE /, '') : 'YOU') : 'P' + (p.id + 1)) + ' ' + CLASSES[p.cls].name, 170, y, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 620, y, 2, 2, pal, 'r');
-    if (G.rush) T2(Vaults.line(p), 170, y + 20, 1, 1, pal); else if (G.jail) T2(Jail.result(p), 170, y + 20, 1, 1, pal); else if (G.royale) T2(Royale.result(p), 170, y + 20, 1, 1, pal); else T2('KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 170, y + 20, 1, 1, pal);
+    const y = 254 + i * 49, mine = p === v.me; rectF(mine ? pal[2] : pal[1], 84, y, 600, 46); rectF(pal[0], 86, y + 2, 596, 42); rectF(G.pcolors ? colOf(p) : pal[2], 94, y + 9, 8, 28);
+    T2((G.rush && G.rush.places ? G.rush.places[p.id] : i + 1) + '. ' + (G.champ ? (p.id ? p.band.replace(/^THE /, '') : 'YOU') : 'P' + (p.id + 1)) + ' ' + CLASSES[p.cls].name, 114, y + 7, 2, 2, pal); T2(String(G.ms ? p.ms : p.score), 670, y + 12, 2, 3, pal, 'r');
+    Verdict.line(G.rush ? Vaults.line(p) : G.jail ? Jail.result(p) : G.royale ? Royale.result(p) : 'KILLS ' + p.stats.kills + '  CHESTS ' + p.stats.chests + '  SECRETS ' + p.stats.secrets + (p.escaped ? '  ESCAPED' : ''), 114, y + 30, 440, 1, 1, pal);
   });
-  if (G.quest && QuestSession.cur) { const S = QuestSession.cur; T2('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 418, 2, 1, pal, 'c'); }
-  else if (U.post) T2(U.post, VW / 2, 418, 2, 1, pal, 'c');
-  T2(seriesLine() || 'SEED ' + G.seed + '    PRESS A', VW / 2, 440, seriesLine() ? 2 : 1, 1, pal, 'c');
+  if (G.quest && QuestSession.cur) { const S = QuestSession.cur; Verdict.line('QUEST  +' + S.xp + ' XP   +' + S.gold + ' GOLD' + (S.lost ? '  (LOST ' + S.lost + ')' : '') + (S.levels.length ? '   LEVEL UP! LV ' + S.p.level : ''), VW / 2, 456, 720, 2, 2, pal, 'c'); }
+  else if (U.post) Verdict.line(U.post, VW / 2, 456, 720, 2, 2, pal, 'c');
+  T2('A: CONTINUE', VW / 2, 496, 2, 2, pal, 'c'); T2('SEED ' + G.seed, VW / 2, 520, 1, 1, pal, 'c');
 }
 
 // ---------- flow ----------
@@ -773,7 +772,7 @@ function musicTick(dt) {
     MSE.setWorld('w' + G.worldIdx);
     const hum = G.players.filter(p => !p.ai && p.alive && !p.escaped); const watch = hum.length ? hum : G.players.filter(p => p.alive && !p.escaped);
     const left = G.dur + G.bonusTime - G.time;
-    if (G.over) st = (G.winner && (G.teams && !G.stage ? G.teams[G.winner.team].human : G.winner.id === 0)) ? 'victory' : 'defeat';
+    if (G.over) st = Verdict.of(G).kind === 'lose' ? 'defeat' : 'victory';
     else if (s === 'results') st = 'results';
     else if (G.time < 1.2) st = 'intro';
     else if (G.siege && G.siege.act === 3 && !G.siege.born) { if (MSE.state() !== 'off') MSE.stop(); return; }   // silence before the lord arrives
@@ -853,7 +852,7 @@ function render() {
   applyHudLayout(); ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
-    case 'title': case 'start': case 'questmenu': case 'play': case 'nosaves': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
+    case 'title': case 'questmenu': case 'play': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
     case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
   for (const h of HITS) h.scr = U.screen;
