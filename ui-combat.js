@@ -169,7 +169,7 @@ function drawVersus() {
     T2(kit.form, x + cw / 2, y + 214, 2, 1, pal, 'c');
     ctx.globalAlpha = 1;
   });
-  T2(G.brk ? 'ALL THREE MUST WALK OUT. FIRST FELLOWSHIP HOME PLACES FIRST' : G.championship ? 'THE MOST DOMINION PLACES FIRST' : mode.desc, VW / 2, VH - (G.championship ? 62 : 80), 1, G.brk ? 1 : 2, pal, 'c');
+  T2(G.lms ? 'ONE LIFE EACH. THE LAST FELLOWSHIP STANDING PLACES FIRST' : G.brk ? 'ALL THREE MUST WALK OUT. FIRST FELLOWSHIP HOME PLACES FIRST' : G.championship ? 'THE MOST DOMINION PLACES FIRST' : mode.desc, VW / 2, VH - (G.championship ? 62 : 80), 1, G.brk || G.lms ? 1 : 2, pal, 'c');
   T2('SEED ' + (G.seed || ''), 24, VH - 24, 1, 1, pal);
   if (t > VS_SKIP) T2('PRESS ANY BUTTON', VW - 24, VH - 24, 1, Math.floor(t * 3) % 2 ? 1 : 2, pal, 'r');
 }

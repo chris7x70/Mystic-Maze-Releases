@@ -112,6 +112,7 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   if (G.siege) for (const q of Siege.marks()) targets.push([q[0] * TS + 8, q[1] * TS + 8, pal[2], fl]);
   if (G.jail) for (const q of Jail.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   if (G.brk) for (const q of Breakout.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
+  if (G.lms) for (const q of Stand.marks(me)) targets.push([q[0], q[1], q[2], fl]);
   if (G.seals) for (const q of Seals.marks(me)) targets.push([q[0], q[1], pal[2], fl]);
   for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal && !e.altar) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
   if (G.royale) for (const q of Royale.marks(me)) targets.push([q[0], q[1], q[2], fl]);
@@ -781,7 +782,7 @@ function musicTick(dt) {
       const near = (r) => G.enemies.some(e => e.st !== 'dormant' && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < r * TS));
       const boss = G.enemies.some(e => e.guardian && watch.some(p => Math.abs(p.x - e.x) + Math.abs(p.y - e.y) < (e.lurk ? 5 : 11) * TS));
       const alive = G.players.filter(p => !p.out).length;
-      if (G.mode === 'last' && alive <= 2) st = 'showdown';
+      if (G.mode === 'last' && alive <= 2 || G.lms && G.lms.phase === 2) st = 'showdown';
       else if (G.seals && G.seals.act === 3 || G.jail && G.jail.run >= 0 || G.brk && G.brk.lock) st = 'escape'; else if (boss) st = 'boss';
       else if (left < 40 && G.mode !== 'last' || G.seals && G.seals.act === 3) st = 'escape';
       else if (near(6)) { st = 'combat'; comUntil = G.time + 5; }

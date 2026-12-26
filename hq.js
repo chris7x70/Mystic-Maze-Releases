@@ -346,7 +346,7 @@ HQD.road = {
     () => p.fw.run.champ ? Champ.play(p) : Expedition.play(p),
     () => { U.screen = 'title'; sfx('ok'); },
     () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; Expedition.close(false, { win: false }); openKeep(U.qSlot); }]; },
-  up(H, p, F, n, lr, A) { if (!F.run) return openKeep(U.qSlot); if (n && F.run.champ && !Champ.full(F.run.route[F.run.stage].type)) Champ.pick(p, n); if (lr) { H.rb = (H.rb + lr + 3) % 3; U.abandon = 0; sfx('menu'); } if (A) HQD.road.acts(p)[H.rb](); },
+  up(H, p, F, n, lr, A) { if (!F.run) return openKeep(U.qSlot); if (n && F.run.champ) { const S = F.run.route[F.run.stage]; if (Champ.size(S) < 3 || !Champ.full(S.type)) Champ.pick(p, n); } if (lr) { H.rb = (H.rb + lr + 3) % 3; U.abandon = 0; sfx('menu'); } if (A) HQD.road.acts(p)[H.rb](); },
   draw(s, p, F, H) {
     const R = F.run; if (!R) return 'B: BACK'; if (R.champ) return Champ.road(s, p, F, H); const S = R.route[R.stage], O = OBJ[S.type], fam = FAMILY(O.family), party = Fellow.party(p);
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
@@ -369,9 +369,10 @@ HQD.report = {
   go() { const r = G.report; if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
   up(H, p, F, n, lr, A) { if (A) HQD.report.go(); },
   draw(s, p, F, H) {
-    const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.champ ? '  -  FINISHED ' + ORDINAL[r.place] + ': ' + (r.champ.mine ? '+' + r.champ.mine : 'NO') + ' POINTS' : r.win ? r.place ? '  -  FINISHED ' + ORDINAL[r.place] : '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
+    const r = G.report; panel(12, 132, 744, 376, s); T2(WORLDS[r.world].name + (r.champ ? (r.type === 'toc' ? '  -  ' + (r.place === 1 ? 'YOUR WARRIOR STOOD LAST' : 'YOUR WARRIOR FELL') : '  -  FINISHED ' + ORDINAL[r.place] + ': ' + (r.champ.mine ? '+' + r.champ.mine : 'NO') + ' POINTS') : r.win ? r.place ? '  -  FINISHED ' + ORDINAL[r.place] : '' : '  -  ' + G.why), 384, 144, s.gold, 2, s.pal, 'c');
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; plate(x, 170, 168, 64, s.stone, s.lo); T2(k, x + 84, 178, s.dim, 1, s.pal, 'c'); T2(String(v), x + 84, 198, s.l, 3, s.pal, 'c'); });
     const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS TO SPEND', w.join(', ') + ' - AT THE TRAINING GROUNDS']); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST COMPLETE', r.goals.join(', ')]);
+    if (r.champ && r.champ.tie) L.push(['CHAMPIONSHIP TIED!', 'THE TRIAL OF CHAMPIONS AWAITS: ONE WARRIOR FROM EACH TIED FELLOWSHIP']);
     if (r.champ) L.push([r.champ.rank ? 'FINAL STANDINGS: YOU ARE ' + ORDINAL[r.champ.rank] + (r.champ.rank === 1 && !r.champ.lord ? ', BUT THE LORD LIVES' : '') : 'STANDINGS', r.champ.table.join(',  ')]);
     if (r.done) { L.push([r.win || r.adv ? 'THE FELLOWSHIP IS HOME' : 'THE EXPEDITION IS LOST', r.win || r.adv ? r.kept + ' GOLD AND ' + r.lootCount + ' ITEMS BANKED' : 'YOU KEEP ' + r.kept + ' GOLD' + (r.lootCount ? ', ' + r.lootCount + ' ITEMS' : '') + ' AND ALL EXPERIENCE']); if (r.crown) L.push(['EXPEDITION COMPLETE', 'A BONUS OF ' + r.crown + ' GOLD. NEXT TITLE: ' + rankOf(p.fw.exp)]); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
     const two = L.length > 4, half = Math.ceil(L.length / 2); let y = 244; L.forEach(([k, v], n) => { if (two && n === half) y = 244; const x = !two ? 384 : n < half ? 200 : 568, w = two ? 350 : 700; T2(k, x, y, s.gold, fitK(k, w, 2), s.pal, 'c'); const ls = wrap(v, w).slice(0, two ? 3 : 2); ls.forEach((l, i) => T2(l, x, y + 20 + i * 16, s.l, 1, s.pal, 'c')); y += 28 + ls.length * 16; });   // many things to tell: two columns, clear of the button

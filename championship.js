@@ -3,15 +3,19 @@
 // A second kind of expedition. R = p.fw.run holds R.champ: the three rival Fellowships, who fights next, and every placing so far.
 // Fellowship 0 is yours; 1 to 3 are the rivals, in the order of their corners and colors. A stage lost never ends the road.
 // Relic Royale is fought with full Fellowships (Expedition). Every other trial is one champion from each, under the four-warrior rules of Arcade.
-const CHAMP = { points: [5, 3, 2, 1], finale: [8, 5, 3, 1], keep: [1, .75, .5, .25], items: [99, 2, 1, 0], rest: .6, heal: .35, fell: .4, share: .25, gold: [[30, 12], [20, 8], [10, 4], [0, 0]] };
+const CHAMP = { points: [3, 2, 1, 0], finale: [6, 4, 2, 0], keep: [1, .75, .5, .25], items: [99, 2, 1, 0], rest: .6, heal: .35, fell: .4, share: .25, gold: [[30, 12], [20, 8], [10, 4], [0, 0]] };
 const Champ = {
   on: () => { const h = Expedition.hero; return !!(h && h.fw && h.fw.run && h.fw.run.champ); },
   MODE: { treasure: 'rush', key: 'key', hunt: 'hunt', escape: 'jail', siege: 'siege' },
-  full: type => type === 'relic' || type === 'escape',
-  form: type => Champ.full(type) ? 'FULL FELLOWSHIPS: TWELVE WARRIORS' : 'CHAMPION\'S TRIAL: ONE FROM EACH FELLOWSHIP',
+  full: type => type === 'relic' || type === 'escape' || type === 'last' || type === 'toc',
+  trials: ['treasure', 'key', 'hunt', 'escape', 'relic', 'last'],   // five of these, drawn anew each time, and the siege at the end
+  size: S => S.type === 'toc' ? 1 : S.type === 'last' ? S.size || 3 : 3,
+  // who of yours fights: everybody, or the one you chose and, in Doubles, the healthier of the other two
+  squad(R, S) { const n = Champ.size(S), k = R.champ.pick; return n === 3 ? [0, 1, 2] : [k, ...[0, 1, 2].filter(i => i !== k).sort((a, b) => R.hp[b] - R.hp[a])].slice(0, n); },
+  form: S => S.type === 'toc' ? 'ONE WARRIOR FROM EACH TIED FELLOWSHIP' : S.type === 'last' ? Champ.size(S) === 3 ? 'FELLOWSHIP WARFARE: TWELVE WARRIORS' : Champ.size(S) === 2 ? 'DOUBLES: TWO FROM EACH FELLOWSHIP' : 'CHAMPION\'S DUEL: ONE FROM EACH FELLOWSHIP' : Champ.full(S.type) ? 'FULL FELLOWSHIPS: TWELVE WARRIORS' : 'CHAMPION\'S TRIAL: ONE FROM EACH FELLOWSHIP',
   // a new championship: the rivals are chosen now and stay to the end; no curses, the rivals are the hazard
   begin(p) {
-    Expedition.begin(p); const F = p.fw, R = F.run; for (const s of R.route) s.mods = [];
+    Expedition.begin(p); const F = p.fw, R = F.run, draw = mrand.shuffle(Champ.trials.slice()); R.route.forEach((s, i) => { s.mods = []; if (i < R.route.length - 1) s.type = draw[i]; if (s.type === 'last') s.size = 1 + mrand.int(0, 2); });
     R.champ = { rivals: Teams.rivals(Fellow.party(p), 3, F.rivals).map(r => ({ id: r.id, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: [] };
     SaveManager.save();
   },
@@ -33,20 +37,20 @@ const Champ = {
   },
   // who finished where, and whether they achieved anything at all: [yours, rival, rival, rival]
   places() {
-    if (G.teams) return G.teams.map((t, i) => ({ place: t.place, ok: G.brk ? Breakout.scored(i) : t.pts > 0 }));
+    if (G.teams) return G.teams.map((t, i) => ({ place: t.place, ok: G.brk ? Breakout.scored(i) : G.lms ? true : t.pts > 0 }));
     const shared = G.rush ? G.rush.places : G.hunt ? G.hunt.places : null, L = G.ranking || G.players;
     const did = p => G.rush ? p.bank > 0 : G.hunt ? !!G.hunt.result && G.hunt.result.rows[p.id].total > 0 : G.siege ? !!G.bossDown && p.ms > 0 : G.seals ? !!p.escaped || p.seals > 0 : !!p.escaped || p.ms > 0 || p.freed > 0;
     return G.players.map(p => ({ place: shared ? shared[p.id] : L.indexOf(p) + 1, ok: !!did(p) }));
   },
   record(C, type, res) {
-    const table = type === 'siege' ? CHAMP.finale : CHAMP.points, row = { type, place: res.map(r => r.place), pts: res.map(r => r.ok ? table[r.place - 1] : 0) };
+    const table = type === 'toc' ? [0, 0, 0, 0] : type === 'siege' ? CHAMP.finale : CHAMP.points, row = { type, place: res.map(r => r.place), pts: res.map(r => r.ok ? table[r.place - 1] : 0) };
     C.log.push(row); return row;
   },
   total: (C, t) => C.log.reduce((a, r) => a + r.pts[t], 0),
   // the table, best first: points, then most firsts, most seconds, the better place in the latest trial, then trials finished ahead of one another
   table(C) {
     const n = (t, k) => C.log.filter(r => r.place[t] === k && r.pts[t]).length, last = t => { const r = C.log[C.log.length - 1]; return !r ? 0 : r.pts[t] ? r.place[t] : 5; }, ahead = (a, b) => C.log.reduce((s, r) => s + Math.sign(r.pts[a] - r.pts[b]), 0);
-    return [0, 1, 2, 3].sort((a, b) => Champ.total(C, b) - Champ.total(C, a) || n(b, 1) - n(a, 1) || n(b, 2) - n(a, 2) || last(a) - last(b) || ahead(b, a) || (a === 0 ? 1 : b === 0 ? -1 : a - b));
+    return [0, 1, 2, 3].sort((a, b) => (b === C.champion) - (a === C.champion) || Champ.total(C, b) - Champ.total(C, a) || n(b, 1) - n(a, 1) || n(b, 2) - n(a, 2) || last(a) - last(b) || ahead(b, a) || (a === 0 ? 1 : b === 0 ? -1 : a - b));
   },
   name: (C, t) => t ? C.rivals[t - 1].name : 'YOUR FELLOWSHIP',
   short: (C, t) => t ? C.rivals[t - 1].name.replace(/^THE /, '') : 'YOU',
@@ -81,20 +85,26 @@ const Champ = {
   },
   // shared with the twelve-warrior stages: tell how it stands, then move on
   after(p, rep, row) {
-    const R = p.fw.run, C = R.champ; rep.champ = { mine: row.pts[0], table: Champ.table(C).map(t => Champ.short(C, t) + ' ' + Champ.total(C, t)) };
-    R.stage++; if (R.stage >= Expedition.long(R)) { rep.champ.rank = Champ.table(C).indexOf(0) + 1; rep.champ.lord = !!C.lord; Expedition.close(false, rep); }
+    const R = p.fw.run, C = R.champ; if (R.route[R.stage].type === 'toc') C.champion = row.place.indexOf(1); rep.champ = { mine: row.pts[0], table: Champ.table(C).map(t => Champ.short(C, t) + ' ' + Champ.total(C, t)) };
+    R.stage++; if (R.stage >= Expedition.long(R) && Champ.tied(R)) rep.champ.tie = true; if (R.stage >= Expedition.long(R)) { rep.champ.rank = Champ.table(C).indexOf(0) + 1; rep.champ.lord = !!C.lord; Expedition.close(false, rep); }
     SaveManager.save();
+  },
+
+  // the lord beaten and level on points at the top with somebody: one more fight, for those who are level
+  tied(R) {
+    const C = R.champ; if (!C.lord || C.toc) return false; const best = Math.max(...[0, 1, 2, 3].map(t => Champ.total(C, t))), L = [0, 1, 2, 3].filter(t => Champ.total(C, t) === best);
+    if (L.length < 2 || !L.includes(0)) return false; C.toc = L; R.route.push({ type: 'toc', world: mrand.int(0, WORLDS.length - 1), seed: 1 + mrand.int(0, 999999), mods: [] }); return true;
   },
 
   // ---------- the road between two trials ----------
   // left and right: the buttons. up and down: who fights next
   pick(p, d) { const C = p.fw.run.champ; C.pick = (C.pick + d + 3) % 3; U.abandon = 0; sfx('menu'); },
   road(s, p, F, H) {
-    const R = F.run, C = R.champ, S = R.route[R.stage], O = OBJ[S.type], full = Champ.full(S.type), party = Fellow.party(p);
+    const R = F.run, C = R.champ, S = R.route[R.stage], O = OBJ[S.type], full = Champ.full(S.type), party = Fellow.party(p), squad = Champ.squad(R, S), choose = Champ.size(S) < 3 || !full;
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
     panel(12, 170, 300, 170, s); T2(WORLDS[S.world].name, 162, 180, s.gold, fitK(WORLDS[S.world].name, 280, 3), s.pal, 'c'); T2(O.name, 162, 212, s.l, fitK(O.name, 280, 2), s.pal, 'c');
-    wrap(Champ.form(S.type), 276).forEach((l, i) => T2(l, 162, 236 + i * 14, s.gold, 1, s.pal, 'c'));
-    wrap(S.type === 'relic' ? 'FOUR FELLOWSHIPS, THREE ALTARS. THE MOST DOMINION PLACES FIRST' : S.type === 'escape' ? 'TWO OF YOUR THREE ARE LOCKED UP. FREE THEM. ALL THREE MUST WALK OUT' : (MODES.find(m => m.id === Champ.MODE[S.type]) || O).desc || O.tip, 276).slice(0, 4).forEach((l, i) => T2(l, 162, 272 + i * 15, s.dim, 1, s.pal, 'c'));
+    wrap(Champ.form(S), 276).forEach((l, i) => T2(l, 162, 236 + i * 14, s.gold, 1, s.pal, 'c'));
+    wrap(S.type === 'toc' ? 'CHAMPIONSHIP TIED! SELECT YOUR WARRIOR. FULL HEALTH. ONE FINAL BATTLE' : S.type === 'last' ? 'ONE LIFE EACH. THE LAST FELLOWSHIP WITH A WARRIOR STANDING WINS' : S.type === 'relic' ? 'FOUR FELLOWSHIPS, THREE ALTARS. THE MOST DOMINION PLACES FIRST' : S.type === 'escape' ? 'TWO OF YOUR THREE ARE LOCKED UP. FREE THEM. ALL THREE MUST WALK OUT' : (MODES.find(m => m.id === Champ.MODE[S.type]) || O).desc || O.tip, 276).slice(0, 4).forEach((l, i) => T2(l, 162, 272 + i * 15, s.dim, 1, s.pal, 'c'));
     // the standings: every trial, then the sum
     panel(320, 170, 436, 170, s); T2('CHAMPIONSHIP', 332, 180, s.gold, 1, s.pal); for (let k = 0; k < 6; k++) T2(String(k + 1), 578 + k * 24, 180, k === R.stage ? s.l : s.dim, 1, s.pal, 'c'); T2('TOTAL', 744, 180, s.gold, 1, s.pal, 'r');
     Champ.table(C).forEach((t, i) => {
@@ -103,14 +113,14 @@ const Champ = {
       for (let k = 0; k < 6; k++) T2(C.log[k] ? String(C.log[k].pts[t]) : '-', 578 + k * 24, y + 11, C.log[k] && C.log[k].pts[t] ? s.l : s.dim, 1, s.pal, 'c'); T2(String(Champ.total(C, t)), 740, y + 7, s.gold, 2, s.pal, 'r');
     });
     party.forEach((cl, i) => {
-      const x = 12 + i * 250, fights = full || C.pick === i, hp = R.hp[i]; plate(x, 346, 244, 62, fights ? s.l : s.stone, fights ? s.lo : s.bg); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 32, 352, 46, PCOL[0]);
+      const x = 12 + i * 250, fights = full && !choose || (full ? squad.includes(i) : C.pick === i), hp = S.type === 'toc' ? 1 : R.hp[i]; plate(x, 346, 244, 62, fights ? s.l : s.stone, fights ? s.lo : s.bg); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 32, 352, 46, PCOL[0]);
       T2(cname(cl), x + 62, 353, s.l, fitK(cname(cl), 120, 2), s.pal); T2('LV ' + Fellow.entry(p, cl).level, x + 234, 355, s.dim, 1, s.pal, 'r'); T2(Math.round(Fellow.maxhp(p, cl) * hp) + ' / ' + Fellow.maxhp(p, cl) + ' HEALTH', x + 62, 372, hp > .5 ? s.dim : s.gold, 1, s.pal);
       T2(fights ? 'FIGHTS' : 'RESTS  +' + Math.round(CHAMP.rest * 100) + '%', x + 62, 388, fights ? s.gold : s.dim, 1, s.pal);
-      if (!full) hit(x, 346, 244, 62, () => { C.pick = i; U.abandon = 0; sfx('menu'); });
+      if (choose) hit(x, 346, 244, 62, () => { C.pick = i; U.abandon = 0; sfx('menu'); });
     });
     const bs = [['BEGIN THE TRIAL', 12, 330], ['SAVE AND REST', 350, 190], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 548, 208]], acts = HQD.road.acts(p);
     bs.forEach(([l, x, w], i) => { button(x, 414, w, 56, s, H.rb === i, l, '', fitK(l, w - 24, 3)); hit(x, 414, w, 56, () => { H.rb = i; acts[i](); }); });
-    T2(H.rb === 0 ? full ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : 'UP/DOWN OR TAP: CHOOSE WHO FIGHTS' : H.rb === 1 ? 'RETURN LATER, RIGHT HERE' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
-    return full ? 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK' : 'UP/DOWN: CHAMPION   LEFT/RIGHT: CHOOSE   A: GO';
+    T2(H.rb === 0 ? !choose ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : 'UP/DOWN OR TAP: CHOOSE WHO FIGHTS' : H.rb === 1 ? 'RETURN LATER, RIGHT HERE' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
+    return !choose ? 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK' : 'UP/DOWN: CHAMPION   LEFT/RIGHT: CHOOSE   A: GO';
   }
 };

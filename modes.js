@@ -149,7 +149,7 @@ function setupMode(G) { G.rules = RULES[G.mode]; if (!G.rules) return; G.ms = G.
 // ---------- what a mode draws on the floor and under the clock ----------
 function drawModeGround() {
   const pal = G.pal, on = Math.floor(G.time * 4) % 2;
-  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground(); if (G.jail) Jail.ground(); if (G.brk) Breakout.ground(); if (G.siege) Siege.ground(); if (G.royale) Royale.ground();
+  if (G.rush) Vaults.ground(); if (G.hunt) Hunter.ground(); if (G.jail) Jail.ground(); if (G.brk) Breakout.ground(); if (G.lms) Stand.ground(); if (G.siege) Siege.ground(); if (G.royale) Royale.ground();
   if (G.seals) Seals.ground();
   if (G.mode === 'last' && !G.stage && G.time / G.dur >= .72) { const [zx, zy] = arenaZone(), x0 = (23 - zx) * TS, y0 = (16 - zy) * TS, w = (zx * 2 + 1) * TS, h = (zy * 2 + 1) * TS, c = pal[on ? 2 : 1]; rectF(c, x0, y0, w, 3); rectF(c, x0, y0 + h - 3, w, 3); rectF(c, x0, y0, 3, h); rectF(c, x0 + w - 3, y0, 3, h); }
 }
@@ -158,6 +158,7 @@ function drawModeHUD() {
   if (G.hunt) { if (!G.stage || hudFull()) Hunter.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.siege) { if (!G.stage || hudFull()) Siege.hud(); return; }
   if (G.royale) { if (!G.stage || hudFull()) Royale.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
+  if (G.lms) { Stand.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.brk) { Breakout.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.jail) { if (!G.stage || hudFull()) Jail.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }
   if (G.rush) { if (!G.stage || hudFull()) Vaults.hud(G.players[G.follow !== undefined ? G.follow : G.me || 0]); return; }

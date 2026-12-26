@@ -154,7 +154,7 @@ function killPlayer(p, owner, kind) {
   if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
   if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
-  if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else if (G.brk) Breakout.captured(p, owner); else if (G.teams) Teams.fallen(p, owner); else p.respawnT = 4;
+  if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else if (G.lms) Stand.fallen(p, owner); else if (G.brk) Breakout.captured(p, owner); else if (G.teams) Teams.fallen(p, owner); else p.respawnT = 4;
 }
 // falling costs the larger half of your power; from rank 2 on, one rune lies where you fell for anyone to take
 function losePower(p) {
@@ -239,7 +239,7 @@ function collect(p, it) {
   if (t === 'range') { if (p.rangeB >= 2) { addScore(p, 30); return true; } p.rangeB++; sfx('pick'); floatText(p.x, p.y - 14, 'RANGE UP', 2); return true; }
   if (t === 'shieldrune') { p.sh = 8; sfx('pick'); floatText(p.x, p.y - 14, 'PROTECTED', 2); return true; }
   if (t === 'divine') { p.sh = 10; p.haste = 10; sfx('chest'); floatText(p.x, p.y - 14, 'DIVINE BLESSING', 2); return true; }
-  if (t === 'hourglass') { if (G.mode === 'last') { addScore(p, 20); return true; } Hour.taken(p, it); return true; }
+  if (t === 'hourglass') { if (G.mode === 'last' || G.lms) { addScore(p, 20); return true; } Hour.taken(p, it); return true; }
   if (t === 'key') { if (it.lockT > G.time) return false; if (G.brk && it.k === 'jail') return Breakout.take(p); if (p.key === 'gold' && it.k === 'mystic' && G.seals) { tileItem('key', tx(p), ty(p)).k = 'gold'; p.key = null; } if (p.key) return false; p.key = it.k; sfx('key'); if (it.k === 'mystic' && G.seals) Seals.taken(p); floatText(p.x, p.y - 14, (it.k === 'mystic' ? 'MYSTIC KEY' : it.k === 'jail' ? 'PRISON KEY' : 'GOLDEN KEY'), 2); return true; }
   if (t === 'cursed') { sfx('warn'); announce('IT WAS CURSED!', 2); for (let i = 0; i < 3; i++) spawnEnemy(mrand.pick(worldPop().p), tx(p) + mrand.int(-1, 1), ty(p) + mrand.int(-1, 1), false); p.slow = 4; return true; }
   if (t.startsWith('w:')) { const w = t.slice(2); sfx('pick'); giveEquip(p, w); floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true; }
@@ -632,7 +632,7 @@ function aiThink(p) {
   const x = tx(p), y = ty(p), pass = aiPass(p);
   if (G.coop && p.team === 0) return allyThink(p);
   if (!p.aw && aiFlee(p, pass)) return;
-  const B = bfs(x, y, pass, G.seals || G.rush || G.hunt || G.jail || G.brk || G.siege || G.royale ? 220 : 70);
+  const B = bfs(x, y, pass, G.seals || G.rush || G.hunt || G.jail || G.brk || G.lms || G.siege || G.royale ? 220 : 70);
   let best = null, bs = 0;
   const reach = (gx, gy) => B.dist[idx(gx, gy)];
   const consider = (gx, gy, val, d2) => { const d = reach(gx, gy); if (d < 0) return; const s = val / (d + 4) * (.8 + Math.random() * .4); if (s > bs) { bs = s; best = { x: gx, y: gy, d, kind: d2 }; } };
@@ -653,7 +653,7 @@ function aiThink(p) {
   for (const q of G.players) if (q !== p && q.alive && !q.escaped && !allied(p, q)) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (q.aw && !p.aw) continue;   // leave an awakened rival alone
     if (p.aw && !q.aw) consider(tx(q), ty(q), 320 * p.aiSkill, 'fight');   // hunt, whatever my health
     else if (!p.aw && (d < 140 || q.stones === 2) && p.hp >= 45) consider(tx(q), ty(q), (38 + (q.stones === 2 ? 70 : q.stones * 10)) * p.aiSkill, 'fight'); }
-  if (G.seals) Seals.ai(p, consider, B); else if (G.rush) Vaults.ai(p, consider, B); else if (G.jail) Jail.ai(p, consider, B); else if (G.brk) Breakout.ai(p, consider, B); else if (G.teams && G.royale) Royale.wish(p, consider); else if (G.rules && G.rules.ai) G.rules.ai(p, consider);
+  if (G.seals) Seals.ai(p, consider, B); else if (G.rush) Vaults.ai(p, consider, B); else if (G.jail) Jail.ai(p, consider, B); else if (G.brk) Breakout.ai(p, consider, B); else if (G.lms) Stand.ai(p, consider, B); else if (G.teams && G.royale) Royale.wish(p, consider); else if (G.rules && G.rules.ai) G.rules.ai(p, consider);
   p.aiGoal = best;
   p.aiPath = null;
   if (best) {
