@@ -72,20 +72,24 @@ function quickChange(k, h) {
   quickStore(); sfx('menu');
 }
 // Quick Match: warriors first (showcase.js), then the mode (modesel.js), then the fight
-function quickPick() { U.qNew = null; U.stage = 0; U.selFrom = 'title'; U.lineup = null; Showcase.open(); goScreen('select'); }
+function quickPick() { U.tally = null; U.qNew = null; U.stage = 0; U.selFrom = 'title'; U.lineup = null; Showcase.open(); goScreen('select'); }
 // start (or restart for the next round) a Quick Match with the chosen rules
-function startQuick(next) {
+// keep: the warriors and sides of the last fight, for a rematch. U.holdWorld: this world was asked for by name, so Random does not draw again
+function startQuick(next, keep) {
   if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === MODES.length ? mrand.shuffle(MODES.map(m => m.id)) : null, worlds: mrand.shuffle(WORLDS.map((w, i) => i)), roster: null, gain: [0, 0, 0, 0] };
+  if (keep) Object.assign(U.series, keep);
   const s = U.series, couch = U.couch, war = !!couch && quickFormat().id !== 'free';
   // several people on the couch: their warriors first, then computer warriors of other kinds
   if (couch && !s.roster) { const used = new Set(couch.map(h => h.cls)), rest = mrand.shuffle([...CLASSES.keys()].filter(c => !used.has(c))); s.roster = [0, 1, 2, 3].map(i => couch[i] ? { cls: couch[i].cls, cos: couch[i].cos } : { cls: rest[i], cos: mrand.int(0, 3) }); }
-  if (QUICK.rnd && !s.order) U.world = drawWorld();
+  if (QUICK.rnd && !s.order && !U.holdWorld) U.world = drawWorld();
+  U.holdWorld = false;
   quickStore(); startMatch(Object.assign({ quick: true, format: quickFormat().id, sides: s.sides, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.roster ? { roster: s.roster } : {}, war ? { heads: couch.map((h, k) => ({ cls: h.cls, cos: h.cos, pn: k + 1, slot: h.seat })), together: QUICK.together } : {}, s.order ? { mode: s.order[s.r - 1], world: s.worlds[s.r - 1] } : {}));
   if (G.teams) s.sides = G.lineup.map(q => Object.assign({}, q, { who: q.who.map(m => Object.assign({}, m)) })); if (!s.roster) s.roster = G.players.map(p => ({ cls: p.cls, cos: p.cos }));
   if (couch) Couch.seat(couch, !!G.teams);
 }
 function scoreRound() { // once, when the results appear
   const s = U.series; if (!s || !G.quick) return;
+  NextFight.count();
   // placing counts, not raw score. A failed objective pays nothing; Survival is one team, paid alike
   s.gain = [0, 0, 0, 0];
   if (G.teams) { if (!G.failed) G.teams.forEach((q, t) => { s.gain[t] = [5, 3, 2, 1][q.place - 1]; }); } else if (!G.failed) (G.ranking || []).forEach((p, i) => { s.gain[p.id] = G.mode === 'survival' ? 3 : G.rush && G.rush.places ? Vaults.points(p.id) : G.hunt && G.hunt.places ? Hunter.points(p.id) : [5, 3, 2, 1][i] || 0; });
@@ -111,6 +115,7 @@ function leaveResults() {
   if (G.champ) return stageOver();
   if (G.quest) U.screen = 'qsheet';
   else if (G.quick && U.series && !U.series.done) { U.series.r++; startQuick(true); return; }
+  else if (G.quick && !(typeof LAN !== 'undefined' && LAN.G === G)) NextFight.open();   // a linked match goes back to its lobby instead
   else { U.screen = G.quick ? 'quick' : 'title'; ModeSelect.open(); }
   U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('ok');
 }
