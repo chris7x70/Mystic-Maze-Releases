@@ -5,7 +5,7 @@
 const TILE_ORDER = ['key', 'rush', 'hunt', 'jail', 'relic', 'last', 'survival', 'siege'];
 const TILE_NAME = { key: ['MYSTIC', 'KEY'], rush: ['TREASURE', 'RUSH'], hunt: ['MONSTER', 'HUNTER'], jail: ['PRISON', 'BREAK'], relic: ['RELIC', 'ROYALE'], last: ['LAST MAN', 'STANDING'], survival: ['SURVIVAL'], siege: ['DUNGEON', 'SIEGE'] };
 // short words for this screen, so nothing shrinks or wraps
-const TILE_SAY = { hunt: 'HUNT BOUNTY. CATCH MYSTIC MONSTERS.' }, TEAM_SHORT = { free: 'NONE', duos: 'DUOS', duel: 'DUEL', triple: 'TRIPLE', royale: 'ROYALE' };
+const TILE_SAY = { hunt: 'HUNT BOUNTY. CATCH MYSTIC MONSTERS.' };
 const modeBests = () => { try { return JSON.parse(localStorage.getItem('mm_best')) || {}; } catch (e) { return {}; } };
 function keepBest(mode, score) { const b = modeBests(); if (!(score > (b[mode] || 0))) return; b[mode] = score; try { localStorage.setItem('mm_best', JSON.stringify(b)); } catch (e) { } }
 
@@ -13,11 +13,11 @@ const ModeSelect = (() => {
   let opt = 0;
   const tileOf = () => Math.max(0, TILE_ORDER.indexOf(MODES[U.mode].id));
   const choose = i => { U.mode = MODES.findIndex(m => m.id === TILE_ORDER[i]); quickStore(); };
-  const options = () => [...(teamPlay() && QUICK.rounds[QUICK.r] !== MODES.length ? ['TEAMS'] : []), 'CPU DIFFICULTY', 'ROUNDS', 'TIME LIMIT'];
-  const value = k => k === 'TEAMS' ? TEAM_SHORT[FORMATS[QUICK.f].id] : k === 'CPU DIFFICULTY' ? QUICK.diff[QUICK.d][0] : k === 'ROUNDS' ? QUICK.rounds[QUICK.r] === MODES.length ? 'ALL 8' : String(QUICK.rounds[QUICK.r]) : QUICK.time[QUICK.t] + ' MIN';
+  const options = () => ['CPU DIFFICULTY', 'ROUNDS', 'TIME LIMIT'];
+  const value = k => k === 'CPU DIFFICULTY' ? QUICK.diff[QUICK.d][0] : k === 'ROUNDS' ? QUICK.rounds[QUICK.r] === MODES.length ? 'ALL 8' : String(QUICK.rounds[QUICK.r]) : QUICK.time[QUICK.t] + ' MIN';
   function open() { QUICK.cur = tileOf(); opt = 0; }
   // Mayhem draws its own eight worlds; everything else asks where to fight
-  function fight() { quickStore(); if (QUICK.rounds[QUICK.r] === MODES.length) startQuick(); else { WorldSel.open(); sfx('ok'); } }
+  function fight() { quickStore(); if (QUICK.rounds[QUICK.r] === MODES.length) startQuick(); else if (teamPlay()) { TeamSel.open(); sfx('ok'); } else { WorldSel.open(); sfx('ok'); } }
   function back() { Showcase.open(U.lineup); U.screen = 'select'; sfx('menu'); }
   function random() { let i = mrand.int(0, 6); if (i >= tileOf()) i++; QUICK.cur = i; choose(i); sfx('pick'); }
 
@@ -120,7 +120,7 @@ const ModeSelect = (() => {
     const people = (U.couch || [0]).length, F = quickFormat(), best = modeBests()[m.id];
     fit(mayhem ? 'MAYHEM CHAMPIONSHIP' : m.name, 368, s.gold, 3);
     fit(mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME' : TILE_SAY[m.id] || m.desc, 398, s.l, 2);
-    fit(QUICK.time[QUICK.t] + ' MIN   ' + F.name + '   ' + people + (people > 1 ? ' PLAYERS' : ' PLAYER') + (F.id === 'free' && people < 4 ? ' + ' + (4 - people) + ' CPU' : '') + (mayhem ? '' : best ? '   YOUR BEST ' + best : ''), 424, s.dim, 2);
+    fit(QUICK.time[QUICK.t] + ' MIN   ' + (teamPlay() && !mayhem ? 'TEAM BATTLES   ' : F.name + '   ') + people + (people > 1 ? ' PLAYERS' : ' PLAYER') + (!teamPlay() && people < 4 ? ' + ' + (4 - people) + ' CPU' : '') + (mayhem ? '' : best ? '   YOUR BEST ' + best : ''), 424, s.dim, 2);
     const K = options(); opt = Math.min(opt, K.length - 1);
     const w = Math.floor((754 - (K.length - 1) * 4) / K.length);
     let x = 7;
@@ -134,7 +134,7 @@ const ModeSelect = (() => {
       hit(x, 454, w, 58, () => { QUICK.cur = 8; opt = i; quickChange(k, 1); });
       x += w + 4;
     });
-    hints(QUICK.cur === 8 ? 'A: CHANGE   LEFT/RIGHT: PICK   B: WARRIORS' : (mayhem ? 'A: FIGHT' : 'A: WORLD') + '   Y: RANDOM   DOWN: OPTIONS   B: WARRIORS', s, 522);
+    hints(QUICK.cur === 8 ? 'A: CHANGE   LEFT/RIGHT: PICK   B: WARRIORS' : (mayhem ? 'A: FIGHT' : teamPlay() ? 'A: TEAMS' : 'A: WORLD') + '   Y: RANDOM   DOWN: OPTIONS   B: WARRIORS', s, 522);
   }
   return { open, update, draw };
 })();

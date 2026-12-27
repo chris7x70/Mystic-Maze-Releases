@@ -20,7 +20,7 @@ const WorldSel = (() => {
     sfx('menu');
   }
   function fight() { QUICK.rnd = cur === RANDOM; if (cur < RANDOM) U.world = cur; quickStore(); startQuick(); }
-  function back() { quickStore(); ModeSelect.open(); U.screen = 'quick'; sfx('menu'); }
+  function back() { quickStore(); if (teamPlay()) TeamSel.open(); else { ModeSelect.open(); U.screen = 'quick'; } sfx('menu'); }
 
   function update() {
     if (Input.pressed('block') || Input.pressed('select')) return back();
@@ -89,7 +89,7 @@ const WorldSel = (() => {
     hit(VW - 150, 0, 150, 40, () => look(RANDOM)); T2('RANDOM', VW - 10, 14, s.l, 2, s.pal, 'r');
     for (let i = 0; i < N; i++) tile(i);
     preview(s);
-    hints('A: FIGHT   Y: RANDOM   B: MODES', s, 522);
+    hints('A: FIGHT   Y: RANDOM   B: ' + (teamPlay() ? 'TEAMS' : 'MODES'), s, 522);
   }
   return { open, update, draw };
 })();
