@@ -92,7 +92,28 @@ const SETS = [
   { id: 'court', n: 'GRAVE COURT', slots: ['helmet', 'armor', 'ring', 'relic'], piece: { helmet: 'HOOD', armor: 'MAIL', ring: 'SIGNET', relic: 'IDOL' }, two: [{ life: 2 }, [], 'KILLS HEAL 2 MORE'], four: [{}, [['ferry', 'all', { n: 2, part: .35 }], ['dmg', 'all', { v: .12, when: 'weak' }]], 'A KILL SENDS SPIRITS TO 2 FOES, 35%. +12% TO FOES BELOW 35%'] },
   { id: 'company', n: 'MERRY COMPANY', slots: ['armor', 'boots', 'amulet', 'relic'], piece: { armor: 'ROBE', boots: 'TREADS', amulet: 'PENDANT', relic: 'LANTERN' }, two: [{ hp: 20 }, [], '+1 HEART'], four: [{}, [['rally', '', .1], ['order', '', { r: 3, b: .1 }]], 'COMPANIONS NEAR YOU DEAL 10% MORE AND TAKE 10% LESS'] }
 ];
-const namedById = id => NAMED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
+// guarded by a rare sighting and found nowhere else: kept out of every chest, shop and test loadout
+const RARE_NAMED = [
+  N_('wild04', 'CHOIR GLASS', 'helmet', 4, 'SING THROUGH THE ARROWS', {}, [], ['SHOT: 6 GUARD BACK, EVERY 6 SECONDS']),
+  N_('wild05', 'LATCHROOT', 'gloves', 4, 'NOBODY LEAVES THE ORCHARD', {}, [], ['OPENING A CHEST ROOTS MONSTERS NEARBY']),
+  N_('wild08', 'VEIL OF EIGHT', 'amulet', 4, 'COUNT THE MOURNERS', {}, [], ['EVERY 8TH LANDED ATTACK GIVES 8 GUARD']),
+  N_('wild11', 'BEETLE SEAL', 'ring', 4, 'THE KINGS PAY IN SHELLS', {}, [], ['A GOLD COIN GIVES 5 GUARD']),
+  N_('wild16', 'FIRST FLIGHT', 'boots', 4, 'RUN BEFORE YOU HATCH', {}, [], ['ONCE A STAGE, BADLY HURT: 12% FASTER']),
+  N_('wild29', 'ECLIPSE BAND', 'ring', 4, 'LIGHT, TAKEN BACK', {}, [], ['LOW MANA: A LANDED ATTACK GIVES 2 MANA']),
+  N_('wild09', 'DRAGLINE', 'weapon', 4, 'COME HERE', {}, [], ['ROUND A CORNER, HIT, AND PULL A MONSTER IN']),
+  N_('wild17', 'BELFRY FILTER', 'helmet', 4, 'BREATHE THROUGH THE BELL', {}, [], ['POISON WEARS OFF 35% SOONER']),
+  N_('wild19', 'WALTZ SHOES', 'boots', 4, 'ONE TWO THREE', {}, [], ['3 CLOSE HITS: 8% FASTER FOR A MOMENT']),
+  N_('wild21', 'DEEP LIGHT', 'amulet', 4, 'SOMETHING LOOKS BACK', {}, [], ['HURT: NEARBY MONSTERS ARE MARKED']),
+  N_('wild24', 'BACK COVER', 'armor', 4, 'READ FROM BEHIND', {}, [], ['20% LESS FROM A BLOW IN THE BACK']),
+  N_('wild33', 'VACANT HAND', 'gloves', 4, 'HOLD NOTHING', {}, [], ['6% MORE DAMAGE WITH NO SECOND WEAPON']),
+  N_('wild01', "WIDOW'S APRON", 'armor', 4, 'COAL AND SILK', {}, [], ['A SECOND FIRE HIT WITHIN 3 SECONDS DOES HALF']),
+  N_('wild02', 'LUNG OF BRASS', 'relic', 4, 'BREATHE DEEP', {}, [], ['A CHARGED BLOW PUSHES A MONSTER 1 TILE FARTHER']),
+  N_('wild03', 'AFTERSTEP', 'boots', 4, 'TURN BEFORE THE MIRROR DOES', {}, [], ['TURN SHARPLY AFTER A RUN: 8% FASTER FOR A MOMENT']),
+  N_('wild14', 'UNION DUES', 'amulet', 4, 'THE SHIFT GETS PAID', {}, [], ['A KILL SOON AFTER A CHEST PAYS 3 GOLD']),
+  N_('wild32', 'PAINTED MANE', 'helmet', 4, 'BACK IN THE SADDLE', {}, [], ['PUSHED: 15% LESS MONSTER HARM FOR 2 SECONDS']),
+  N_('wild07', 'LAST PROCESSION', 'boots', 4, 'NOBODY WALKS THIS ROAD ALONE', {}, [], ['6% FASTER WHILE A FRIEND IS WITHIN 2 TILES'])
+];
+const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
 
 const Equip = {
   // how much of its strength an item of this level has

@@ -55,7 +55,7 @@ function guardPress(p, ctl, dt) {
   if (D.hold || p.stance) {
     if (down) {
       p.guardT = CFG.guardDelay;
-      if (D.hold && !p.aw) { p.shieldE -= D.hold * thrift(p) * (p.stance ? CFG.stanceCost : 1) * dt; if (p.shieldE <= 0) { p.shieldE = 0; p.gDry = 1; if (p.blocking) letGo(p); return false; } }   // spent, not broken: let go and wait
+      if (D.hold && !p.aw) { p.shieldE -= D.hold * thrift(p) * (p.stance ? CFG.stanceCost : 1) * dt; if (p.shieldE <= 0) { p.shieldE = 0; p.gDry = 1; if (p.blocking) letGo(p); if (!p.ai) { floatText(p.x, p.y - 12, 'GUARD SPENT', 2); sfx('nomana'); } return false; } }   // spent, not broken: let go and wait
       return true;
     }
     if (p.blocking) { p.noParry = .4; letGo(p); }

@@ -136,6 +136,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
     if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul); if (G.teams) d = Math.max(1, Math.round(d * (owner && owner.isPlayer ? TEAMS.duel : 1) / TEAMS.guard));
     if (env && t.envDr) d = Math.max(1, Math.round(d * (1 - t.envDr))); if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
+    if (t.rg) d = Rare.taken(t, d, env, owner, kind, sx, sy);
     if (G.royale && !G.stage) d = Math.max(1, Math.round(d / ROYALE.tough[G.teams ? 'war' : 'free']));
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
@@ -225,7 +226,7 @@ function collect(p, it) {
   const t = it.type;
   if (t === 'quest') return Adventure.pickup(p, it);
   if (p.tl && (t === 'gold' || t === 'gem')) Legends.treasure(p);
-  if (t === 'gold') { addScore(p, 10, !G.rush); p.stats.gold++; G.haul += 1; sfx('gold'); return true; }
+  if (t === 'gold') { if (p.rg) Rare.gold(p); addScore(p, 10, !G.rush); p.stats.gold++; G.haul += 1; sfx('gold'); return true; }
   if (t === 'gem') { addScore(p, 50, !G.rush); p.stats.gems++; G.haul += 3; sfx('gem'); return true; }
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
@@ -250,6 +251,7 @@ function PNAME(p) { return G.teams || G.champ ? CLASSES[p.cls].name : 'P' + (p.i
 function openChest(p, c) {
   if (p.tl && !(G.adv && c.state)) Legends.opened(p, c);
   if (G.adv) return Adventure.openChest(p, c);
+  if (p.rg) Rare.chest(p);
   c.state = 2; addScore(p, G.royale ? 25 : 250, !G.rush); p.stats.chests++; sfx('chest'); G.haul += 4; if (G.rush) Vaults.chest(p, c); Hour.chest(c); if (G.jail) Jail.chance(c.x * TS + 8, c.y * TS + 8, JAIL.keyChest); if (G.brk) Breakout.chance(c.x * TS + 8, c.y * TS + 8, BRK.chest); if (G.hunt) Hunter.spill(c.x * TS + 8, c.y * TS + 8, HUNT.chest); if (Royale.opened(c)) return;
   const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
   const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
@@ -315,7 +317,7 @@ function updatePlayer(p, dt) {
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
   p.mana = Math.min(100, p.mana + p.regen * dt);
   p.envCd = Math.max(0, p.envCd - dt); combatTimers(p, dt);
-  if (p.poison > 0) { p.poison -= dt; p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= G.teams ? 2 : 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
+  if (p.poison > 0) { p.poison -= dt / (p.rg && p.rg.has('wild17') ? .65 : 1); p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= G.teams ? 2 : 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt); }
   const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
   if (!p.ai) useHand(p, ctl);
@@ -775,6 +777,7 @@ function newGame(o) {
   if (sides) Teams.arcade(o);
   if (!o.stage && !o.adv && !o.bossFight && !o.lab && !o.quest && !o.plain) setupMode(G);
   if (o.champ) Champ.setup(G, o.champ);
+  if (typeof Rare !== 'undefined') Rare.setup(o.stage);
   return G;
 }
 function computeFields() {

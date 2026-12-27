@@ -141,6 +141,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   if (opt && opt.cap) { dmg = Math.round(dmg * (opt.mul || 1)); if (owner && owner.isPlayer && owner.cl.undead && UNDEAD[e.id]) dmg = Math.round(dmg * 1.25); dmg = Math.min(opt.cap, dmg); }   // gear and calling first, then the limit, then whatever the monster is made of
   else if (owner && owner.dmgMul) dmg = Math.round(dmg * owner.dmgMul);
   if (e.boss) dmg = bossDamage(e, dmg, owner, kind);
+  if (e.rare) { if (!owner || !owner.isPlayer) return false; dmg = Rare.soften(e, dmg, sx, sy); freeze = 0; if (owner.team === 0 && !owner.ai) e.human = true; }
   if (!many && (kind === 'fire' || kind === 'spike' || kind === 'vent')) e.hc[kind] = .5;
   let stunT = 0; if (kind === 'stun') { stunT = .6; kind = 'heavy'; }
   if (e.st === 'dormant') { e.st = 'move'; e.aware = true; }
@@ -167,6 +168,8 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
 function killEnemy(e, owner) {
   const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1);
   if (G.quest && owner && owner.isPlayer && owner.id === 0) QuestSession.onKill(e);
+  if (e.rare) return Rare.fallen(e, owner);
+  if (owner && owner.rg) Rare.wages(owner, e);
   if (G.royale && Royale.fallen(e, owner)) { G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 }); return; }
   if (G.rules && G.rules.kill) G.rules.kill(e, owner); if (G.legend && owner && owner.tl) Legends.felled(owner, e);
   if (owner && owner.isPlayer) { addScore(owner, e.pts, true); owner.stats.kills++; if (owner.cl.soul) owner.mana = Math.min(100, owner.mana + owner.cl.soul); }
@@ -256,6 +259,7 @@ function updateEnemy(e, dt) {
   e.flash = Math.max(0, e.flash - dt); e.cdA = Math.max(0, e.cdA - dt); e.cdC = Math.max(0, e.cdC - dt); for (const k in e.hc) e.hc[k] -= dt;
   e.ft += dt; if (e.ft > .25) { e.ft = 0; e.f ^= 1; }
   if (e.portal) return updatePortal(e, dt);
+  if (e.rare) return Rare.live(e, dt);
   if (e.boss) { e.cdB -= dt; if (e.shield > 0) e.shield = Math.max(0, e.shield - dt); }
   if (e.frz > 0) { e.frz -= dt; return; }
   if (e.stun > 0) { e.stun -= dt; return; }
@@ -360,6 +364,7 @@ function chooseStep(e) {
 // ---------- drawing ----------
 function drawEnemy(e) {
   if (e.portal) return drawPortal(e);
+  if (e.rare) return Rare.draw(e);
   if (e.boss) return drawBossEnemy(e); if (e.my !== undefined) return Hunter.drawPrey(e);
   const B = e.b, pal0 = G.pal, c = ctx; let pal = e.lord >= 0 ? [pal0[0], lordCol(e.lord), pal0[2]] : G.royale ? [pal0[0], '#77747c', pal0[2]] : pal0; if (e.lord >= 0) Royale.mark(e);
   if (e.flash > 0) pal = [pal0[2], pal0[0], pal0[1]]; else if (e.frz > 0) pal = [pal0[0], pal0[2], pal0[2]]; else if (e.st === 'dormant' && B.dormantRes) pal = [pal0[0], pal0[1], pal0[1]];

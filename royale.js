@@ -51,7 +51,7 @@ const Royale = {
   name: () => ALTARNAMES[G.worldIdx] || ALTARNAMES[0],
   // ---------- who belongs to whom ----------
   side: e => e.lord >= 0 ? G.coop || G.friendly ? 10 + G.players[e.lord].team : e.lord : -1,
-  feud: (e, o) => e !== o && Royale.side(e) !== Royale.side(o),
+  feud: (e, o) => e !== o && !e.rare && !o.rare && Royale.side(e) !== Royale.side(o),
   wild: () => G.enemies.reduce((n, e) => n + (e.lord >= 0 ? 0 : 1), 0),
   held(p) { let n = 0; for (const a of G.royale.altars) if (a.lord >= 0 && ours(p, a)) n++; return n; },
   asleep: () => G.royale.altars.filter(a => a.lord < 0),
@@ -199,7 +199,7 @@ const Royale = {
     let best = null, bs = 0; const at = (x, y) => B.dist[idx(x, y)], consider = (x, y, v, k) => { const d = at(x, y); if (d < 0) return; const s = v / (d + 4); if (s > bs) { bs = s; best = [x, y, k]; } };
     if (p.hp < p.maxhp * .6) for (const it of G.items) if (it.type === 'heart') consider(Math.floor(it.x / TS), Math.floor(it.y / TS), 900 * (1 - p.hp / p.maxhp), 'item');
     for (const it of G.items) if (it.type === 'power' && wantsRune(p, it)) consider(Math.floor(it.x / TS), Math.floor(it.y / TS), 90, 'item');
-    if (p.hp > p.maxhp * .15) { for (const e of G.enemies) if (!e.altar && !ours(p, e) && e.st !== 'dormant') { const d = at(tx(e), ty(e)); if (d >= 0 && d < 5) consider(tx(e), ty(e), 160, 'fight'); } for (const q of G.players) if (q.alive && !allied(p, q) && q !== p && !q.aw && !unseen(q)) { const d = at(tx(q), ty(q)); if (d >= 0 && d < 7) consider(tx(q), ty(q), 200, 'fight'); } }
+    if (p.hp > p.maxhp * .15) { for (const e of G.enemies) if (!e.altar && !(e.rare && p.team !== 0) && !ours(p, e) && e.st !== 'dormant') { const d = at(tx(e), ty(e)); if (d >= 0 && d < 5) consider(tx(e), ty(e), 160, 'fight'); } for (const q of G.players) if (q.alive && !allied(p, q) && q !== p && !q.aw && !unseen(q)) { const d = at(tx(q), ty(q)); if (d >= 0 && d < 7) consider(tx(q), ty(q), 200, 'fight'); } }
     Royale.wish(p, consider); return best;
   },
 

@@ -114,15 +114,15 @@ function strike(atk, e, sx, sy, amount) {
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
   if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
-  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = own && G.legend && (left === undefined || atk.full) ? Legends.power(own, atk, e) : 1; if (k > 1 && atk.full && left !== undefined) left = Math.round(left * k); if (k > 1 && !ab.cap) d = Math.round(d * k);
+  const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = (own && G.legend && (left === undefined || atk.full) ? Legends.power(own, atk, e) : 1) + (own && own.rg ? Rare.power(own, atk, e) : 0); if (k > 1 && atk.full && left !== undefined) left = Math.round(left * k); if (k > 1 && !ab.cap) d = Math.round(d * k);
   const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
-  G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl) Legends.landed(own, atk, e);
+  G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl) Legends.landed(own, atk, e); if (own && own.rg) Rare.main(own, atk, e);
   if (atk.U) atk.U.out.set(e, (atk.U.out.get(e) || 0) + Math.min(left, Math.max(1, Math.round(d * (atk.mul || 1)))));
   if (ab.rank >= 3 && ab.kit !== undefined && !atk.U) G.fx.push({ k: 'el', x: e.x, y: e.y, c: ab.kit, r: ab.rank, t: .35, d: .35 });   // its element, from rank 3
   if ((typeof DISP === 'undefined' || DISP.dnum !== 0) && d >= 1) G.fx.push({ k: 'text', x: e.x + (Math.random() - .5) * 8, y: e.y - 16, str: String(Math.round(d)), col: 2, t: .7 });   // damage numbers
   const dead = e.isPlayer ? (wasAlive && !e.alive) : G.enemies.indexOf(e) < 0;
-  if (!dead) { applyStatus(e, st); const kb = (ab.kb || 0) + (ab.kbM && ordinary(e) ? ab.kbM : 0); if (kb) knockback(e, sx, sy, kb); if (ab.aside && ordinary(e)) knockAside(atk, e); }
+  if (!dead) { applyStatus(e, st); const kb = (ab.kb || 0) + (ab.kbM && ordinary(e) ? ab.kbM : 0); if (kb) knockback(e, sx, sy, kb); if (own && own.rg && ab.cat === 'charged') Rare.charged(own, e, sx, sy); if (ab.aside && ordinary(e)) knockAside(atk, e); }
   else if (ab.drain && atk.healed < ab.drain && own.alive) { const h = Math.min(ab.drain - atk.healed, 10); atk.healed += h; own.hp = Math.min(own.maxhp, own.hp + h); floatText(own.x, own.y - 14, '+' + h, 2); }
   if (e.isPlayer && e.alive && (ab.cat === 'charged' || ab.cat === 'magic' && ab.ch)) dislodgeStone(e, own);
   if (ab.blade && e.dir >= 0 && e.dir < 4 && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) < 0) { // struck from behind: a spectral blade flies on to one more monster
@@ -157,9 +157,12 @@ function knockAside(atk, e) {   // out of the way of the shot, to whichever side
 }
 function knockback(e, sx, sy, tiles) {
   const dx = e.x - sx, dy = e.y - sy, hx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0, hy = hx ? 0 : Math.sign(dy);
+  if (e.rare) return;
   if (e.isPlayer) {
     if (e.aw || e.stance || (e.blocking && defOf(e).noKb)) return;
+    const ox = e.x, oy = e.y;
     for (let i = 0, n = Legends.push(e, tiles * 4); i < n; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
+    if (e.rg && (e.x !== ox || e.y !== oy)) Rare.shoved(e);
   } else if (e.b && e.sz < 2) {
     for (let i = 0; i < tiles; i++) { const x = e.ttx + hx, y = e.tty + hy; if (!monsterCanEnter(e, x, y)) break; e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; }
   }
@@ -358,7 +361,7 @@ const COMP = {
     }
     const land = frontTiles(p, 1 + (ab.tip || 0), false).tiles, more = ab.flank ? flankTiles(p) : []; hitArea(atk, land.concat(more), p.x - fx * 8, p.y - fy * 8);
     if (ab.tipM) { const far = frontTiles(p, 1 + ab.tipM, false).tiles; hitArea(atk, far, p.x - fx * 8, p.y - fy * 8, true); more.push(...far.slice(2)); } else if (ab.tip) more.push(...land.slice(2));
-    if (more.length) G.fx.push({ k: 'zone', tiles: more, t: .15 }); if (ab.rank) swingFx(p, p.weapons[p.wi], p.atkDur, 1 + Math.max(ab.tip || 0, ab.tipM || 0));
+    if (more.length) G.fx.push({ k: 'zone', tiles: more, t: .15 }); swingFx(p, p.weapons[p.wi], p.atkDur, 1 + Math.max(ab.tip || 0, ab.tipM || 0));
     p.safeX = tx(p) * TS + 8; p.safeY = ty(p) * TS + 8;
   },
   mines(p, ab, atk) {

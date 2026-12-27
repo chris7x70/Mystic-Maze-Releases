@@ -1,11 +1,12 @@
 'use strict';
 // ===== Collection: everything you have met and won. Warriors and costumes, monsters, records and the jukebox =====
 const Trove = (() => {
-  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX']];
+  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS']];
   const T = { view: 'hub', cur: 0, war: 0, cos: 0, rec: null };
   function open() { T.view = 'hub'; T.cur = 0; U.screen = 'trove'; sfx('page'); }
   function enter(i) {
     T.cur = i; const k = TILES[i][0];
+    if (k === 'rare') { T.rare = Rare.sightings(); T.view = 'rare'; T.page = 0; return sfx('ok'); }
     if (k === 'mon') return openMystics('trove');
     if (k === 'juke') return JB.open('trove');
     if (k === 'war') { T.war = U.sel; T.cos = U.cos; } else T.rec = gather();
@@ -24,8 +25,9 @@ const Trove = (() => {
     if (Input.pressed('block') || Input.pressed('select')) return back();
     if (T.view === 'hub') {
       let n = T.cur;
-      if (Input.pressed('left') || Input.pressed('right')) n = T.cur ^ 1;
-      if (Input.pressed('up') || Input.pressed('down')) n = T.cur ^ 2;
+      if ((Input.pressed('left') || Input.pressed('right')) && T.cur < 4) n = T.cur ^ 1;
+      if (Input.pressed('down')) n = T.cur === 4 ? 0 : Math.min(4, T.cur + 2);
+      if (Input.pressed('up')) n = T.cur === 4 ? 2 : T.cur < 2 ? 4 : T.cur - 2;
       if (n !== T.cur) { T.cur = n; sfx('menu'); }
       else if (Input.pressed('attack') || Input.pressed('start')) enter(T.cur);
     } else if (T.view === 'war') {
@@ -35,7 +37,8 @@ const Trove = (() => {
       if (Input.pressed('up') || Input.pressed('down')) n = n ^ 8;
       if (n !== T.war) { T.war = n; sfx('menu'); }
       if (Input.pressed('swap') || Input.pressed('attack')) dress((T.cos + 1) % 4);
-    } else if (Input.pressed('attack') || Input.pressed('start')) back();
+    } else if (T.view === 'rare' && (Input.pressed('left') || Input.pressed('right'))) turn(Input.pressed('left') ? -1 : 1);
+    else if (Input.pressed('attack') || Input.pressed('start')) back();
   }
   function dress(c) { T.cos = c; sfx('menu'); }
 
@@ -57,14 +60,15 @@ const Trove = (() => {
   function hub(s) {
     const sub = { war: '16 WARRIORS, 4 COSTUMES EACH', mon: found() + ' OF ' + species() + ' CAUGHT', rec: 'BEST SCORES AND TROPHIES', juke: 'EVERY WORLD\'S MUSIC' };
     banner('COLLECTION', 8, s, 4);
-    TILES.forEach(([k, label], i) => {
-      const x = 12 + (i % 2) * 376, y = 74 + (i >> 1) * 218, on = T.cur === i;
-      button(x, y, 368, 210, s, on, '');
-      ctx.save(); if (!on) ctx.globalAlpha = .55; art(k, x + 4, y + 8, s, on); ctx.restore();
-      T2(label, x + 184, y + 148, on ? s.l : s.dim, 4, s.pal, 'c');
-      fit(sub[k], x + 184, y + 184, on ? s.gold : s.dim, 2, 344, s.pal);
-      hit(x, y, 368, 210, () => enter(i));
+    TILES.slice(0, 4).forEach(([k, label], i) => {
+      const x = 12 + (i % 2) * 376, y = 68 + (i >> 1) * 182, on = T.cur === i;
+      button(x, y, 368, 176, s, on, '');
+      ctx.save(); if (!on) ctx.globalAlpha = .55; ctx.translate(x + 184, y + 6); ctx.scale(.8, .8); art(k, -180, 0, s, on); ctx.restore();
+      T2(label, x + 184, y + 122, on ? s.l : s.dim, 4, s.pal, 'c');
+      fit(sub[k], x + 184, y + 156, on ? s.gold : s.dim, 2, 344, s.pal);
+      hit(x, y, 368, 176, () => enter(i));
     });
+    { const on = T.cur === 4; button(12, 434, 744, 76, s, on, ''); T2('RARE SIGHTINGS', VW / 2, 446, on ? s.l : s.dim, 4, s.pal, 'c'); T2('SOME THINGS ARE NOT ON ANY LIST', VW / 2, 486, on ? s.gold : s.dim, 2, s.pal, 'c'); hit(12, 434, 744, 76, () => enter(4)); }
     hints('A: OPEN   B: MAIN MENU', s, 522);
   }
 
@@ -107,10 +111,29 @@ const Trove = (() => {
     hints('B: BACK', s, 522);
   }
 
+  const pages = () => Math.max(1, Math.ceil(Object.keys(T.rare || {}).length / 6));
+  function turn(by) { if (pages() > 1) { T.page = ((T.page || 0) + by + pages()) % pages(); sfx('menu'); } }
+  // only what you have seen with your own eyes: no names, no count, no empty slots before that
+  function sights(s) {
+    banner('RARE SIGHTINGS', 8, s, 3);
+    const L = Object.entries(T.rare || {});
+    if (!L.length) { plate(84, 160, 600, 180, s.stone, s.bg); T2('NOTHING YET', VW / 2, 214, s.l, 4, s.pal, 'c'); T2('SOMETHING IS OUT THERE', VW / 2, 270, s.dim, 2, s.pal, 'c'); }
+    const wide = L.length <= 3, h = wide ? 150 : 76, at = wide ? [14, 48, 74, 100, 124] : [5, 27, 43, 59];
+    L.slice((T.page || 0) * 6, (T.page || 0) * 6 + 6).forEach(([k, o], i) => {
+      const D = RARE[k], y = 62 + i * h, W = WORLDS[D.world], g = o.got || o.first, won = o.beaten ? gearById('u.' + D.gear + '.1.1') : null; plate(12, y, 744, h - 4, s.gold, s.bg);
+      fit(D.name, 36, y + at[0], s.l, wide ? 3 : 2, 420, s.pal, 'l'); fit(W.name, 732, y + at[0] + (wide ? 4 : 0), s.gold, 2, 290, s.pal, 'r');
+      fit(D.tell, 36, y + at[1], s.dim, wide ? 2 : 1, 696, s.pal, 'l'); fit(won ? won.name + ': ' + won.own[0] : D.hint, 36, y + at[2], s.l, wide ? 2 : 1, 696, s.pal, 'l');
+      fit('SEEN ' + o.seen + '   BEATEN ' + o.beaten + (o.beaten ? '   BEST ' + o.best + 'S   ' + D.wax + ' ' + o.wax : ''), 36, y + at[3], s.gold, wide ? 2 : 1, 696, s.pal, 'l');
+      if (wide) fit((o.got ? 'RECOVERED' : 'FIRST SEEN') + ' ON EXPEDITION NO. ' + g.exp + (o.got && o.got.names.length > 1 ? ' BY ' + o.got.names.join(' AND ') : ''), 36, y + at[4], s.dim, 1, 696, s.pal, 'l');
+    });
+    if (pages() > 1) { hit(0, 514, VW / 2, 40, () => turn(-1)); hit(VW / 2, 514, VW / 2, 40, () => turn(1)); }
+    hints(pages() > 1 ? '< >: PAGE ' + ((T.page || 0) + 1) + ' OF ' + pages() + '   B: BACK' : 'B: BACK', s, 522);
+  }
+
   function draw() {
     const s = shades(U.world);
     ctx.drawImage(backdrop(U.world), 0, 0);
-    ({ hub, war: warriors, rec: records })[T.view](s);
+    ({ hub, war: warriors, rec: records, rare: sights })[T.view](s);
     hit(0, 0, 130, 40, back); T2('< BACK', 10, 14, s.l, 2, s.pal);
   }
   return { open, update, draw, ratings: () => Showcase.ratings(), state: () => T };

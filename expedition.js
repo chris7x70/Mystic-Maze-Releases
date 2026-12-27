@@ -144,6 +144,7 @@ const Expedition = {
   tick(dt) {
     const S = G.stage, Q = G.goal, party = G.players.filter(p => p.team === 0), alive = party.filter(p => p.alive && !p.escaped);
     Expedition.care(dt, party, alive);
+    if (typeof Rare !== 'undefined') Rare.tick(dt);
     // a companion never walks off with the key: it passes to whoever you control
     if (!G.rush && !G.jail) for (const p of party) { const L = G.players[G.me]; if (p.key && p !== L && !p.friend && L.alive && !L.escaped && (!L.key || G.seals && p.key === 'mystic')) { const mine = L.key; L.key = p.key; p.key = mine || null; } }
     if (S.mods.includes('famine')) G.items = G.items.filter(i => i.type !== 'heart');
@@ -185,6 +186,7 @@ const Expedition = {
   finish(win, why) {
     if (G.over) return; G.over = true; G.endT = 0; G.stageWin = win; G.why = why || ''; if (G.hunt) { Hunter.rank(); Hunter.keep(); }   // caught is caught, even when the stage is lost
     G.winner = G.players[win ? G.me : 3]; G.ranking = G.players.slice(); sfx(win ? 'win' : 'die');
+    if (typeof Rare !== 'undefined') Rare.stageOver();
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
     const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : win && G.teams && G.place === 1 ? Math.round(plain * TEAMS.crown[0]) : 0), xp = Math.round(((G.stageXp || 0) + (win ? 40 + 15 * n : 0)) * (win && G.teams && G.place === 1 ? TEAMS.crown[1] : 1));
     const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) { rep.place = G.place; Teams.remember(F); }
