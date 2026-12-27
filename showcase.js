@@ -62,11 +62,12 @@ const Showcase = (() => {
   const fitTxt = (s, x, y, col, k, width, align) => { while (k > 1 && textW(s, k) > width) k--; return txt(s, x, y, col, k, align); };
   const taken = (cls, but) => S.P.some(p => p !== but && p.ready && p.cls === cls);
 
-  function open() { Couch.restore(); U.couch = null; S = { P: [{ seat: 0, cls: U.sel, cos: U.cos, ready: false, fx: 0 }], count: 0, hail: 0, t: 0 }; }
-  function leave() { S = null; U.screen = U.selFrom || 'quick'; sfx('menu'); }
+  // keep: the players who were here a moment ago, coming back from the mode screen
+  function open(keep) { Couch.restore(); U.couch = null; S = { P: (keep || [{ seat: 0, cls: U.sel, cos: U.cos }]).map(p => ({ seat: p.seat, cls: p.cls, cos: p.cos, ready: false, fx: 0 })), count: 0, hail: 0, t: 0 }; }
+  function leave() { S = null; U.screen = U.selFrom || 'title'; sfx('menu'); }
   function go() {
     const list = S.P.map(p => ({ seat: p.seat, cls: p.cls, cos: p.cos })); U.sel = list[0].cls; U.cos = list[0].cos;
-    U.couch = list.length > 1 ? list : null; S = null; startQuick();
+    U.couch = list.length > 1 ? list : null; U.lineup = list; S = null; quickStore(); ModeSelect.open(); U.screen = 'quick'; sfx('ok');
   }
   function pick(p, cls) { if (p.cls === cls) return; p.cls = cls; p.ready = false; p.fx = 0; if (!p.seat) U.sel = cls; sfx('menu'); }
   function dress(p, by) { p.cos = (p.cos + by + 4) % 4; if (!p.seat) U.cos = p.cos; sfx('menu'); }

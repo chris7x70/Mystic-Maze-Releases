@@ -4,7 +4,7 @@
 const QUICK = {
   diff: [['EASY', .25], ['NORMAL', null], ['HARD', 1.05]],   // null = the usual mix of CPU skill
   rounds: [1, 3, 5, 8], time: [3, 5, 8],
-  d: 1, r: 0, t: 1, f: 0, together: false, cur: 9
+  d: 1, r: 0, t: 1, f: 0, together: false, cur: 0   // cur: the mode screen's cursor
 };
 // Fellowships are offered only where the mode knows them; the all-in-one championship is for single warriors
 const teamPlay = () => TEAMMODES.includes(MODES[U.mode].id), quickFormat = () => teamPlay() && QUICK.rounds[QUICK.r] !== MODES.length ? FORMATS[QUICK.f] : FORMATS[0];
@@ -33,7 +33,7 @@ const onWebsite = () => location.protocol === 'https:' && !window.MMNative && !w
 const MENUS = {
   // one main menu: every way to play is one press from here
   title: { rows: () => [['QUEST MODE', hasSaves() ? 'CONTINUE OR BEGIN ANEW' : 'EMBARK ON AN ADVENTURE', () => { sfx('stir'); goScreen('questmenu'); }],
-    ['QUICK MATCH', 'STRAIGHT INTO THE MAZE', () => { QUICK.cur = 9; goScreen('quick'); }],
+    ['QUICK MATCH', 'STRAIGHT INTO THE MAZE', () => quickPick()],
     ['PLAY TOGETHER', 'BATTLE WITH FRIENDS', () => goScreen('play')],
     ['BOSS FIGHT', 'FACE ONE OF SEVENTEEN', () => openPage(bossMenuPage, () => { U.screen = 'title'; })],
     ['COLLECTION', 'THE MONSTERS YOU CAUGHT', () => openMystics('title')],
@@ -62,7 +62,6 @@ function updateMenu() {
 }
 
 // ---------- Quick Match ----------
-const quickRows = () => ['MODE', 'WORLD', ...(teamPlay() && QUICK.rounds[QUICK.r] !== MODES.length ? ['TEAMS'] : []), 'CPU DIFFICULTY', 'ROUNDS', 'TIME LIMIT', 'SELECT WARRIOR'];
 function quickChange(k, h) {
   if (k === 'MODE') U.mode = (U.mode + h + MODES.length) % MODES.length;
   else if (k === 'TEAMS') QUICK.f = (QUICK.f + h + FORMATS.length) % FORMATS.length;
@@ -72,15 +71,8 @@ function quickChange(k, h) {
   else if (k === 'TIME LIMIT') QUICK.t = (QUICK.t + h + 3) % 3;
   quickStore(); sfx('menu');
 }
-function quickPick() { U.qNew = null; U.stage = 0; U.selFrom = 'quick'; quickStore(); Showcase.open(); goScreen('select'); }
-function updateQuick() {
-  Couch.restore();
-  const R = quickRows(), last = R.length - 1; QUICK.cur = Math.min(QUICK.cur, last); const d = menuNav(); if (d) { QUICK.cur = (QUICK.cur + d + R.length) % R.length; sfx('menu'); }
-  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'title'; sfx('menu'); return; }
-  const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), go = Input.pressed('attack') || Input.pressed('start');
-  if (QUICK.cur === last) { if (go) quickPick(); }
-  else if (h || go) { const k = R[QUICK.cur]; quickChange(k, h || 1); QUICK.cur = Math.max(0, quickRows().indexOf(k)); }
-}
+// Quick Match: warriors first (showcase.js), then the mode (modesel.js), then the fight
+function quickPick() { U.qNew = null; U.stage = 0; U.selFrom = 'title'; U.lineup = null; Showcase.open(); goScreen('select'); }
 // start (or restart for the next round) a Quick Match with the chosen rules
 function startQuick(next) {
   if (!next) U.series = { n: QUICK.rounds[QUICK.r], r: 1, pts: [0, 0, 0, 0], done: false, order: QUICK.rounds[QUICK.r] === MODES.length ? mrand.shuffle(MODES.map(m => m.id)) : null, worlds: mrand.shuffle(WORLDS.map((w, i) => i)), roster: null, gain: [0, 0, 0, 0] };
@@ -98,6 +90,7 @@ function scoreRound() { // once, when the results appear
   if (G.teams) { if (!G.failed) G.teams.forEach((q, t) => { s.gain[t] = [5, 3, 2, 1][q.place - 1]; }); } else if (!G.failed) (G.ranking || []).forEach((p, i) => { s.gain[p.id] = G.mode === 'survival' ? 3 : G.rush && G.rush.places ? Vaults.points(p.id) : G.hunt && G.hunt.places ? Hunter.points(p.id) : [5, 3, 2, 1][i] || 0; });
   s.gain.forEach((g, i) => s.pts[i] = Math.round((s.pts[i] + g) * 10) / 10); s.gain = s.gain.map(g => Math.round(g * 10) / 10);
   s.done = s.r >= s.n;
+  if (!G.auto && !G.players[0].ai) keepBest(G.mode, G.players[0].score);
   if (s.done && s.n > 1 && !G.teams) s.record = saveRecord(s);
 }
 // championship records kept on this device (player 1)
@@ -117,7 +110,7 @@ function leaveResults() {
   if (G.champ) return stageOver();
   if (G.quest) U.screen = 'qsheet';
   else if (G.quick && U.series && !U.series.done) { U.series.r++; startQuick(true); return; }
-  else { U.screen = G.quick ? 'quick' : 'title'; QUICK.cur = 9; }
+  else { U.screen = G.quick ? 'quick' : 'title'; ModeSelect.open(); }
   U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('ok');
 }
 
