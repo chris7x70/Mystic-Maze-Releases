@@ -332,6 +332,7 @@ function drawPlayer(p) {
   const held = () => { if (!p.aw) return drawHeld(p); c.save(); c.translate(p.x, p.y); c.scale(1.35, 1.35); c.translate(-p.x, -p.y); drawHeld(p); c.restore(); };   // bigger weapons
   if (p.aw) { drawAfterimages(p, frame, f); drawAwakenBack(p); } else if (underGuard(p, 'quick')) drawAfterimages(p, frame, f); else p.trail = null;
   if (G.runes) { drawAscAura(p, false); drawGuard(p, false); }
+  if (G.runes) Maximum.glow(p, spr, X, Y, p.dir === 3);
   if (p.dir === 0) held();
   if (p.aw) { c.save(); c.translate(X + 8, Y + 16); c.scale(1.25, 1.25); blit(c, spr, -8, -16, p.dir === 3); c.restore(); } else blit(c, spr, X, Y, p.dir === 3);
   if (p.dir !== 0) held();

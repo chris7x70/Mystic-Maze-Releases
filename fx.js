@@ -187,6 +187,7 @@ const FX = (() => {
     }
     for (const p of G.players) if (p.alive && !p.escaped) {
       if (p.aw) { const pu = .85 + .15 * Math.sin(tm * 9); addL(p.x, p.y, 100 * pu, pal[2], 1 * flash + .2, V.S ? visPoly(p.x, p.y, 100) : null); }
+      else if (Maximum.full(p) && !Maximum.hidden(p)) { const pu = .9 + .1 * Math.sin(tm * 7); addL(p.x, p.y, 88 * pu, pal[2], 1, V.S ? visPoly(p.x, p.y, 88) : null); }   // a beacon rivals can see
       else if (!unseen(p) || p === G.players[G.me || 0]) { const r = powerOf(p), R = 46 + r * 5; addL(p.x, p.y, R, pal[2], .5 + r * .05, V.S ? visPoly(p.x, p.y, R) : null); }   // brighter with every rank
     }
     if (G.hunt) for (const e of G.enemies) if (e.my !== undefined && inView(e.x, e.y, 80)) { const r = SPECIES[e.my].rare, w = Math.sin(tm * (Hunter.ready(e) ? 8 : 3.2) + e.my * 1.3); addL(e.x, e.y, 50 + r * 12 + w * 6, pal[r > 1 ? 2 : 1], .55 + w * .12); }   // a wide breathing glow, soft enough that the creature itself stays clear

@@ -129,7 +129,9 @@ const Modern = (() => {
     for (const b of B) {
       const vis = shown(b, p, !game), held = [...owners.values()].some(v => v.key === b.id), s = S && S[b.id];
       b.c.style.display = vis ? 'block' : 'none'; if (!vis) continue;
-      const q = s && s.q || 0, key = [P.join(), held, b.c.width, s ? [s.sig, s.level, s.dim, q, b.id === 'alt' ? p.uses : ''].join() : 'x'].join();
+      // fully enhanced: the weapon buttons wear a second ring, which flashes white once the greatest blow is gathered
+      const mx = !!(p && (b.id === 'main' || b.id === 'alt') && Maximum.can(p)), lit = mx && p.charge >= Maximum.need(p) && (p.wi > 0) === (b.id === 'alt') ? 1 + Math.floor(G.time * 12) % 2 : 0;
+      const q = s && s.q || 0, key = [mx, lit, P.join(), held, b.c.width, s ? [s.sig, s.level, s.dim, q, b.id === 'alt' ? p.uses : ''].join() : 'x'].join();
       b.c.style.opacity = String(held && dyn ? Math.min(1, a + .45) : s && s.dim ? a * .7 : a); b.c.style.transform = held ? 'scale(.92)' : ''; b.c.style.pointerEvents = 'auto';
       if (key === b.key) continue; b.key = key;
       const g = b.c.getContext('2d'), w = b.c.width, n = w / 2, k = Math.max(2, Math.round(w / 32)); g.imageSmoothingEnabled = false; g.clearRect(0, 0, w, w);
@@ -140,6 +142,7 @@ const Modern = (() => {
       // mana or guard left round the lower rim; a charging blow lights the whole rim
       if (s && s.level !== undefined) ring(g, n, r - k * 2, P[2], k, 0, s.level);
       if (q) ring(g, n, r + k, '#FFFFFF', k + 1, 0, q);
+      if (mx) ring(g, n, r - k * 3, lit === 2 ? '#FFFFFF' : P[2], lit ? k + 2 : k, 0, 1);
       if (b.id === 'alt' && p && p.uses !== undefined) { const t = String(p.uses), c = textCanvas(t, P[2], k); g.fillStyle = P[0]; g.fillRect(n - c.width / 2 - 2, w - c.height - k * 3, c.width + 4, c.height + 2); g.drawImage(c, Math.round(n - c.width / 2), w - c.height - k * 3 + 1); }
     }
     // the stick: where the thumb is, or waiting at home

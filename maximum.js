@@ -102,7 +102,7 @@ const Maximum = (() => {
     atk.mul = 1; const S = extend(ultStage(p, U), p, aimOf(p));
     for (const [op, ...args] of M.beats) S[op](...args);
     G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }, { k: 'wv', x: p.x, y: p.y, r: 1, c: M.c, t: .35, d: .35 });
-    floatText(p.x, p.y - 18, M.n + '!', 2); sfx('ult'); G.shake = Math.max(G.shake, .2); if (!p.ai) Input.rumble(260, .9, .9);
+    floatText(p.x, p.y - 18, M.n + '!', 2); call(KITS[p.cls].name + ': ' + M.n + '!', 1.4); sfx('ult'); sfx(ULT_VOICE[M.c]); G.shake = Math.max(G.shake, .2); if (!p.ai) Input.rumble(260, .9, .9);
     if (w) { p.uses -= 2; if (p.uses <= 0) dropEquip(p, true); }
     return true;
   }
@@ -110,6 +110,25 @@ const Maximum = (() => {
   function spare(p) { if (p.mana > 100 - MAXI.runeMana || survival()) return false; p.mana = Math.min(100, p.mana + MAXI.runeMana); floatText(p.x, p.y - 14, '+' + MAXI.runeMana + ' MANA', 2); sfx('pick'); return true; }
 
   // ---------- what everyone can see ----------
+  // the state itself, mana or no mana: a rival has to know who has reached it
+  const full = p => !!(G.runes && p.alive && !p.aw && powerOf(p) >= CFG.power.max && !survival());
+  const hidden = p => unseen(p) && p !== G.players[G.follow !== undefined ? G.follow : G.me || 0];
+  function call(text, secs, over) { if (over || !G.banner || G.banner.max) G.banner = { text, t: secs, max: true }; }
+  const reached = p => { if (!survival()) call(KITS[p.cls].name + ' IS AT MAXIMUM POWER!', 2.4, true); };
+  // the warrior's own shape in flat colour, one for each sprite and colour
+  const shapes = new WeakMap();
+  function shape(spr, col) {
+    let m = shapes.get(spr); if (!m) shapes.set(spr, m = {});
+    if (!m[col]) { const k = document.createElement('canvas'); k.width = spr.width; k.height = spr.height; const g = k.getContext('2d'); g.drawImage(spr, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, k.width, k.height); m[col] = k; }
+    return m[col];
+  }
+  // drawn behind the warrior: a bright outline as the rare creatures of the hunt wear, and a ring turning on the floor
+  function glow(p, spr, X, Y, flip) {
+    if (!full(p) || hidden(p)) return; const pal = G.pal, beat = Math.floor(G.time * 8) % 2;
+    // a bright halo held off the body by a dark line, so the warrior still reads as a warrior
+    for (const [col, r] of [[pal[beat ? 2 : 1], beat ? 3 : 2], [pal[0], 1]]) { const edge = shape(spr, col); for (const [dx, dy] of [[-r, 0], [r, 0], [0, -r], [0, r], [1 - r, 1 - r], [r - 1, 1 - r], [1 - r, r - 1], [r - 1, r - 1]]) blit(ctx, edge, X + dx, Y + dy, flip); }
+    for (let k = 0; k < 14; k++) { const a = k * .4488 + G.time * 2.5; rectF(pal[k % 2 ? 2 : 1], Math.round(p.x + Math.cos(a) * 14) - 1, Math.round(p.y + 5 + Math.sin(a) * 6), 2, 2); }
+  }
   // fully enhanced: a crown of three points; gathering: motes drawn inward; ready: a flashing frame that says MAX
   function draw(p) {
     if (!fits(p)) return; const pal = G.pal, X = Math.round(p.x), Y = Math.round(p.y), beat = Math.floor(G.time * 6) % 2;
@@ -121,5 +140,5 @@ const Maximum = (() => {
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rectF(col, X + sx * R - (sx > 0 ? 4 : 0), Y - 2 + sy * R, 5, 2); rectF(col, X + sx * R, Y - 2 + sy * R - (sy > 0 ? 4 : 0), 2, 5); }
     const t = textCanvas('MAX', pal[2], 1), w = textW('MAX', 1); rectF(pal[0], X - w / 2 - 1, Y - 33, w + 2, 9); ctx.drawImage(t, Math.round(X - w / 2), Y - 32);
   }
-  return { move, fits, can, need, allowance, unleash, spare, draw, survival };
+  return { move, fits, can, need, allowance, unleash, spare, draw, survival, full, hidden, glow, reached };
 })();

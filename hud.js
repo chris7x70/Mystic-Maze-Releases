@@ -62,6 +62,7 @@ function hudBadge(p, x, y, pal) {
 function hudWeapon(p, i, x, y, s, pal, withUses) {
   const w = p.weapons[i]; hudBox(x, y, s, s, pal, p.wi === i);
   if (w === undefined) return;
+  if (p.wi === i && Maximum.can(p) && Math.floor(G.time * (p.charge >= Maximum.need(p) ? 16 : 4)) % 2) { rectF(pal[2], x - 2, y - 2, s + 4, 2); rectF(pal[2], x - 2, y + s, s + 4, 2); rectF(pal[2], x - 2, y, 2, s); rectF(pal[2], x + s, y, 2, s); }   // the socket that can let it loose
   const k = s >= 32 ? 2 : 1, ic = Spr.get('wicon', pal, { w });
   ctx.drawImage(ic, x + Math.floor((s - 16 * k) / 2), y + Math.floor((s - 16 * k) / 2) - (withUses ? 2 : 0), 16 * k, 16 * k);
   if (withUses && i > 0) T2(p.uses + ' USES', x + s / 2, y + s - 9, 2, 1, pal, 'c');

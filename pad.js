@@ -118,6 +118,8 @@
     paint('attack', pal, { cls, q: hand === 'attack' ? q : 0, pips: pips('attack') }, rc('attack'));
     set('alt', other ? WEAPONS[other].name + ' ' + p.uses : 'EMPTY', true);
     paint('alt', pal, { cls, q: hand === 'alt' ? q : 0, pips: pips('alt'), flip: cls >= 12, weapon: other ? Spr.get('wicon', pal, { w: other }) : null, w: other }, rc('alt'));
+    // fully enhanced: the weapon in hand is ringed, and flashes when the greatest blow is gathered
+    for (const n of ['attack', 'alt']) { const el = btn(n), can = hand === n && Maximum.can(p); if (el) { el.classList.toggle('maxed', can); el.classList.toggle('maxready', can && p.charge >= Maximum.need(p)); } }
     const magic = abilityFor(p, p.sCharge > .12 ? 'cmagic' : 'magic');
     set('swap', magic.n, true);
     paint('swap', pal, { cls, q: sq, level: sq > 0 ? undefined : p.mana / CFG.mana, dim: !!(magic.mp && p.mana < magic.mp) }, rc('swap'));

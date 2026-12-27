@@ -57,6 +57,10 @@
   #joy{position:absolute;left:0;right:0;bottom:0;height:62%;touch-action:none}
   #joyBase{position:absolute;left:calc(50% - 65px);bottom:calc(30% - 40px);width:130px;height:130px;border-radius:50%;border:3px solid var(--c2);pointer-events:none}
   #joyKnob{position:absolute;left:32px;top:32px;width:60px;height:60px;border-radius:50%;background:var(--c1);border:3px solid var(--c2)}
+  /* fully enhanced: the weapon button is ringed, and flashes when the greatest blow is gathered */
+  #touch .b.maxed, #touch #pr.painted .round.maxed{box-shadow:0 0 0 3px var(--c2), 0 0 14px 4px var(--c1)}
+  #touch .b.maxready, #touch #pr.painted .round.maxready{animation:maxready .16s steps(1) infinite}
+  @keyframes maxready{0%{box-shadow:0 0 0 4px #fff, 0 0 20px 8px var(--c2)}50%{box-shadow:0 0 0 4px var(--c2), 0 0 8px 2px var(--c1)}}
 </style>
 </head>
 <body>
