@@ -113,9 +113,10 @@ function strike(atk, e, sx, sy, amount) {
   atk.hit.add(e);
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
   if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
+  const pay = ab.cat !== 'charged' || atk.U ? 1 : e.isPlayer ? CHARGE.rival : ab.pay || CHARGE.weapon; if (pay !== 1) d = Math.round(d * pay);
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
   const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = (own && G.legend && (left === undefined || atk.full) ? Legends.power(own, atk, e) : 1) + (own && own.rg ? Rare.power(own, atk, e) : 0); if (k > 1 && atk.full && left !== undefined) left = Math.round(left * k); if (k > 1 && !ab.cap) d = Math.round(d * k);
-  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
+  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k * pay) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
   G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl) Legends.landed(own, atk, e); if (own && own.rg) Rare.main(own, atk, e);
   if (atk.U) atk.U.out.set(e, (atk.U.out.get(e) || 0) + Math.min(left, Math.max(1, Math.round(d * (atk.mul || 1)))));

@@ -203,6 +203,10 @@ const KITS = [
 ];
 
 const capFor = slot => CFG.awCap[slot] || CFG.directCap;
+// Charging slows you in the thick of it, so it has to pay: against monsters a charged blow is worth four taps of the same warrior.
+// Against rival warriors it gains far less, so nobody is felled from full health by two of them. A found weapon's charge takes `weapon`.
+const CHARGE = { taps: 4, weapon: 2.5, rival: 1.3 };
+for (const k of KITS) k.charged.pay = k.aCharged.pay = Math.max(1, Math.round(CHARGE.taps * k.normal.d / k.charged.d * 20) / 20);
 const SLOTCAT = { normal: 'normal', charged: 'charged', magic: 'magic', cmagic: 'magic', aNormal: 'normal', aCharged: 'charged', aMagic: 'magic', ult: 'ult' };
 
 // ---------- found equipment: limited uses, then the warrior's own attack returns ----------
