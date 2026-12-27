@@ -149,7 +149,7 @@ function drawKeep() {
   rectF(s.stone, 350, 332, 336, 14); rectF(s.hi, 350, 332, 336, 3); rectF(s.stone, 330, 346, 376, 18); rectF(s.hi, 330, 346, 376, 3);
   [[1, 384, 92], [0, 518, 112], [2, 652, 92]].forEach(([i, x, sz]) => { const cl = party[i]; rectF(s.d, x - sz / 2 + 6, 346 - 8, sz - 12, 6); warrior(KEEPPAL, cl, i ? 0 : p.cos, x, 346 - sz + 2, sz, PCOL[i]);
     const nm = cname(cl), w = 146; plate(x - w / 2, 372, w, 40, s.gold, s.d); T2(nm, x, 377, s.l, fitK(nm, w - 12, 2), s.pal, 'c'); T2('LV ' + Fellow.entry(p, cl).level, x, 396, s.gold, 1, s.pal, 'c'); hit(x - w / 2, 372 - sz, w, sz + 40, () => { H.f.slot = i; openHQ('fellowship'); }); });
-  panel(280, 430, 296, 78, s); T2('EXPEDITIONS COMPLETED ' + F.total.done, 428, 442, s.l, 1, s.pal, 'c'); T2('BEST SCORE ' + F.total.best, 428, 460, s.gold, 2, s.pal, 'c'); T2('RECRUITED ' + F.recruited.length + ' OF 15', 428, 484, s.dim, 1, s.pal, 'c');
+  panel(280, 430, 296, 78, s); T2('EXPEDITIONS ' + F.total.done + '   REALM SECRETS ' + (typeof Secrets !== 'undefined' ? Secrets.found(F) : 0) + ' OF 17', 428, 442, s.l, 1, s.pal, 'c'); T2('BEST SCORE ' + F.total.best, 428, 460, s.gold, 2, s.pal, 'c'); T2('RECRUITED ' + F.recruited.length + ' OF 15', 428, 484, s.dim, 1, s.pal, 'c');
   actBtn(s, 586, 434, 170, 70, 'EMBARK', true, () => { H.dash = DESTS.length - 1; openHQ('gate'); });
   hints('A: OPEN   B: BACK', s, 520);
 }

@@ -50,7 +50,7 @@ const RARECFG = { reveal: 1.2, stalk: .85, again: .85, strike: .2, rest: 2, long
 // worn things that are not monster finds. wards: [what must happen, seconds of rest, what it gives, how much]
 const WORN_FX = {
   hunger: 1, hollow: 1, leadstep: 1, tithe: 1, echoamulet: 1, knuckles: 1, unsun: 1, thornmail: ['held', 8, 'thorns', 8],
-  liongate: ['timed', 8, 'guard', 6], gale: ['evade', 7, 'speed'], runebound: ['held', 8, 'mana', 4], buckle: ['evade', 8, 'speed'], oxhide: ['held', 9, 'guard', 5],
+  cache09: ['held', 10, 'guard', 4], liongate: ['timed', 8, 'guard', 6], gale: ['evade', 7, 'speed'], runebound: ['held', 8, 'mana', 4], buckle: ['evade', 8, 'speed'], oxhide: ['held', 9, 'guard', 5],
   firstlight: ['cover', 9, 'guard', 6], ivoryward: ['bone', 9, 'mana', 4], mercury: ['convert', 8, 'mana', 3], barkmantle: ['bark', 9, 'chill'], powderbuckler: ['keg', 9, 'guard', 5],
   rimeplate: ['ice', 9, 'chill'], emberglass: ['burn', 8, 'mana', 3], smokeveil: ['evade', 9, 'speed'], granite: ['held', 9, 'guard', 5], prismirror: ['reflect', 8, 'mana', 4], obsidian: ['held', 9, 'guard', 5]
 };
@@ -338,11 +338,14 @@ const Rare = (() => {
     const hero = Expedition.hero; if (!hero || online()) return;
     for (const p of G.players) {
       if (p.team !== 0) continue;
-      if (p.kin === undefined) { p.kin = p.speed; p.kinRegen = p.regen; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && (RARE[q[1]] || WORN_FX[q[1]])).map(q => q[1])); p.rc = {}; }
+      if (p.kin === undefined) { p.kin = p.speed; p.kinRegen = p.regen; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && (RARE[q[1]] || WORN_FX[q[1]] || /^cache\d\d$/.test(q[1]))).map(q => q[1])); p.rc = {};
+        if (typeof MAX_NAMED !== 'undefined') p.myth = Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')[1]).find(k => MAX_NAMED[k]);
+        if (suit(p, 0) >= 2) p.res = (p.res || 0) + .06; }
       step(p);
       if (p.rg.has('wild28')) { const at = tx(p) + ',' + ty(p); if (p.rc.on !== at) { p.rc.on = at; p.rc.since = G.time; } }
       if (p.rg.has('hollow')) p.regen = p.kinRegen * .9;
-      if (['wild07', 'wild03', 'wild16', 'wild19', 'leadstep'].some(k => p.rg.has(k)) || [...p.rg].some(k => WORN_FX[k] && WORN_FX[k][2] === 'speed')) p.speed = p.kin * (p.rg.has('leadstep') ? .94 : 1) * (p.rc.ward > G.time ? 1.08 : 1) * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
+      watchOver(p);
+      if (['wild07', 'wild03', 'wild16', 'wild19', 'leadstep', 'cache02'].some(k => p.rg.has(k)) || suit(p, 2) >= 2 || [...p.rg].some(k => WORN_FX[k] && WORN_FX[k][2] === 'speed')) p.speed = p.kin * (p.rc.moss > G.time ? 1.08 : 1) * (suit(p, 2) >= 2 ? 1.03 : 1) * (p.rg.has('leadstep') ? .94 : 1) * (p.rc.ward > G.time ? 1.08 : 1) * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
     }
   }
   // which way the last whole tile went: the Reflection copies it, and Afterstep waits for a sharp turn after a run
@@ -361,6 +364,9 @@ const Rare = (() => {
   const monster = (env, owner) => !env && !(owner && (owner.isPlayer || owner.minion));
   function taken(p, d, env, owner, kind, sx, sy) {
     p.rc.clean = 0;
+    if (p.rg.has('cache03') && !p.rc.rear && monster(env, owner) && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) < 0) { p.rc.rear = true; d = Math.round(d * .7); }
+    if (kind === 'fire') { if (p.rg.has('cache07') && ready(p, 'scaleCd', 12)) d = Math.round(d * .75); if (suit(p, 1) >= 2) d = Math.round(d * .96); }
+    if (suit(p, 0) >= 4 && !p.rc.veiled && p.hp - d > 0 && p.hp - d < p.maxhp * .25) { p.rc.veiled = true; guard(p, 8); }
     // Glass Knuckles: an ordinary monster's melee lands harder
     if (p.rg.has('knuckles') && monster(env, owner) && owner && Math.hypot(p.x - sx, p.y - sy) < 1.6 * TS) d = Math.round(d * 1.1);
     if (p.rg.has('wild10') && !owner && kind === 'blast' && ready(p, 'fuseCd', 8)) d = Math.max(1, Math.round(d * .8));
@@ -397,18 +403,33 @@ const Rare = (() => {
   // Shift Cap: a broken crate, then a quicker charge
   // the price of the Crown: hearts give a fifth less
   const famine = p => p.rg && p.rg.has('hunger') ? .8 : 1;
-  function crate(p) { if (p.rg && p.rg.has('wild42') && ready(p, 'claimCd', 8)) p.mana = Math.min(100, p.mana + 3); if (p.rg && p.rg.has('wild13') && ready(p, 'shiftCd', 8)) p.rc.shift = G.time + 5; }
+  function crate(p) { if (p.rg) { if (p.rg.has('cache06')) mana(p, 'lensCd', 8, 2); if (p.rg.has('cache15') && !p.rc.coin) { p.rc.coin = true; keepGold(p, 5); } } if (p.rg && p.rg.has('wild42') && ready(p, 'claimCd', 8)) p.mana = Math.min(100, p.mana + 3); if (p.rg && p.rg.has('wild13') && ready(p, 'shiftCd', 8)) p.rc.shift = G.time + 5; }
   const charge = p => (p.rc && p.rc.shift > G.time && !p.aw ? .9 : 1) * (p.rg.has('unsun') && !p.aw ? 1.12 : 1);
+  // ---------- the gear of the seventeen secrets ----------
+  const suit = (p, i) => typeof SECRET_SETS === 'undefined' || !p.rg ? 0 : SECRET_SETS[i][1].filter(w => p.rg.has('cache' + String(w).padStart(2, '0'))).length;
+  const mana = (p, what, rest, n) => { if (ready(p, what, rest)) p.mana = Math.min(100, p.mana + n); };
+  const keepGold = (p, n) => { const hero = Expedition.hero; if (!hero) return; hero.fw.bank += n; hero.gold = hero.fw.bank; floatText(p.x, p.y - 22, '+' + n + ' GOLD', 2); };
+  // what has newly been laid on a warrior is shortened; and standing quite still is noticed
+  function watchOver(p) {
+    const C = p.rc;
+    if (p.rg.has('cache02')) { if (p.x === C.px && p.y === C.py) { if (C.stillAt === undefined) C.stillAt = G.time; } else { if (C.stillAt !== undefined && G.time - C.stillAt >= 1 && ready(p, 'mossCd', 10)) C.moss = G.time + 2; C.stillAt = undefined; } C.px = p.x; C.py = p.y; }
+    const cut = (k, was, part, once) => { const now = p[k] || 0; if (now > (C[was] || 0) + .001 && (!once || !C[once])) { p[k] = now - (now - (C[was] || 0)) * part; if (once) C[once] = true; } C[was] = p[k] || 0; };
+    if (p.rg.has('cache08')) cut('poison', 'pz', .15);
+    if (p.rg.has('cache01')) cut('chill', 'ch', .4, 'chilled');
+    if (p.rg.has('cache13')) cut('root', 'rt', .4, 'rooted');
+    if (p.rg.has('cache16')) cut('slow', 'sl', .5, 'slowed');
+  }
   // a ward answers a defense that really worked against a monster
   function did(p, how, by) {
     if (!p.rg || by && (by.isPlayer || by.minion)) return;
+    if (how === 'held') { if (p.rg.has('cache00') && ready(p, 'tongs', 8)) p.rc.temper = G.time + 4; if (suit(p, 1) >= 4 && ready(p, 'oath', 12)) p.rc.temper = G.time + 4; }
     for (const id of p.rg) {
       const W = WORN_FX[id]; if (!W || W[0] !== how || (W[2] === 'chill' && !by) || !ready(p, 'w_' + id, W[1])) continue;
       if (W[2] === 'guard') guard(p, W[3]); else if (W[2] === 'mana') p.mana = Math.min(100, p.mana + W[3]); else if (W[2] === 'speed') p.rc.ward = G.time + 1.2; else if (W[2] === 'chill') applyStatus(by, { chill: .5 });
       else if (W[2] === 'thorns') { if (!by || !G.enemies.includes(by) || Math.hypot(by.x - p.x, by.y - p.y) > 1.6 * TS) { p.rc['w_' + id] = 0; continue; } const atk = guardBlow(p, W[3]); atk.dm = atk.dr = W[3]; hitArea(atk, [[tx(by), ty(by)]], p.x, p.y); }
     }
   }
-  const mend = p => p.rg.has('thornmail') ? .88 : 1;
+  const mend = p => (p.rg.has('thornmail') ? .88 : 1) * (suit(p, 3) >= 2 ? 1.04 : 1);
   const tax = (p, ab) => p.rg.has('echoamulet') && ab.mp && (ab.cat === 'magic' || ab.cat === 'charged') ? 5 : 0;
   const crystal = p => p.rg.has('tithe') ? .8 : 1;
   function shoved(p) { if (p.rg.has('wild32') && !(p.rc.braceCd > G.time)) { p.rc.brace = G.time + 2; p.rc.braceCd = G.time + 8; } }
@@ -417,6 +438,8 @@ const Rare = (() => {
   function charged(p, e, sx, sy) { if (p.rg.has('wild02') && plainFoe(e) && !(p.rc.pushCd > G.time)) { p.rc.pushCd = G.time + 5; knockback(e, sx, sy, 1); } }
   // Union Dues: the first ordinary kill soon after a chest pays into the Keep, never into the score
   function chest(p) {
+    if (p.rg.has('cache04') && !p.rc.sextant) { p.rc.sextant = true; keepGold(p, 4); }
+    if (suit(p, 2) >= 4) mana(p, 'farCd4', 12, 4);
     if (p.rg.has('wild14')) p.rc.chest = G.time + RARECFG.chest;
     if (p.rg.has('wild05') && ready(p, 'rootCd', 12)) for (const e of G.enemies) if (plainFoe(e) && Math.hypot(e.x - p.x, e.y - p.y) <= 2 * TS && sightClear(tx(p), ty(p), tx(e), ty(e))) applyStatus(e, { root: 1 });
   }
@@ -446,6 +469,8 @@ const Rare = (() => {
       if (p.rg.has('wild15')) { if (atk.ab.cat === 'charged' && atk.ab.slot !== 'equip') p.rc.ember = G.time + 4; else if (atk.ab.cat === 'magic' && p.rc.ember > G.time && ready(p, 'emberCd', 8)) { p.rc.ember = 0; p.mana = Math.min(100, p.mana + 3); } }
     }
     if (!ownBlow(atk, e) || atk.cast || atk.hit.rareMain) return; atk.hit.rareMain = true;
+    if (p.rg.has('cache10')) { p.rc.tide = (p.rc.tide || 0) + 1; if (p.rc.tide % 8 === 0) mana(p, 'tideCd', 8, 2); }
+    if (p.rg.has('cache11') && atk.ab.cat === 'charged') mana(p, 'indexCd', 8, 2);
     if (p.rg.has('wild09') && !atk.ab.skill && p.rc.corner > G.time && !(p.rc.dragCd > G.time) && plainFoe(e) && e.hp > 0) {
       const dx = p.x - e.x, dy = p.y - e.y, d = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 3) : (dy >= 0 ? 2 : 0), a = tx(e) + DX[d], b = ty(e) + DY[d];
       if (Math.hypot(dx, dy) > TS && (a !== tx(p) || b !== ty(p))) { knockback(e, e.x - DX[d] * TS, e.y - DY[d] * TS, 1); p.rc.dragCd = G.time + 6; p.rc.corner = 0; }
@@ -458,7 +483,8 @@ const Rare = (() => {
   function power(p, atk, e) {
     // Crown of Hunger: heavier charged blows on any monster
     const foe = !e.isPlayer && !e.minion && !atk.U, heavy = foe && atk.ab.cat === 'charged' && atk.ab.slot !== 'equip';
-    const hunger = heavy ? (p.rg.has('hunger') ? .15 : 0) + (p.rg.has('unsun') ? .15 : 0) : 0;
+    const temper = heavy && p.rc.temper > G.time; if (temper) p.rc.temper = Math.min(p.rc.temper, G.time + .3);
+    const hunger = heavy ? (p.rg.has('hunger') ? .15 : 0) + (p.rg.has('unsun') ? .15 : 0) + (temper ? .08 : 0) : 0;
     if (atk.ab.cat === 'magic' && foe) { let m = p.rg.has('hollow') ? .12 : 0; if (p.rg.has('echoamulet') && p.mana < 50) m += .15; if (m) return m + (p.rg.has('wild41') && plainFoe(e) && !atk.ab.skill && e.chill > 0 ? .1 : 0); }
     // Glass Tongue: magic on the chilled
     if (atk.ab.cat === 'magic') return p.rg.has('wild41') && plainFoe(e) && !atk.U && !atk.ab.skill && atk.ab.slot !== 'equip' && e.chill > 0 ? .1 : 0;
@@ -480,6 +506,8 @@ const Rare = (() => {
     for (const e of G.enemies) if (plainFoe(e) && e.hp > 0 && see(tx(e), ty(e)) && Math.hypot(e.x - p.x, e.y - p.y) <= 4 * TS) { const x = Math.round(e.x), y = Math.round(e.y); for (const [c, w] of [[G.pal[0], 2], [G.pal[2], 1]]) { rectF(c, x - 7, y - 7, 5, w); rectF(c, x - 7, y - 7, w, 5); rectF(c, x + 3, y + 6, 5, w); rectF(c, x + 7, y + 2, w, 5); } }
   }
   function wages(p, e) {
+    if (p.alive && p.rg.has('cache05') && p.hp < p.maxhp * .3 && plainFoe(e) && ready(p, 'sandCd', 10)) p.hp = Math.min(p.maxhp, p.hp + 3);
+    if (p.alive && p.rg.has('cache14') && p.mana < 50 && plainFoe(e)) mana(p, 'dawnCd', 10, 4);
     // Briar Crown: the worst hurt friend close by
     if (p.rg.has('wild40') && p.alive && plainFoe(e) && !(p.rc.briarCd > G.time)) { const f = G.players.filter(q => q !== p && q.alive && !q.escaped && allied(p, q) && q.hp < q.maxhp && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS && sightClear(tx(p), ty(p), tx(q), ty(q))).sort((a, b) => a.hp / a.maxhp - b.hp / b.maxhp || a.id - b.id)[0]; if (f) { f.hp = Math.min(f.maxhp, f.hp + 3); p.rc.briarCd = G.time + 8; } }
     if (p.rg.has('wild20') && p.alive && p.hp < p.maxhp * .5 && plainFoe(e) && ready(p, 'cellarCd', 6)) p.hp = Math.min(p.maxhp, p.hp + 4);

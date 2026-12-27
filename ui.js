@@ -230,6 +230,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   for (const e of ents) e.slab ? Royale.drawDormant(G.royale.altars[e.slab - 1]) : e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.brig ? Breakout.cage(e.brig - 1) : e.cell ? Jail.cage(e.cell - 1) : e.man ? Jail.captive(e.man) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   { const f = G.players[G.follow !== undefined ? G.follow : G.me || 0]; if (f && f.rg) Rare.reveal(f, see); }
   if (G.surprise && typeof Surprise !== 'undefined') Surprise.draw();
+  if (G.secret && typeof Secrets !== 'undefined') Secrets.draw();
   // projectiles
   for (const q of G.projs) drawProj(q);
   // auto lock-on: brackets around the foe your next blow goes to; a pinned one gets a mark overhead as well

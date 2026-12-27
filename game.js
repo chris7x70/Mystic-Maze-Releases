@@ -376,7 +376,7 @@ function updatePlayer(p, dt) {
   } else p.anim = 0;
   combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap && !(G.coop && !p.ai)) cycleWeapon(p, ctl.swap);
-  if (G.hunt) Hunter.hand(p, ctl, canAct, dt); else if (canAct && ctl.interact) { if (!(G.surprise && typeof Surprise !== 'undefined' && Surprise.use(p))) interact(p); }
+  if (G.hunt) Hunter.hand(p, ctl, canAct, dt); else if (canAct && ctl.interact) { if (!(G.surprise && typeof Surprise !== 'undefined' && Surprise.use(p)) && !(G.secret && Secrets.use(p))) interact(p); }
   if (p.opening && p.opening.c.seal !== undefined) Seals.turning(p); if (p.opening && p.opening.c.cell !== undefined) Jail.turning(p); if (p.opening && p.opening.c.brk !== undefined) Breakout.turning(p);
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { const c = p.opening.c; p.opening = null; if (c.seal !== undefined) Seals.turned(p, c.seal); else if (c.cell !== undefined) Jail.turned(p, c.cell); else if (c.brk !== undefined) Breakout.turned(p, c.brk); else openChest(p, c); } }
   // tile interactions
@@ -780,6 +780,7 @@ function newGame(o) {
   if (o.champ) Champ.setup(G, o.champ);
   if (typeof Rare !== 'undefined') Rare.setup(o.stage);
   if (typeof Surprise !== 'undefined') Surprise.setup();
+  if (typeof Secrets !== 'undefined') Secrets.setup(o.stage);
   return G;
 }
 function computeFields() {
@@ -792,6 +793,7 @@ function updateGame(dt) {
   if (G.stop > 0) { G.stop -= dt; return; }
   G.time += dt;
   if (G.surprise && typeof Surprise !== 'undefined') Surprise.tick(dt);
+  if (G.secret && typeof Secrets !== 'undefined') Secrets.tick(dt);
   const left = G.dur + G.bonusTime - G.time;
   if (left > 0 && left <= 10 && Math.ceil(left) !== Math.ceil(left + dt)) sfx('timer');      // the last ten seconds tick
   G.dfT -= dt; if (G.dfT <= 0) { G.dfT = .25; computeFields(); }

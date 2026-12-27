@@ -180,7 +180,9 @@ const MARKET_NAMED = [
   N_('market_harvest', 'HARVEST BAND', 'ring', 4, 'EVERY FALLEN FOE LEAVES A SEED', { life: 1.2 }, [['kill', '', { mana: 4 }]], ['A KILL GIVES 4 MANA']),
   N_('market_banner', 'BANNER OF THE THREE', 'amulet', 4, 'THE LAST ONE STANDS WITH TWO', { hp: 10 }, [['rally', '', .07]], ['COMPANIONS NEAR YOU DEAL 7% MORE'], undefined, { share: .2 })
 ];
-const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id) || MARKET_NAMED.find(u => u.id === id) || CURSED.find(u => u.id === id) || WARDS.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
+// named things added by later files (the Keep's secrets)
+const EXTRA_NAMED = [];
+const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id) || MARKET_NAMED.find(u => u.id === id) || CURSED.find(u => u.id === id) || WARDS.find(u => u.id === id) || EXTRA_NAMED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
 
 // ---------- the Mystic Forge: spare plain gear becomes material, and one small inscription for the gear you keep ----------
 const MATNAME = { iron: 'IRON SHARDS', thread: 'WOVEN THREAD', glass: 'RUNEGLASS' };
@@ -252,7 +254,7 @@ const Equip = {
   one: { steady: v => 'PUSHED ' + PCT(v) + ' LESS', reflect: v => PCT(v) + ' OF BLOCKED SHOTS FLY BACK', heart: v => 'HEARTS HEAL ' + v + ' MORE', share: v => 'COMPANIONS GET ' + PCT(v) + ' OF YOUR HEARTS', revive: v => 'REVIVE COMPANIONS ' + PCT(v) + ' FASTER' },
   // every line of an item, the special ones first
   lines(g) {
-    if (!g.fresh) return Object.entries(g.fx).map(([k, v]) => FXNAME[k](v)); const out = g.own.slice(), told = g.own.length && NAMED.concat(MARKET_NAMED).some(u => u.n === g.name) ? namedById(g.id.split('.')[1]).K.length : 0;
+    if (!g.fresh) return Object.entries(g.fx).map(([k, v]) => FXNAME[k](v)); const out = g.own.slice(), told = g.own.length && NAMED.concat(MARKET_NAMED, EXTRA_NAMED).some(u => u.n === g.name) ? namedById(g.id.split('.')[1]).K.length : 0;
     for (const k in g.fx) out.push(FXNAME[k](g.fx[k])); g.K.slice(told).forEach(q => { const t = Equip.say(q); if (t) out.push(t); }); for (const k in g.one) if (Equip.one[k]) out.push(Equip.one[k](g.one[k])); return out;
   },
   text: g => Equip.lines(g).join(', '),

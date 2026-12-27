@@ -69,11 +69,13 @@ const MAX_WEAPON = {
 const Maximum = (() => {
   const survival = () => G.mode === 'survival' || !!(G.stage && OBJ[G.stage.type].family === 'survival');
   const weapon = p => p.wi > 0 && p.weapons[p.wi] && EQUIP[p.weapons[p.wi]] ? p.weapons[p.wi] : null;
-  const move = p => { const w = weapon(p); return w ? MAX_WEAPON[w] : MAX_WARRIOR[p.cls]; };
+  // a worn named weapon brings a signature of its own in place of the warrior's
+  const named = p => p.myth && typeof MAX_NAMED !== 'undefined' && MAX_NAMED[p.myth];
+  const move = p => { const w = weapon(p); return w ? MAX_WEAPON[w] : named(p) || MAX_WARRIOR[p.cls]; };
   // fully enhanced, standing as an ordinary mortal, and able to pay for it
   const fits = p => !!(G.runes && !p.aw && powerOf(p) >= CFG.power.max && !survival() && move(p));
   // a Legendary find wants two uses left and six quiet seconds
-  const ready = p => { const w = weapon(p); return !w || !EQUIP[w].rare || p.uses >= 2 && !(p.sigAt > G.time); };
+  const ready = p => { const w = weapon(p); return !w ? !(named(p) && p.mythAt > G.time) : !EQUIP[w].rare || p.uses >= 2 && !(p.sigAt > G.time); };
   const can = p => fits(p) && p.mana >= move(p).mp && ready(p);
   const need = p => chargeTime(p, 'attack') + MAXI.extra;
   function allowance(p) {
@@ -123,6 +125,7 @@ const Maximum = (() => {
     for (const [op, ...args] of M.beats) S[op](...args);
     G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }, { k: 'wv', x: p.x, y: p.y, r: 1, c: M.c, t: .35, d: .35 });
     floatText(p.x, p.y - 18, M.n + '!', 2); call(KITS[p.cls].name + ': ' + M.n + '!', 1.4); sfx('ult'); sfx(ULT_VOICE[M.c]); G.shake = Math.max(G.shake, .2); if (!p.ai) Input.rumble(260, .9, .9);
+    if (!w && named(p)) p.mythAt = G.time + named(p).rest;
     if (w) { if (EQUIP[w].rare) p.sigAt = G.time + 6; p.uses -= 2; if (p.uses <= 0) dropEquip(p, true); }
     return true;
   }
