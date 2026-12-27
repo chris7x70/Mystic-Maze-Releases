@@ -35,7 +35,7 @@ const MENUS = {
   // five commands (front.js draws them; left and right on ARCADE choose between fighting, linked devices and a boss)
   title: { rows: () => [['ARCADE', 'PICK WARRIORS AND PLAY', () => Front.arcadeRow()],
     ['QUEST', hasSaves() ? 'CONTINUE OR BEGIN ANEW' : 'EMBARK ON AN ADVENTURE', () => { sfx('stir'); goScreen('questmenu'); }],
-    ['COLLECTION', 'THE MONSTERS YOU CAUGHT', () => openMystics('title')],
+    ['COLLECTION', 'WARRIORS, MONSTERS, RECORDS, MUSIC', () => Trove.open()],
     ['SETTINGS', 'DISPLAY, SOUND, CONTROLS', () => { U.setCur = 0; U.setCat = -1; U.upd.info = null; goScreen('settings'); }],
     ['QUIT GAME', 'LEAVE MYSTIC MAZE', () => goScreen('quit')]] },
   questmenu: { name: 'QUEST MODE BETA', back: 'title', rows: () => { const go = [['NEW QUEST', 'CREATE A NEW WARRIOR', newQuest],

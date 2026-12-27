@@ -240,5 +240,5 @@ const Showcase = (() => {
       plate(64, 150, VW - 128, 56, s.l, s.red); txt('A NEW CHALLENGER APPROACHES!', VW / 2, 168, s.l, 3, 'c');
     } else if (S.count > 0 && n > 1) { plate(VW / 2 - 100, 150, 200, 66, s.l, s.red); txt('GET READY', VW / 2, 160, s.l, 2, 'c'); txt(String(Math.ceil(S.count)), VW / 2, 186, s.l, 3, 'c'); }
   }
-  return { open, update, draw, state: () => S };
+  return { open, update, draw, ratings, state: () => S };
 })();

@@ -15,8 +15,8 @@ const JB = (() => {
   const MOODS = ['', '_adv', '_dc'], MNAME = { '': 'CAFFEINATED', _adv: 'ADVENTURE', _dc: 'DECAF' };
   const idOf = e => e.id + (MSE.songs[e.id + st.mood] ? st.mood : '');
   const title = e => { const id = idOf(e); const s = MSE.songs[id]; return (s && s.title || e.id).replace(/ \(Decaf\)$/, ''); };
-  function open() { if (!st.list) st.list = build(); st.mood = { decaf: '_dc', adventure: '_adv' }[MSE.S.mood] || ''; U.screen = 'jukebox'; sfx('ok'); const c = MSE.current(); if (st.play < 0 && c) { MSE.stop(); } st.play = -1; MSE.onEnd = () => next(1); }
-  function close() { MSE.onEnd = null; MSE.setWorld('default'); MSE.stop(); st.play = -1; U.screen = 'settings'; sfx('menu'); }
+  function open(from) { st.from = from || 'settings'; if (!st.list) st.list = build(); st.mood = { decaf: '_dc', adventure: '_adv' }[MSE.S.mood] || ''; U.screen = 'jukebox'; sfx('ok'); const c = MSE.current(); if (st.play < 0 && c) { MSE.stop(); } st.play = -1; MSE.onEnd = () => next(1); }
+  function close() { MSE.onEnd = null; MSE.setWorld('default'); MSE.stop(); st.play = -1; U.screen = st.from; sfx('menu'); }
   function play(i) {
     const e = st.list[i]; if (!e) return; st.cur = i; st.play = i; MSE.ctx(); MSE.setWorld('default'); MSE.stop();
     const id = idOf(e); MSE.start(id); st.t0 = performance.now() / 1000; MSE.onEnd = () => next(1);

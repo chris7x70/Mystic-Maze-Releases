@@ -799,6 +799,7 @@ function updateUI(dt) {
   if (MENUS[U.screen]) { updateMenu();
   } else if (U.screen === 'next') { NextFight.update();
   } else if (U.screen === 'world') { WorldSel.update();
+  } else if (U.screen === 'trove') { Trove.update();
   } else if (U.screen === 'quick') { updateQuick();
   } else if (U.screen === 'quest') { updateQuest();
   } else if (U.screen === 'qsheet') { updateQSheet();
@@ -845,7 +846,7 @@ function render() {
   applyHudLayout(); ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
-    case 'title': case 'questmenu': case 'play': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'world': WorldSel.draw(); break; case 'next': NextFight.draw(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
+    case 'title': case 'questmenu': case 'play': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'world': WorldSel.draw(); break; case 'trove': Trove.draw(); break; case 'next': NextFight.draw(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
     case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
   for (const h of HITS) h.scr = U.screen;
