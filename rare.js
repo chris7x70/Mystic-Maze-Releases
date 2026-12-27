@@ -271,6 +271,7 @@ const Rare = (() => {
 
   // one step of the creature itself (monsters.js hands it over)
   function live(e, dt) {
+    if (e.rare === 'event') return Surprise.live(e, dt);
     if (e.rare === 'cage') { e.flash = Math.max(0, e.flash - dt); return; }
     if (e.saw < 0 || e.age < RARECFG.reveal) return;          // the tell: it stands, and is only a shape
     if (e.rare !== 'wild07') return prowl(e, dt);
@@ -285,6 +286,7 @@ const Rare = (() => {
 
   // the core always takes half; while the lid is up it takes it all, and from behind, half as much again
   function soften(e, dmg, sx, sy) {
+    if (e.rare === 'event') return Surprise.soften(e, dmg);
     if (e.rare === 'cage') return dmg;
     if (e.rare !== 'wild07') { const guarded = e.rare === 'wild26' && sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) > 0; return Math.max(1, Math.round(dmg * (e.state === 'open' && !guarded ? 1.5 : RARE[e.rare].apex ? .25 : .5))); }
     const up = e.state !== 'walk', behind = sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) < 0;
@@ -293,6 +295,7 @@ const Rare = (() => {
   }
 
   function fallen(e) {
+    if (e.rare === 'event') return Surprise.fallen(e);
     if (e.rare === 'cage') { const t = e.tree; t.cage = null; t.human = t.human || e.human; t.steps = []; expose(t); t.t = 2; sfx('hammer'); floatText(t.x, t.y - 18, t.rare === 'wild27' ? 'UNRAVELLED!' : 'PINNED!', 2); return; }
     const S = G.rare; if (!S || S.e !== e) return; S.done = true; S.e = null; clearCage(e);
     G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .6 }, { k: 'ring', x: e.x, y: e.y, t: .5 });
@@ -499,6 +502,7 @@ const Rare = (() => {
 
   // ---------- its picture: 24 wide, in the world's own inks ----------
   function draw(e) {
+    if (e.rare === 'event') return Surprise.drawFoe(e);
     const pal = G.pal, X = Math.round(e.x), Y = Math.round(e.y), side = e.dir === 0 || e.dir === 2, walking = e.state === 'walk' && e.age >= 1.2, step = walking ? Math.floor(G.time * 6) % 2 : 0;
     if (e.saw >= 0 && e.age > 1.2 + stay(e) - 5 && Math.floor(G.time * 10) % 2) return;
     if (e.rare === 'cage') return cageArt(e, pal, X, Y);
