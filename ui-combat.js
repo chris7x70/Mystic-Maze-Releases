@@ -134,42 +134,56 @@ function drawLab() {
 }
 
 // ---------- pre-match screen: who is in the ring ----------
-const VS_TIME = 2.6, VS_WAR = 6, VS_SKIP = .5;
+const VS_TIME = 2.6, VS_WAR = 6, VS_SKIP = .5, VS_CRY = .6;   // the last moments shout FIGHT
 function startVersus() { U.screen = 'versus'; U.vsT = 0; }
 function updateVersus(dt) {
-  U.vsT += dt;
+  const before = U.vsT, cry = (G.teams ? VS_WAR : VS_TIME) - VS_CRY; U.vsT += dt;
+  if (before < cry && U.vsT >= cry) sfx('rush');
   const any = Input.pressed('attack') || Input.pressed('start');
   if (U.vsT >= (G.teams ? VS_WAR : VS_TIME) || (U.vsT > VS_SKIP && any)) { U.screen = 'game'; return; }
   if (Input.pressed('block') && U.vsT > VS_SKIP) { U.screen = 'game'; }
 }
+// the world's own arena: bricks, a floor to stand on and two torches
+function vsArena(s, pal, floor) {
+  ctx.drawImage(backdrop(G.worldIdx), 0, 0);
+  for (let x = 44, i = 0; x < VW - 44; x += 40, i++) ctx.drawImage(Spr.get('floor', pal, { v: i % 4 }), x, floor, Math.min(40, VW - 44 - x), 40);
+  rectF(s.gold, 44, floor, VW - 88, 3); rectF(s.lo, 44, floor + 40, VW - 88, 5);
+  torch(70, 60, s, 0, 1.2); torch(VW - 70, 60, s, 1, 1.2);
+}
 function drawVersus() {
-  const pal = G.pal, t = U.vsT, quest = G.stage && !G.adv ? OBJ[G.stage.type] : null, mode = quest ? { name: quest.name, desc: quest.tip } : MODES.find(m => m.id === G.mode) || MODES[0], who = quest ? G.players.slice(0, 3) : G.players;
-  rectF(pal[0], 0, 0, VW, VH);
-  for (let i = 0; i < 70; i++) { const x = (i * 97 + Math.floor(t * 12 * (1 + i % 3))) % VW, y = (i * 53) % VH; rectF(pal[1], x, y, 2, 2); }   // drifting embers
-  rectF(pal[1], 0, 96, VW, 2); rectF(pal[1], 0, VH - 96, VW, 2);
-  if (G.quick && U.series && U.series.n > 1) T2('ROUND ' + U.series.r + ' OF ' + U.series.n, VW / 2, 16, 1, 2, pal, 'c');
-  T2(G.champ ? mode.name + ': CHAMPION\'S TRIAL' : mode.name, VW / 2, 44, 2, G.champ ? 2 : 3, pal, 'c');
-  T2(WORLDS[G.worldIdx].name, VW / 2, 76, 1, 2, pal, 'c');
-  if (G.teams) Teams.versus(t); const cw = 168, gap = 12, x0 = (VW - (cw * who.length + gap * (who.length - 1))) / 2, y0 = 148, ch = 240;
+  const pal = G.pal, s = shades(G.worldIdx), t = U.vsT, quest = G.stage && !G.adv ? OBJ[G.stage.type] : null, mode = quest ? { name: quest.name, desc: quest.tip } : MODES.find(m => m.id === G.mode) || MODES[0], who = quest ? G.players.slice(0, 3) : G.players;
+  const still = Realms.still(), fit = (text, x, y, col, k, w) => { while (k > 1 && textW(text, k) > w) k--; T2(text, x, y, col, k, pal, 'c'); };
+  vsArena(s, pal, G.teams ? 424 : 296);
+  if (G.teams) rectF(s.bg, 126, 154, VW - 252, 270);
+  banner(G.champ ? mode.name + ": CHAMPION'S TRIAL" : mode.name, 8, s, G.champ ? 2 : 4);
+  fit(WORLDS[G.worldIdx].name + (G.quick && U.series && U.series.n > 1 ? '   ROUND ' + U.series.r + ' OF ' + U.series.n : ''), VW / 2, 68, s.gold, 3, 560);
+  if (G.teams) Teams.versus(t);
+  const cw = 168, gap = 12, x0 = (VW - (cw * who.length + gap * (who.length - 1))) / 2;
   if (!G.teams) who.forEach((p, i) => {
-    const e = Math.min(1, Math.max(0, (t - .12 - i * .16) / .35)), k = 1 - (1 - e) * (1 - e);
-    if (e <= 0) return;
-    const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), me = !G.tv && p.id === (G.me || 0);
-    ctx.globalAlpha = k;
-    rectF(me ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6);
-    rectF(colOf(p), x + 3, y + 3, cw - 6, 22);
-    const tag = me ? 'YOU' : p.band ? p.band.replace(/^THE /, '') : quest ? 'COMPANION' : p.ai ? 'CPU' : 'P' + (p.id + 1); T2(tag, x + cw / 2, y + 8, 0, textW(tag, 2) > cw - 8 ? 1 : 2, pal, 'c');
-    rectF(pal[1], x + 30, y + 36, cw - 60, cw - 60);
-    const bob = Math.floor(t * 3) % 2;
-    ctx.drawImage(Spr.get('warrior', [pal[0], colOf(p), pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: bob }), x + 36, y + 42 - bob * 2, cw - 72, cw - 72);
+    // the warriors run in from both sides and turn to face the hall
+    const e = still ? 1 : clamp((t - .1 - i * .12) / .45, 0, 1); if (e <= 0) return;
+    const left = i < who.length / 2, home = x0 + i * (cw + gap) + cw / 2, cx = Math.round(home + (left ? -1 : 1) * (1 - e) * (1 - e) * 420), running = e < 1, me = !G.tv && p.id === (G.me || 0), col = colOf(p);
+    const bob = Math.floor(t * (running ? 10 : 3)) % 2, size = 144;
+    rectF(s.bg, cx - 50, 300, 100, 10); rectF(col, cx - 56, 312, 112, 8);
+    ctx.drawImage(Spr.get('warrior', [pal[0], col, pal[2]], { cls: p.cls, cos: p.cos || 0, dir: running ? left ? 3 : 1 : 2, frame: bob }), cx - size / 2, 306 - size - (running ? bob * 4 : 0), size, size);
+    if (e < 1) return;
+    plate(home - cw / 2, 344, cw, 112, me ? s.l : s.stone, s.bg);
+    rectF(col, home - cw / 2 + 8, 350, cw - 16, 22);
+    const tag = me ? 'YOU' : p.band ? p.band.replace(/^THE /, '') : quest ? 'COMPANION' : p.ai ? 'CPU' : 'P' + (p.id + 1); T2(tag, home, 354, 0, textW(tag, 2) > cw - 20 ? 1 : 2, pal, 'c');
     const kit = KITS[p.cls];
-    T2(kit.name, x + cw / 2, y + 156, 2, 2, pal, 'c');
-    T2(kit.def.n, x + cw / 2, y + 182, 1, 1, pal, 'c');
-    T2('AWAKENS AS', x + cw / 2, y + 202, 1, 1, pal, 'c');
-    T2(kit.form, x + cw / 2, y + 214, 2, 1, pal, 'c');
-    ctx.globalAlpha = 1;
+    fit(kit.name, home, 380, s.l, 2, cw - 8);
+    fit(kit.def.n, home, 404, s.dim, 2, cw - 8);
+    T2('AWAKENS AS', home, 426, s.dim, 1, pal, 'c');
+    fit(kit.form, home, 438, s.gold, 2, cw - 8);
   });
-  T2(G.lms ? 'ONE LIFE EACH. THE LAST FELLOWSHIP STANDING PLACES FIRST' : G.brk ? 'ALL THREE MUST WALK OUT. FIRST FELLOWSHIP HOME PLACES FIRST' : G.championship ? 'THE MOST DOMINION PLACES FIRST' : mode.desc, VW / 2, VH - (G.championship ? 62 : 80), 1, G.brk || G.lms ? 1 : 2, pal, 'c');
-  T2('SEED ' + (G.seed || ''), 24, VH - 24, 1, 1, pal);
-  if (t > VS_SKIP) T2('PRESS ANY BUTTON', VW - 24, VH - 24, 1, Math.floor(t * 3) % 2 ? 1 : 2, pal, 'r');
+  const line = G.lms ? 'ONE LIFE EACH. THE LAST FELLOWSHIP STANDING PLACES FIRST' : G.brk ? 'ALL THREE MUST WALK OUT. FIRST FELLOWSHIP HOME PLACES FIRST' : G.championship ? 'THE MOST DOMINION PLACES FIRST' : mode.desc;
+  plate(48, 468, VW - 96, 36, s.stone, s.bg); fit(line, VW / 2, 479, s.l, 2, VW - 124);
+  T2('SEED ' + (G.seed || ''), 52, VH - 22, s.dim, 1, pal);
+  if (t > VS_SKIP) T2('PRESS ANY BUTTON', VW - 52, VH - 26, Math.floor(t * 3) % 2 ? s.l : s.dim, 2, pal, 'r');
+  const cry = t - ((G.teams ? VS_WAR : VS_TIME) - VS_CRY);
+  if (cry >= 0) {
+    const e = still ? 1 : clamp(cry / .15, 0, 1), y = 148 - Math.round((1 - e) * 60);
+    plate(VW / 2 - 190, y - 14, 380, 92, s.gold, s.bg);
+    T2('FIGHT!', VW / 2 + 5, y + 5, s.lo, 9, pal, 'c'); T2('FIGHT!', VW / 2, y, Math.floor(t * 12) % 2 && !still ? s.gold : s.l, 9, pal, 'c');
+  }
 }
