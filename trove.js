@@ -1,7 +1,7 @@
 'use strict';
 // ===== Collection: everything you have met and won. Warriors and costumes, monsters, records and the jukebox =====
 const Trove = (() => {
-  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS']];
+  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS'], ['arms', 'LEGENDARY ARMS']];
   const T = { view: 'hub', cur: 0, war: 0, cos: 0, rec: null };
   function open() { T.view = 'hub'; T.cur = 0; U.screen = 'trove'; sfx('page'); }
   function enter(i) {
@@ -9,7 +9,7 @@ const Trove = (() => {
     if (k === 'rare') { T.rare = Rare.sightings(); T.view = 'rare'; T.page = 0; return sfx('ok'); }
     if (k === 'mon') return openMystics('trove');
     if (k === 'juke') return JB.open('trove');
-    if (k === 'war') { T.war = U.sel; T.cos = U.cos; } else T.rec = gather();
+    if (k === 'arms') { T.arms = arms(); T.war = U.sel; } else if (k === 'war') { T.war = U.sel; T.cos = U.cos; } else T.rec = gather();
     T.view = k; sfx('ok');
   }
   function back() { sfx('menu'); if (T.view === 'hub') U.screen = 'title'; else T.view = 'hub'; }
@@ -25,18 +25,18 @@ const Trove = (() => {
     if (Input.pressed('block') || Input.pressed('select')) return back();
     if (T.view === 'hub') {
       let n = T.cur;
-      if ((Input.pressed('left') || Input.pressed('right')) && T.cur < 4) n = T.cur ^ 1;
-      if (Input.pressed('down')) n = T.cur === 4 ? 0 : Math.min(4, T.cur + 2);
-      if (Input.pressed('up')) n = T.cur === 4 ? 2 : T.cur < 2 ? 4 : T.cur - 2;
+      if (Input.pressed('left') || Input.pressed('right')) n = T.cur ^ 1;
+      if (Input.pressed('down')) n = (T.cur + 2) % 6;
+      if (Input.pressed('up')) n = (T.cur + 4) % 6;
       if (n !== T.cur) { T.cur = n; sfx('menu'); }
       else if (Input.pressed('attack') || Input.pressed('start')) enter(T.cur);
-    } else if (T.view === 'war') {
+    } else if (T.view === 'war' || T.view === 'arms') {
       let n = T.war;
       if (Input.pressed('left')) n = (n & 8) + (n + 7) % 8;
       if (Input.pressed('right')) n = (n & 8) + (n + 1) % 8;
       if (Input.pressed('up') || Input.pressed('down')) n = n ^ 8;
       if (n !== T.war) { T.war = n; sfx('menu'); }
-      if (Input.pressed('swap') || Input.pressed('attack')) dress((T.cos + 1) % 4);
+      if (T.view === 'war' && (Input.pressed('swap') || Input.pressed('attack'))) dress((T.cos + 1) % 4);
     } else if (T.view === 'rare' && (Input.pressed('left') || Input.pressed('right'))) turn(Input.pressed('left') ? -1 : 1);
     else if (Input.pressed('attack') || Input.pressed('start')) back();
   }
@@ -68,7 +68,9 @@ const Trove = (() => {
       fit(sub[k], x + 184, y + 156, on ? s.gold : s.dim, 2, 344, s.pal);
       hit(x, y, 368, 176, () => enter(i));
     });
-    { const on = T.cur === 4; button(12, 434, 744, 76, s, on, ''); T2('RARE SIGHTINGS', VW / 2, 446, on ? s.l : s.dim, 4, s.pal, 'c'); T2('SOME THINGS ARE NOT ON ANY LIST', VW / 2, 486, on ? s.gold : s.dim, 2, s.pal, 'c'); hit(12, 434, 744, 76, () => enter(4)); }
+    [[4, 'SOME THINGS ARE ON NO LIST'], [5, 'ONE WEAPON FOR EVERY WARRIOR']].forEach(([n, line]) => {
+      const x = 12 + (n - 4) * 376, on = T.cur === n; button(x, 434, 368, 76, s, on, ''); fit(TILES[n][1], x + 184, 446, on ? s.l : s.dim, 4, 344, s.pal); fit(line, x + 184, 486, on ? s.gold : s.dim, 2, 344, s.pal); hit(x, 434, 368, 76, () => enter(n));
+    });
     hints('A: OPEN   B: MAIN MENU', s, 522);
   }
 
@@ -111,6 +113,35 @@ const Trove = (() => {
     hints('B: BACK', s, 522);
   }
 
+  // ---------- the sixteen class legends: only looks at the campaign saves, never writes ----------
+  // which of them this device holds now, in any saved campaign: worn or in the vault
+  function arms() {
+    const out = {};
+    const look = (id, how) => { const g = gearById(id); if (!g || g.slot !== 'weapon' || g.only === undefined || !NAMED.some(u => u.id === id.split('.')[1])) return; const had = out[g.only]; if (!had || g.lv > had.g.lv || g.lv === had.g.lv && how > had.how) out[g.only] = { g, how }; };
+    for (const i of [0, 1, 2]) { const p = Characters.get(i), F = p && p.fw; if (!F) continue; for (const id of F.inv || []) look(id, 0); for (const m of Object.values(F.roster || {})) if (m.gear && m.gear.weapon) look(m.gear.weapon, 1); }
+    return out;
+  }
+  function armory(s) {
+    const c = T.war, L = T.arms || (T.arms = arms()), n = Object.keys(L).length, f = Math.floor(U.menuT * 3) % 2;
+    banner('LEGENDARY ARMS', 0, s, 3);
+    for (let i = 0; i < 16; i++) {
+      const x = 12 + (i % 8) * 93, y = 46 + (i >> 3) * 80, on = T.war === i, got = !!L[i];
+      plate(x, y, 90, 76, on ? s.l : got ? s.gold : s.stone, on ? s.lo : s.bg);
+      if (got) man(i, 0, x + 13, y + 6, 64, PCOL[0], on ? f : 0, s.pal); else man(i, 0, x + 13, y + 6, 64, s.stone, 0, [s.pal[0], s.stone, s.stone]);   // not yet found: a shape in the dark
+      hit(x, y, 90, 76, () => { T.war = i; sfx('menu'); });
+    }
+    const it = L[c], u = NAMED.find(q => q.only === c && q.slot === 'weapon');
+    plate(12, 212, 744, 296, s.gold, s.bg);
+    fit(CLASSES[c].name, VW / 2, 228, s.gold, 3, 700, s.pal);
+    fit(it ? it.g.name : 'NOT YET FOUND', VW / 2, 266, it ? s.l : s.dim, 4, 700, s.pal);
+    if (it) {
+      fit(u.say, VW / 2, 310, s.dim, 2, 700, s.pal);
+      Equip.lines(it.g).slice(0, 5).forEach((t, i) => fit(t, VW / 2, 340 + i * 24, s.l, 2, 700, s.pal));
+      fit('LEVEL ' + it.g.lv + (it.how ? '   WORN' : '   IN THE VAULT'), VW / 2, 476, s.gold, 2, 700, s.pal);
+    } else { fit('A LEGEND WAITS IN QUEST LOOT', VW / 2, 350, s.l, 2, 700, s.pal); fit('PLAY ' + CLASSES[c].name + ' IN YOUR FELLOWSHIP TO FIND IT', VW / 2, 380, s.dim, 2, 700, s.pal); }
+    hints('D-PAD: WARRIOR   ' + n + ' OF 16 HELD   B: BACK', s, 522);
+  }
+
   const pages = () => Math.max(1, Math.ceil(Object.keys(T.rare || {}).length / 6));
   function turn(by) { if (pages() > 1) { T.page = ((T.page || 0) + by + pages()) % pages(); sfx('menu'); } }
   // only what you have seen with your own eyes: no names, no count, no empty slots before that
@@ -133,7 +164,7 @@ const Trove = (() => {
   function draw() {
     const s = shades(U.world);
     ctx.drawImage(backdrop(U.world), 0, 0);
-    ({ hub, war: warriors, rec: records, rare: sights })[T.view](s);
+    ({ hub, war: warriors, rec: records, rare: sights, arms: armory })[T.view](s);
     hit(0, 0, 130, 40, back); T2('< BACK', 10, 14, s.l, 2, s.pal);
   }
   return { open, update, draw, ratings: () => Showcase.ratings(), state: () => T };
