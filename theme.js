@@ -17,7 +17,7 @@ let HITS = [];
 const hit = (x, y, w, h, fn) => HITS.push({ x, y, w, h, fn });
 cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
-  if (U.screen === 'title' && U.introT < INTRO) { U.introT = INTRO; Sfx.unlock(); return; }
+  if (U.screen === 'title' && U.introT < INTRO) { Front.boot(); Sfx.unlock(); return; }
   for (let i = HITS.length - 1; i >= 0; i--) { const h = HITS[i]; if (h.scr === U.screen && x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { Sfx.unlock(); h.fn(x, y); return; } }
 });
 
@@ -92,38 +92,12 @@ function scene(w) {
 const warrior = (w, cls, cos, x, y, size, col, dir) => ctx.drawImage(Spr.get('warrior', [WORLDS[w].pal[0], col || PCOL[0], WORLDS[w].pal[2]], { cls, cos: cos || 0, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 2.5) % 2 }), Math.round(x - size / 2), Math.round(y - (Math.floor(U.menuT * 2.5) % 2) * 2), size, size);
 
 // ---------- title: logo, gate and menu ----------
-const INTRO = 2.6;
+const INTRO = 5.6;   // the boot sequence (front.js, BOOT)
 const LOGO_M = ['XXX.......XXX', 'XXXX.....XXXX', 'XXXXX...XXXXX', 'XXX.XX.XX.XXX', 'XXX..XXX..XXX', 'XXX...X...XXX', 'XXX.......XXX', 'XXX...X...XXX', 'XXX..XXX..XXX', 'XXX...X...XXX', 'XXX.......XXX'];
 function logo(x, y, s) {
   LOGO_M.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === 'X') { rectF(s.red, x + i * 8 + 3, y + j * 9 + 3, 8, 9); } });
   LOGO_M.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === 'X') rectF(j < 6 ? s.l : s.gold, x + i * 8, y + j * 9, 8, 9); });
   for (const [t, ty] of [['YSTIC', y + 2], ['AZE', y + 56]]) { T2(t, x + 114, ty + 4, s.red, 6, s.pal); T2(t, x + 111, ty, s.l, 6, s.pal); }
-}
-function gate(w, s, lit) {
-  const cx = 560, floor = 440;
-  for (let y = 40; y < floor; y += 22) for (const x of [372, 396, 700, 724]) { rectF(s.stone, x, y, 22, 20); rectF(s.hi, x, y, 22, 3); }
-  for (let y = 40; y < 118; y += 22) for (let x = 420 + (y / 22 % 2) * 14; x < 690; x += 30) { rectF(s.lo, x, y, 28, 20); rectF(s.stone, x, y, 28, 3); }
-  rectF(s.d, 452, 150, 216, floor - 150);
-  for (let i = 0; i < 6; i++) { const hw = 100 - i * 14, top = 160 + i * 22, c = mix(s.d, s.m, .34 - i * .045); rectF(c, cx - hw, top, hw * 2, 5); rectF(c, cx - hw, top, 7, floor - top - i * 18); rectF(c, cx + hw - 7, top, 7, floor - top - i * 18); }
-  rectF(s.gold, cx - 2, 262, 5, 28); rectF(s.gold, cx - 9, 270, 19, 5); glow(cx, 276, 60, s.m, .45 * lit);
-  for (let i = 0; i <= 12; i++) { const a = Math.PI * (1 - i / 12), x = cx + Math.cos(a) * 116 - 14, y = 196 - Math.sin(a) * 84; rectF(s.hi, x, y, 28, 24); rectF(s.gold, x, y, 28, 4); }
-  for (const x of [430, 662]) for (let y = 196; y < floor; y += 24) { rectF(s.stone, x, y, 28, 22); rectF(s.gold, x, y, 28, 3); }
-  for (const x of [398, 700]) { rectF(s.gold, x - 2, 130, 28, 4); rectF(s.red, x, 134, 24, 96); rectF(s.red, x + 4, 230, 16, 6); rectF(s.red, x + 8, 236, 8, 6); rectF(s.gold, x + 10, 160, 4, 30); rectF(s.gold, x + 4, 168, 16, 4); }
-  for (let j = 0; j < 7; j++) { const y = floor + j * j * 2 + j * 7, h = 7 + j * 4; for (let i = -6; i < 6; i++) { const wdt = 30 + j * 9, x = cx + i * wdt + (j % 2) * wdt / 2; if (x > 356 && x + wdt < 764) rectF(mix(s.d, s.m, .42 - Math.abs(i) * .05), x + 1, y + 1, wdt - 2, h - 2); } }
-  torch(408, 356, s, 2, 1.6); torch(712, 356, s, 3, 1.6);
-  [[U.sel, cx, 0], [(U.sel + 1) % 16, cx - 74, 1], [(U.sel + 2) % 16, cx + 74, 2]].forEach(([cls, x, n]) => { rectF(s.d, x - 22, floor + 8, 44, 6); warrior(w, cls, 0, x, floor - 52, 64, PCOL[n]); });
-}
-function drawTitle() {
-  const s = shades(U.world), t = U.introT === undefined ? INTRO : U.introT, fade = a => clamp((t - a) / .5, 0, 1);
-  ctx.drawImage(backdrop(U.world), 0, 0);
-  ctx.globalAlpha = fade(.45); gate(U.world, s, fade(.45)); ctx.globalAlpha = fade(1.1); logo(28, 40, s); ctx.globalAlpha = fade(1.8);
-  const rows = MENUS.title.rows(), c = Math.min(U.menuCur.title || 0, rows.length - 1);
-  rows.forEach((r, i) => { const y = 166 + i * 45; button(36, y, 304, 39, s, i === c, r[0], '', 3); hit(36, y, 304, 39, () => { U.menuCur.title = i; r[2](); }); });
-  Verdict.line(rows[c][1], 188, 488, 330, s.dim, 2, s.pal, 'c');
-  T2('A: SELECT', 188, 512, s.gold, 2, s.pal, 'c');
-  if (Cloud.badge()) T2(Cloud.badge(), 754, 12, s.l, 2, s.pal, 'r');
-  ctx.globalAlpha = 1; particles(U.world, s);
-  if (t < .45) { rectF('#000', 0, 0, VW, VH); torch(384, 290, s, 0, 2.4 * clamp(t / .4, .2, 1)); }
 }
 function logoLine(s, y) { T2('MYSTIC MAZE', VW / 2 + 3, y + 3, s.red, 6, s.pal, 'c'); T2('MYSTIC MAZE', VW / 2, y, s.l, 6, s.pal, 'c'); }
 function drawMenu() {

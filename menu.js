@@ -32,10 +32,9 @@ const onWebsite = () => location.protocol === 'https:' && !window.MMNative && !w
 
 const MENUS = {
   // one main menu: every way to play is one press from here
-  title: { rows: () => [['QUEST MODE', hasSaves() ? 'CONTINUE OR BEGIN ANEW' : 'EMBARK ON AN ADVENTURE', () => { sfx('stir'); goScreen('questmenu'); }],
-    ['QUICK MATCH', 'STRAIGHT INTO THE MAZE', () => quickPick()],
-    ['PLAY TOGETHER', 'BATTLE WITH FRIENDS', () => goScreen('play')],
-    ['BOSS FIGHT', 'FACE ONE OF SEVENTEEN', () => openPage(bossMenuPage, () => { U.screen = 'title'; })],
+  // five commands (front.js draws them; left and right on ARCADE choose between fighting, linked devices and a boss)
+  title: { rows: () => [['ARCADE', 'PICK WARRIORS AND PLAY', () => Front.arcadeRow()],
+    ['QUEST', hasSaves() ? 'CONTINUE OR BEGIN ANEW' : 'EMBARK ON AN ADVENTURE', () => { sfx('stir'); goScreen('questmenu'); }],
     ['COLLECTION', 'THE MONSTERS YOU CAUGHT', () => openMystics('title')],
     ['SETTINGS', 'DISPLAY, SOUND, CONTROLS', () => { U.setCur = 0; U.setCat = -1; U.upd.info = null; goScreen('settings'); }],
     ['QUIT GAME', 'LEAVE MYSTIC MAZE', () => goScreen('quit')]] },
@@ -53,7 +52,7 @@ const menuBack = () => { if (U.screen === 'title') { sfx('menu'); return goScree
 function updateMenu() {
   Couch.restore();
   const m = MENUS[U.screen], rows = m.rows(); let c = Math.min(U.menuCur[U.screen] || 0, rows.length - 1);
-  if (U.screen === 'title' && U.introT < INTRO) { if (Input.pressed('attack') || Input.pressed('start') || Input.pressed('block') || menuNav()) U.introT = INTRO; return; }
+  if (U.screen === 'title' && !Front.update(1 / 60)) return;
   const d = menuNav(); if (d) { c = (c + d + rows.length) % rows.length; sfx('menu'); }
   if (U.screen === 'quit' && !U.quitSeen) c = 0;   // the safe answer is always selected first
   U.quitSeen = U.screen === 'quit'; U.menuCur[U.screen] = c;

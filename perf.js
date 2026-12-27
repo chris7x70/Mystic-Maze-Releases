@@ -49,9 +49,10 @@ const Perf = (() => {
 Perf.bench = { running: false, last: '' };
 Perf.runBenchmark = function (seconds) {
   seconds = seconds || 60; const B = Perf.bench; if (B.running) return; B.running = true; B.last = 'RUNNING...';
-  Perf.install(); startMatch({ auto: true, seed: 4242, world: 7 }); MSE.ctx(); G.dur = 99999;
+  Perf.install(); startMatch({ auto: true, seed: 4242, world: 7 }); MSE.ctx(); G.dur = 99999; const mine = G;
   Perf.reset(); const heap0 = performance.memory ? performance.memory.usedJSHeapSize : 0; let t = 0, spT = 0; const ids = Object.keys(BEST).filter(id => D['m_' + id]); let k = 0;
   const iv = setInterval(() => {
+    if (G !== mine) { clearInterval(iv); B.running = false; B.last = 'STOPPED'; return; }   // the benchmark's match was left
     t += .5; spT += .5;
     if (G.enemies.length < 24) for (let i = G.enemies.length; i < 24; i++) spawnEnemy(ids[k++ % ids.length], 2 + Math.floor(Math.random() * 44), 2 + Math.floor(Math.random() * 28), false);
     for (const p of G.players) { p.hp = p.maxhp; p.inv = Math.max(p.inv, .5); if (spT >= 2) { p.mana = 100; p.cd = 0; try { useAbility(p, 'magic'); } catch (e) { } if (!p.aw && p.id % 2 === 0) awaken(p); } }
