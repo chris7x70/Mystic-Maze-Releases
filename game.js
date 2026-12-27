@@ -79,7 +79,7 @@ function stepOut(e) {
 function setTile(x, y, v) { G.t[idx(x, y)] = v; if (G.redrawTile) G.redrawTile(x, y); }
 function announce(text, t) { G.banner = { text, t: t || 3 }; sfx('alarm'); }
 function floatText(x, y, str, col) { G.fx.push({ k: 'text', x, y, str, col: col === undefined ? 2 : col, t: .9 }); }
-function spawnItem(type, x, y, extra) { if (G.rush) type = Vaults.mint(type); if (G.royale && type === 'relic') type = 'gem'; if (G.teams && type === 'hourglass') type = 'crystal'; const it = Object.assign({ type, x, y, bob: Math.random() * 6 }, extra || {}); G.items.push(it); return it; }
+function spawnItem(type, x, y, extra) { if (G.rush) type = Vaults.mint(type); if (G.royale && type === 'relic') type = 'gem'; if (type === 'hourglass' && !Hour.allowed()) type = 'crystal'; const it = Object.assign({ type, x, y, bob: Math.random() * 6 }, extra || {}); G.items.push(it); return it; }
 const canRefill = () => G.players.some(p => { const e = p.alive && p.weapons[1] && EQUIP[p.weapons[1]]; return e && e.ammo && p.uses < e.uses * 2; });
 // runes lying about: in the whole arena, or near this spot in an adventure
 const looseRunes = (x, y) => G.items.filter(i => i.type === 'power' && (!G.adv || Math.abs(i.x / TS - x) + Math.abs(i.y / TS - y) < 24)).length;
