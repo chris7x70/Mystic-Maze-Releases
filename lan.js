@@ -452,7 +452,7 @@ function drawClientLobby() {
     update(dt);
     if (LAN.role !== 'host') return;
     if (LAN.G) lanAutoLeave(dt);
-    if (LAN.G && !LAN.quest && (U.screen === 'title' || U.screen === 'qsheet' || U.screen === 'quick') && (was === 'results' || was === 'pause')) { // back to the lobby for the next round
+    if (LAN.G && !LAN.quest && (U.screen === 'title' || U.screen === 'qsheet' || U.screen === 'quick' || U.screen === 'world') && (was === 'results' || was === 'pause')) { // back to the lobby for the next round
       LAN.G = null; LAN.at = null; LAN.slots.forEach((s, i) => { if (s.kind === 'away') Object.assign(s, newSlot(i)); s.ready = false; }); U.screen = 'archost'; lanSendLobby();
     }
     if (LAN.G && (U.screen === 'game' || U.screen === 'pause' || U.screen === 'results') && ++LAN.tick % 3 === 0 && LAN.peers.size) {

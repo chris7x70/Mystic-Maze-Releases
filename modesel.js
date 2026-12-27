@@ -13,10 +13,11 @@ const ModeSelect = (() => {
   let opt = 0;
   const tileOf = () => Math.max(0, TILE_ORDER.indexOf(MODES[U.mode].id));
   const choose = i => { U.mode = MODES.findIndex(m => m.id === TILE_ORDER[i]); quickStore(); };
-  const options = () => ['WORLD', ...(teamPlay() && QUICK.rounds[QUICK.r] !== MODES.length ? ['TEAMS'] : []), 'CPU DIFFICULTY', 'ROUNDS', 'TIME LIMIT'];
-  const value = k => k === 'WORLD' ? WORLDS[U.world].name : k === 'TEAMS' ? TEAM_SHORT[FORMATS[QUICK.f].id] : k === 'CPU DIFFICULTY' ? QUICK.diff[QUICK.d][0] : k === 'ROUNDS' ? QUICK.rounds[QUICK.r] === MODES.length ? 'ALL 8' : String(QUICK.rounds[QUICK.r]) : QUICK.time[QUICK.t] + ' MIN';
+  const options = () => [...(teamPlay() && QUICK.rounds[QUICK.r] !== MODES.length ? ['TEAMS'] : []), 'CPU DIFFICULTY', 'ROUNDS', 'TIME LIMIT'];
+  const value = k => k === 'TEAMS' ? TEAM_SHORT[FORMATS[QUICK.f].id] : k === 'CPU DIFFICULTY' ? QUICK.diff[QUICK.d][0] : k === 'ROUNDS' ? QUICK.rounds[QUICK.r] === MODES.length ? 'ALL 8' : String(QUICK.rounds[QUICK.r]) : QUICK.time[QUICK.t] + ' MIN';
   function open() { QUICK.cur = tileOf(); opt = 0; }
-  function fight() { quickStore(); startQuick(); }
+  // Mayhem draws its own eight worlds; everything else asks where to fight
+  function fight() { quickStore(); if (QUICK.rounds[QUICK.r] === MODES.length) startQuick(); else { WorldSel.open(); sfx('ok'); } }
   function back() { Showcase.open(U.lineup); U.screen = 'select'; sfx('menu'); }
   function random() { let i = mrand.int(0, 6); if (i >= tileOf()) i++; QUICK.cur = i; choose(i); sfx('pick'); }
 
@@ -121,10 +122,10 @@ const ModeSelect = (() => {
     fit(mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME' : TILE_SAY[m.id] || m.desc, 398, s.l, 2);
     fit(QUICK.time[QUICK.t] + ' MIN   ' + F.name + '   ' + people + (people > 1 ? ' PLAYERS' : ' PLAYER') + (F.id === 'free' && people < 4 ? ' + ' + (4 - people) + ' CPU' : '') + (mayhem ? '' : best ? '   YOUR BEST ' + best : ''), 424, s.dim, 2);
     const K = options(); opt = Math.min(opt, K.length - 1);
-    const wide = 254, rest = Math.floor((754 - wide - (K.length - 1) * 4) / (K.length - 1));
+    const w = Math.floor((754 - (K.length - 1) * 4) / K.length);
     let x = 7;
     K.forEach((k, i) => {
-      const w = i ? rest : wide, sel = QUICK.cur === 8 && opt === i, v = value(k);
+      const sel = QUICK.cur === 8 && opt === i, v = value(k);
       button(x, 454, w, 58, s, sel, '');
       const label = k === 'CPU DIFFICULTY' ? 'CPU' : k === 'TIME LIMIT' ? 'TIME' : k;
       T2(label, x + w / 2, 462, sel ? s.l : s.dim, 2, s.pal, 'c');
@@ -133,7 +134,7 @@ const ModeSelect = (() => {
       hit(x, 454, w, 58, () => { QUICK.cur = 8; opt = i; quickChange(k, 1); });
       x += w + 4;
     });
-    hints(QUICK.cur === 8 ? 'A: CHANGE   LEFT/RIGHT: PICK   B: WARRIORS' : 'A: FIGHT   Y: RANDOM   DOWN: OPTIONS   B: WARRIORS', s, 522);
+    hints(QUICK.cur === 8 ? 'A: CHANGE   LEFT/RIGHT: PICK   B: WARRIORS' : (mayhem ? 'A: FIGHT' : 'A: WORLD') + '   Y: RANDOM   DOWN: OPTIONS   B: WARRIORS', s, 522);
   }
   return { open, update, draw };
 })();
