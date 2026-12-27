@@ -139,7 +139,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (t.rg) d = Rare.taken(t, d, env, owner, kind, sx, sy);
     if (G.royale && !G.stage) d = Math.max(1, Math.round(d / ROYALE.tough[G.teams ? 'war' : 'free']));
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
-    if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
+    if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) }, owner);
     if (t.hp <= 0) killPlayer(t, owner, kind); if (t.tl && t.alive) Legends.struck(t, d, env, owner, sx, sy);
     return true;
   }

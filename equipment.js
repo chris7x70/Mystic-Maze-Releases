@@ -112,14 +112,29 @@ const RARE_NAMED = [
   N_('wild14', 'UNION DUES', 'amulet', 4, 'THE SHIFT GETS PAID', {}, [], ['A KILL SOON AFTER A CHEST PAYS 3 GOLD']),
   N_('wild32', 'PAINTED MANE', 'helmet', 4, 'BACK IN THE SADDLE', {}, [], ['PUSHED: 15% LESS MONSTER HARM FOR 2 SECONDS']),
   N_('wild06', 'GREEN MILE', 'ring', 4, 'ONE MORE FIELD', {}, [], ['6 TILES UNHURT GIVES 3 MANA']),
-  N_('wild10', 'COPPER BROADSIDE', 'gloves', 4, 'RUN OUT THE GUNS', {}, [], ['BLOCK A SHOT: YOUR NEXT HIT ALSO CLIPS A SECOND']),
+  N_('wild10', 'FUSEKEEPER', 'ring', 4, 'MIND THE WICK', {}, [], ['20% LESS FROM A BLAST NOBODY SET ON YOU']),
+  N_('wild12', 'DUNE TREADS', 'boots', 4, 'THE SAND LETS GO', {}, [], ['A CURSE SLOWS YOU HALF AS LONG']),
+  N_('wild15', 'EMBER VOW', 'amulet', 4, 'STEEL, THEN FIRE', {}, [], ['CHARGED HIT, THEN MAGIC HIT: 3 MANA BACK']),
+  N_('wild22', 'MOTHER OF PEARL', 'gloves', 4, 'HOLD FAST', {}, [], ['A GUARDED BLOW GIVES 3 MANA']),
+  N_('wild23', 'HOLLOW SIGIL', 'relic', 4, 'FILLED BY USE', {}, [], ['A PICKED-UP WEAPON HIT GIVES 2 MANA']),
   N_('wild25', 'HINGE GUARD', 'gloves', 4, 'SWING SHUT', {}, [], ['BLOCK: THE NEXT MAIN ATTACK RESTS 10% LESS']),
-  N_('wild26', 'THREADLOCK', 'ring', 4, 'DOES NOT COME LOOSE', {}, [], ['STAND STILL, THEN CHARGE: 12% MORE ON MONSTERS']),
+  N_('wild26', 'VERDICT PLATE', 'armor', 4, 'FACE THE COURT', {}, [], ['FULL GUARD: 15% LESS FROM A MONSTER AHEAD']),
   N_('wild27', 'LACE MANTLE', 'armor', 4, 'WOVEN AGAINST THE WEB', {}, [], ['THE FIRST ROOT EACH STAGE ONLY SLOWS YOU']),
-  N_('wild28', 'SPINDLE', 'weapon', 4, 'ROUND AND ROUND', {}, [], ['HIT ONE, THEN ANOTHER: 8% MORE ON THE SECOND']),
+  N_('wild28', 'QUIET SOLES', 'boots', 4, 'NOT A SOUND', {}, [], ['STAND A SECOND, THEN HIT: 4 GUARD BACK']),
+  N_('wild30', 'MERIDIAN RING', 'ring', 4, 'KEEP THE DISTANCE', {}, [], ['20% LESS FROM A MONSTER 3 TILES OFF']),
+  N_('wild31', 'MASK OF MIRTH', 'helmet', 4, 'THEY NEVER SEE IT', {}, [], ['8% MORE ON A MONSTER FROM BEHIND']),
+  N_('wild34', 'NULL DIADEM', 'relic', 4, 'NOT YET', {}, [], ['ONCE A STAGE: A KILLING MONSTER BLOW LEAVES 1']),
+  N_('wild35', 'WINTERGLASS', 'amulet', 4, 'WARM INSIDE', {}, [], ['MONSTER ICE HOLDS YOU HALF AS LONG']),
+  N_('wild36', 'BELLHAMMER', 'weapon', 4, 'TOLL FOR THEM', {}, [], ['A CHARGED HIT STUNS AN ORDINARY MONSTER']),
   N_('wild13', 'SHIFT CAP', 'helmet', 4, 'BACK TO WORK', {}, [], ['BREAK A CRATE: THE NEXT CHARGE IS 10% QUICKER']),
   N_('wild18', 'REED NEEDLE', 'weapon', 4, 'KEEP YOUR DISTANCE', {}, [], ['HIT FROM 2 TILES: 10% MORE ON MONSTERS']),
   N_('wild20', 'CELLAR KEY', 'relic', 4, 'THE LAST RESERVE', {}, [], ['A KILL UNDER HALF HEALTH GIVES 4 HEALTH']),
+  N_('wild37', 'ANVIL SEAL', 'gloves', 4, 'STRUCK AND STRIKING', {}, [], ['PICKED UP WEAPON HIT: 4 GUARD BACK']),
+  N_('wild38', "CAPTAIN'S CHAIN", 'amulet', 4, 'FIRE, THEN BOARD', {}, [], ['OTHER WEAPON HIT, THEN MAIN HIT: 10% MORE']),
+  N_('wild39', 'ASHEN CREST', 'helmet', 4, 'FINISH IT', {}, [], ['CHARGED HITS: 12% MORE ON WEAKENED MONSTERS']),
+  N_('wild40', 'BRIAR CROWN', 'relic', 4, 'WHAT YOU FELL FEEDS A FRIEND', {}, [], ['A KILL HEALS A HURT FRIEND NEARBY BY 3']),
+  N_('wild41', 'GLASS TONGUE', 'weapon', 4, 'SPEAK COLDLY', {}, [], ['MAGIC: 10% MORE ON A CHILLED MONSTER']),
+  N_('wild42', "MINER'S CLAIM", 'ring', 4, 'ALL THAT GLITTERS', {}, [], ['BREAKING A CRATE GIVES 3 MANA']),
   N_('wild07', 'LAST PROCESSION', 'boots', 4, 'NOBODY WALKS THIS ROAD ALONE', {}, [], ['6% FASTER WHILE A FRIEND IS WITHIN 2 TILES'])
 ];
 const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
@@ -177,7 +192,7 @@ const Equip = {
   brief(g) { const L = Equip.lines(g); return L[0] + (L.length > 1 ? ' AND ' + (L.length - 1) + ' MORE' : ''); },   // for narrow lists
   rarity: g => GEARRANK[g.fresh ? g.rar : Math.min(4, g.tier - 1)],
   // ---------- what a warrior wears ----------
-  worn: (m, slot, g) => SLOTS.map(s => s === slot ? g : gearById(m.gear[s])).filter(Boolean),   // with slot and g: as if that were worn there
+  worn: (m, slot, g) => SLOTS.map(s => s === slot ? g : gearById(m.gear[s])).filter((q, i) => q && q.slot === SLOTS[i]),   // with slot and g: as if that were worn there
   setsOf(L) { const n = {}; for (const g of L) if (g.set) n[g.set] = (n[g.set] || 0) + 1; return SETS.filter(s => n[s.id]).map(s => ({ s, n: n[s.id] })); },
   // lasting strengths of all of it, into the sum Fellow.bonus keeps
   lasting(L, out) { for (const g of L) Mods.add(out, g.fx); for (const { s, n } of Equip.setsOf(L)) { if (n >= 2) Mods.add(out, s.two[0]); if (n >= 4) Mods.add(out, s.four[0]); } return out; },

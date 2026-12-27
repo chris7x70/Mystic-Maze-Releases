@@ -140,13 +140,13 @@ function applyStatus(e, st, src) {
     if (e.res) { const k = 1 - e.res; st = Object.assign({}, st); for (const w of ['freeze', 'stun', 'root', 'chill', 'curse']) if (st[w]) st[w] *= k; }   // worn against ice, roots and curses
     if (st.root && e.rg && !(e.ccRes > 0) && Rare.rooted(e, src, Math.min(1, st.root))) { st = Object.assign({}, st, { root: 0 }); if (!st.freeze && !st.stun) { if (st.chill) e.chill = Math.max(e.chill, st.chill); return; } }
     if (hard && !(e.ccRes > 0)) {
-      if (st.freeze) e.frozen = Math.max(e.frozen, Math.min(1, st.freeze));
+      if (st.freeze) e.frozen = Math.max(e.frozen, Math.min(1, st.freeze) * (e.rg ? Rare.frost(e, src) : 1));
       if (st.stun) e.frozen = Math.max(e.frozen, Math.min(.5, st.stun));
       if (st.root) e.root = Math.max(e.root, Math.min(1, st.root));
       e.ccRes = Math.max(e.frozen, e.root) + CFG.ccResist; interruptCharge(e);
     }
     if (st.chill) e.chill = Math.max(e.chill, st.chill);
-    if (st.curse) e.chill = Math.max(e.chill, Math.min(3, st.curse));
+    if (st.curse) e.chill = Math.max(e.chill, Math.min(3, st.curse) * (e.rg ? Rare.curse(e) : 1));
   } else {
     if (st.freeze && !e.b.freezeImm) e.frz = Math.max(e.frz, st.freeze);
     if (st.stun) e.stun = Math.max(e.stun || 0, st.stun);
