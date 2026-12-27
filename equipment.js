@@ -139,7 +139,41 @@ const RARE_NAMED = [
 ];
 // cursed: a great gift with its price written beside it. Never in chests or shops, never put on by the game. Rare gear code carries both halves
 const CURSED = [N_('hunger', 'CROWN OF HUNGER', 'helmet', 5, 'IT IS NEVER FULL', {}, [], ['CHARGED BLOWS: 15% MORE ON MONSTERS', 'CURSED: HEARTS HEAL 20% LESS'])];
-const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id) || CURSED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
+// Black Market exclusives: not in NAMED, so ordinary loot, regular shelves and test suits never roll them.
+const MARKET_NAMED = [
+  N_('market_breach', 'BREACHMAKER', 'weapon', 4, 'ONE MORE DOOR', { dmg: .09 }, [nth(5, 'crack', { r: 4, part: .35 }, 'blow')], ['EVERY 5TH WEAPON HIT CRACKS 4 TILES, 35%']),
+  N_('market_echo', 'ECHO CIRCLET', 'helmet', 4, 'THE LAST WORD RETURNS', { regen: .65 }, [['cheap', 'spell', .12]], ['12% CHEAPER MAGIC'], undefined, { reflect: .18 }),
+  N_('market_bastion', 'BASTION COAT', 'armor', 4, 'STAND WHILE THE WORLD MOVES', { dr: .06, guard: 12 }, [['burstout', '', { d: 18, rad: 2, w: 'quake' }]], ['LOWERING A STRUCK GUARD DEALS 18 WITHIN 2 TILES']),
+  N_('market_fuse', 'FUSEKEEPER GAUNTLETS', 'gloves', 4, 'COUNT TO NONE', { uses: 3 }, [['draw', 'attack', .12], ['cd', 'blow', .06]], ['12% SHORTER CHARGE', '6% SHORTER REST BETWEEN WEAPON BLOWS']),
+  N_('market_wayfarer', 'WAYFARER TREADS', 'boots', 4, 'EVERY CORNER IS A SECOND CHANCE', { speed: .05, env: .16 }, [['afterguard', '', { haste: 2 }]], ['DEFENDING MAKES YOU FAST FOR 2 SEC']),
+  N_('market_gambit', 'GAMBLERS SIGNET', 'ring', 4, 'ONE MORE THROW', { chest: .08 }, [['crit', 'all', .07], ['jackpot', '', .06]], ['7% CHANCE TO HIT HALF AGAIN AS HARD', '6% OF YOUR KILLS DROP A GEM']),
+  N_('market_mercy', 'MERCY CHALICE', 'relic', 4, 'A LITTLE FOR EVERYONE', { hp: 12 }, [nth(6, 'heal', { hp: 6 })], ['EVERY 6TH HIT HEALS YOU AND NEARBY COMPANIONS 6']),
+  N_('market_anchor', 'ANCHORSTONE', 'amulet', 4, 'THE GROUND REMEMBERS', { hp: 18, res: .12 }, [], [], undefined, { steady: .25, revive: .12 }),
+  N_('market_quill', 'THUNDER QUILL', 'relic', 4, 'SIGNED IN SPARKS', { regen: .45 }, [['sentry', '', { every: 6, d: 12, w: 'bolt' }]], ['A SPARK STRIKES A FOE FOR 12 EVERY 6 SEC']),
+  N_('market_moon', 'MOONWARD MASK', 'helmet', 4, 'THE NIGHT OWES YOU ONE', { res: .1 }, [['ward', '', 28]], ['EVERY 28 SEC ONE BLOW DOES NOTHING']),
+  N_('market_harvest', 'HARVEST BAND', 'ring', 4, 'EVERY FALLEN FOE LEAVES A SEED', { life: 1.2 }, [['kill', '', { mana: 4 }]], ['A KILL GIVES 4 MANA']),
+  N_('market_banner', 'BANNER OF THE THREE', 'amulet', 4, 'THE LAST ONE STANDS WITH TWO', { hp: 10 }, [['rally', '', .07]], ['COMPANIONS NEAR YOU DEAL 7% MORE'], undefined, { share: .2 })
+];
+const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id) || MARKET_NAMED.find(u => u.id === id) || CURSED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
+
+// ---------- the Mystic Forge: spare plain gear becomes material, and one small inscription for the gear you keep ----------
+const MATNAME = { iron: 'IRON SHARDS', thread: 'WOVEN THREAD', glass: 'RUNEGLASS' };
+const FORGE = {
+  weapon: { n: 'KEEN EDGE', mat: 'iron', gold: 120, K: ['dmg', 'blow', .03] }, helmet: { n: 'STILL MIND', mat: 'glass', gold: 120, fx: { res: .04 } },
+  armor: { n: 'LAYERED PLATE', mat: 'iron', gold: 140, fx: { dr: .02 } }, gloves: { n: 'FIRM GRIP', mat: 'iron', gold: 100, fx: { guard: 4 } },
+  boots: { n: 'TRAIL STITCH', mat: 'thread', gold: 100, fx: { speed: .02 } }, ring: { n: 'SPARK ETCHING', mat: 'glass', gold: 140, fx: { regen: .2 } },
+  amulet: { n: 'VITAL KNOT', mat: 'thread', gold: 140, fx: { hp: 5 } }, relic: { n: 'FOCUS RUNE', mat: 'glass', gold: 150, K: ['dmg', 'spell', .03] }
+};
+const Forge = {
+  cost: 2,
+  // only rolled gear up to Epic goes in: nothing named, nothing from a set, nothing already inscribed
+  plain: g => !!g && g.id.startsWith('r.') && g.rar <= 3,
+  worth: g => g.rar < 2 ? 1 : 2,
+  mats: F => Object.assign({ iron: 0, thread: 0, glass: 0 }, F.mats),
+  can(F, g) { const R = Forge.plain(g) && FORGE[g.slot]; return !!R && Forge.mats(F)[R.mat] >= Forge.cost && F.bank >= R.gold; },
+  salvage(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!Forge.plain(g)) return false; const M = Forge.mats(F); M[FORGE[g.slot].mat] += Forge.worth(g); F.mats = M; F.inv.splice(i, 1); SaveManager.save(); return true; },
+  inscribe(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!Forge.can(F, g)) return false; const R = FORGE[g.slot], M = Forge.mats(F); M[R.mat] -= Forge.cost; F.mats = M; F.bank -= R.gold; p.gold = F.bank; F.inv[i] = 'i.' + g.id; SaveManager.save(); return true; }
+};
 
 const Equip = {
   // how much of its strength an item of this level has
@@ -152,7 +186,12 @@ const Equip = {
   },
   num(t, lo, hi) { const n = /^\d{1,3}$/.test(t) ? +t : -1; return n >= lo && n <= hi ? n : -1; },
   build(id) {
-    const q = id.split('.'), seed = q[q.length - 1]; if (!/^[0-9a-z]{1,7}$/.test(seed)) return undefined; const r = new RNG(parseInt(seed, 36) >>> 0); let g;
+    const q = id.split('.'), seed = q[q.length - 1]; if (!/^[0-9a-z]{1,7}$/.test(seed)) return undefined;
+    if (q[0] === 'i') {   // an inscribed item: the same one, with the Forge's mark added
+      const b = q[1] === 'r' && Equip.build(q.slice(1).join('.')); if (!b || b.rar > 3) return undefined; const R = FORGE[b.slot], fx = Object.assign({}, b.fx);
+      for (const k in R.fx) fx[k] = Math.round(((fx[k] || 0) + R.fx[k]) * 1000) / 1000;
+      return Object.freeze(Object.assign({}, b, { id, fx, K: R.K ? b.K.concat([R.K]) : b.K, own: b.own.concat('INSCRIBED: ' + R.n), inscribed: true }));
+    } const r = new RNG(parseInt(seed, 36) >>> 0); let g;
     if (q[0] === 'r' && q.length === 6) {
       const slot = q[1], B = SLOTS.includes(slot) ? BASES[slot] : null, b = B ? Equip.num(q[2], 0, B.length - 1) : -1, rar = Equip.num(q[3], slot === 'relic' ? 2 : 0, 3), lv = Equip.num(q[4], 1, 100); if (b < 0 || rar < 0 || lv < 0) return undefined;
       g = Equip.start(id, slot, rar, lv); Equip.base(g, B[b], Equip.scale(lv) * GEARRANK[rar].k); const last = Equip.roll(g, r, GEARRANK[rar].props);
@@ -187,7 +226,7 @@ const Equip = {
   one: { steady: v => 'PUSHED ' + PCT(v) + ' LESS', reflect: v => PCT(v) + ' OF BLOCKED SHOTS FLY BACK', heart: v => 'HEARTS HEAL ' + v + ' MORE', share: v => 'COMPANIONS GET ' + PCT(v) + ' OF YOUR HEARTS', revive: v => 'REVIVE COMPANIONS ' + PCT(v) + ' FASTER' },
   // every line of an item, the special ones first
   lines(g) {
-    if (!g.fresh) return Object.entries(g.fx).map(([k, v]) => FXNAME[k](v)); const out = g.own.slice(), told = g.own.length && NAMED.some(u => u.n === g.name) ? namedById(g.id.split('.')[1]).K.length : 0;
+    if (!g.fresh) return Object.entries(g.fx).map(([k, v]) => FXNAME[k](v)); const out = g.own.slice(), told = g.own.length && NAMED.concat(MARKET_NAMED).some(u => u.n === g.name) ? namedById(g.id.split('.')[1]).K.length : 0;
     for (const k in g.fx) out.push(FXNAME[k](g.fx[k])); g.K.slice(told).forEach(q => { const t = Equip.say(q); if (t) out.push(t); }); for (const k in g.one) if (Equip.one[k]) out.push(Equip.one[k](g.one[k])); return out;
   },
   text: g => Equip.lines(g).join(', '),

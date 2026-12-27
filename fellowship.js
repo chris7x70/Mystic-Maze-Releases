@@ -63,7 +63,7 @@ const Fellow = {
   },
   maxhp(p, cls) { return Math.max(60, Math.min(200, Experience.maxhp(Fellow.entry(p, cls).level) * 10) + Fellow.bonus(p, cls).hp); },
   train(p, cls) { const m = Fellow.entry(p, cls); if (Legends.has(cls) || m.rank >= 5 || m.sp < 1) return false; m.sp--; m.rank++; SaveManager.save(); return true; },
-  buy(p, id) { const g = gearById(id), F = p.fw; if (!g || F.bank < g.price) return false; F.bank -= g.price; F.inv.push(id); if (g.tier >= 5) F.total.legend++; SaveManager.save(); return true; },
+  buy(p, id) { const g = gearById(id), F = p.fw; if (!g || F.run || F.bank < g.price || !Fellow.stock(p).some(o => o.id === id)) return false; F.bank -= g.price; F.inv.push(id); if (g.tier >= 5) F.total.legend++; SaveManager.save(); return true; },
   sell(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!g) return; F.bank += Fellow.value(g); F.inv.splice(i, 1); SaveManager.save(); },
   // move an item from the vault onto a warrior; whatever was in that slot goes back
   equip(p, cls, i) { const F = p.fw, g = gearById(F.inv[i]), m = Fellow.entry(p, cls); if (!g || !Fellow.fits(g, cls)) return false; F.inv.splice(i, 1); if (m.gear[g.slot]) F.inv.push(m.gear[g.slot]); m.gear[g.slot] = g.id; SaveManager.save(); return true; },

@@ -13,8 +13,8 @@ const DESTS = [
   ['gate', 'EXPEDITION GATE', 'CHECK YOUR PARTY, SET OUT']
 ];
 const hqs = () => U.hq || (U.hq = { dest: null, dash: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
-const openHQ = id => { const H = hqs(); H.dest = id; H.sell = -1; H.slot = null; U.screen = 'hq'; sfx('page'); };
-const backHQ = () => { U.screen = 'keep'; sfx('menu'); };
+const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.slot = null; U.screen = 'hq'; sfx('page'); };
+const backHQ = () => { if (hqs().dest === 'blackmarket') { openHQ('merchant'); return; } U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);
 const fitK = (t, w, k) => { k = k || 2; while (k > 1 && textW(t, k) > w) k--; return k; };
@@ -48,6 +48,14 @@ const SCN = {
       for (let i = 0; i < 8; i++) { const h = 14 + Math.floor(hash(i + y + x0) * 10); rectF(i % 3 === 0 ? s.red : s.stone, x0 + 6 + i * 21, y + 12 - h, 14, h); rectF(s.gold, x0 + 10 + i * 21, y + 12 - h - 4, 6, 4); }
     }
     for (const x of [260, 500]) { rectF(s.hi, x - 8, 112, 16, 6); rectF(s.l, x - 3, 96, 6, 16); const h = 7 + Math.round(flick(x) * 4); rectF(s.gold, x - 3, 96 - h, 6, h); rectF(s.l, x - 1, 96 - h + 2, 2, h - 2); glow(x, 90, 54, s.m, .3 + .1 * flick(x, 11)); }
+  },
+  blackmarket(s) {
+    for (const x of [28, 568]) {
+      rectF(s.d, x, 54, 172, 76); rectF(s.hi, x, 54, 172, 4); rectF(s.stone, x, 124, 172, 6);
+      for (let i = 0; i < 5; i++) { const xx = x + 14 + i * 31; rectF(s.red, xx, 70, 22, 44); rectF(s.gold, xx + 3, 73, 16, 3); rectF(s.hi, xx + 6, 106, 10, 4); }
+      for (let i = 0; i < 8; i++) { const xx = x + 5 + i * 21; rectF(s.gold, xx, 54, 12, 4); }
+    }
+    for (const x of [254, 514]) { rectF(s.stone, x - 12, 60, 24, 50); rectF(s.gold, x - 9, 65, 18, 4); rectF(s.l, x - 3, 77, 6, 19); glow(x, 88, 52, s.m, .22 + .08 * flick(x)); }
   },
   training(s) {
     for (const cx of [120, 648]) {
@@ -102,7 +110,7 @@ function leftWarrior(s, p, H, c) {
 function listPanel(s, H, d, items, rowFn, empty, act) {
   panel(224, 132, 300, 376, s); const vis = 7, cur = Math.min(H.c[d] || 0, Math.max(0, items.length - 1)), f = win(items.length, cur, vis);
   if (!items.length) wrap(empty, 256).forEach((l, i) => T2(l, 374, 300 + i * 20, s.dim, 2, s.pal, 'c'));
-  for (let i = f; i < Math.min(items.length, f + vis); i++) { const y = 142 + (i - f) * 51; rowFn(items[i], 232, y, 284, 47, i === cur, i); hit(232, y, 284, 47, () => { if (H.c[d] === i) act(); else { H.c[d] = i; sfx('menu'); } }); }
+  for (let i = f; i < Math.min(items.length, f + vis); i++) { const y = 142 + (i - f) * 51; rowFn(items[i], 232, y, 284, 47, i === cur, i); hit(232, y, 284, 47, () => { if (H.c[d] === i) act(); else { H.c[d] = i; H.marketConfirm = null; sfx('menu'); } }); }
   scrollMarks(s, 500, 136, 492, f, vis, items.length); return cur;
 }
 function lrow(s, x, y, w, h, sel, a, b, r) {
@@ -213,14 +221,31 @@ HQD.armory = {
 // MERCHANT: shelves change after every expedition
 HQD.merchant = {
   scene: 'merchant', title: 'MERCHANT',
-  act(H, p, c, g) { if (g) sfx(Fellow.buy(p, g.id) ? 'buy' : 'denied'); },
-  up(H, p, F, n, lr, A) { const st = Fellow.stock(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
+  items(p) { return [null].concat(Fellow.stock(p)); },
+  act(H, p, c, g) { if (!g) { openHQ('blackmarket'); return; } sfx(Fellow.buy(p, g.id) ? 'buy' : 'denied'); },
+  up(H, p, F, n, lr, A) { const st = HQD.merchant.items(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
   draw(s, p, F, H) {
-    const c = partyOf(p)[H.who], st = Fellow.stock(p); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, g, undefined, String(g.price)), 'THE SHELVES ARE BARE.', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
+    const c = partyOf(p)[H.who], st = HQD.merchant.items(p); leftWarrior(s, p, H, c);
+    const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => g ? gearRow(s, x, y, w, h, sel, g, undefined, String(g.price)) : lrow(s, x, y, w, h, sel, 'BLACK MARKET', 'EXCLUSIVE GEAR AND SET PIECES'), '', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
     panel(532, 132, 224, 376, s); const g = st[cur];
     if (g) { itemCard(s, g, p, c); const own = F.inv.filter(i => i === g.id).length, can = F.bank >= g.price; if (own) T2('YOU OWN ' + own, 644, 443, s.dim, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, can ? 'BUY ' + g.price : 'NEED ' + (g.price - F.bank) + ' MORE', can, () => HQD.merchant.act(H, p, c, g)); }
-    return 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: BUY   B: BACK';
+    else { T2('BLACK MARKET', 644, 220, s.gold, 2, s.pal, 'c'); T2('NEW STOCK AFTER A WIN', 644, 258, s.l, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, 'ENTER', true, () => openHQ('blackmarket')); }
+    return 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: CHOOSE   B: BACK';
+  }
+};
+// A distinct shop, using the same equipment card and party comparison as the merchant.
+HQD.blackmarket = {
+  scene: 'blackmarket', title: 'BLACK MARKET',
+  act(H, p, row) { if (!row) return; const key = row.id; if (row.sold || p.fw.bank < row.g.price) { H.marketConfirm = null; sfx('denied'); return; } if (H.marketConfirm !== key) { H.marketConfirm = key; sfx('menu'); return; } H.marketConfirm = null; sfx(BlackMarket.buy(p, key) ? 'buy' : 'denied'); },
+  up(H, p, F, n, lr, A) { const rows = BlackMarket.stock(p); if (n || lr) H.marketConfirm = null; shopNav(H, 'blackmarket', rows.length, n, lr); if (A) HQD.blackmarket.act(H, p, rows[Math.min(H.c.blackmarket || 0, rows.length - 1)]); },
+  draw(s, p, F, H) {
+    const c = partyOf(p)[H.who], rows = BlackMarket.stock(p); leftWarrior(s, p, H, c);
+    plate(196, 108, 376, 19, s.gold, s.d); T2('EXCLUSIVES ' + BlackMarket.count(p) + ' OF ' + MARKET_NAMED.length + '   NEW STOCK AFTER A WIN', 384, 114, s.gold, 1, s.pal, 'c');
+    const cur = listPanel(s, H, 'blackmarket', rows, (row, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, row.g, row.sold ? 'SOLD OUT' : row.kind.toUpperCase() + ' / ' + row.g.slot.toUpperCase(), row.sold ? '-' : String(row.g.price)), 'WIN YOUR FIRST EXPEDITION TO OPEN THE BLACK MARKET.', () => HQD.blackmarket.act(H, p, rows[H.c.blackmarket || 0]));
+    panel(532, 132, 224, 376, s); const row = rows[cur];
+    if (row) { itemCard(s, row.g, p, c); const can = !row.sold && F.bank >= row.g.price, armed = H.marketConfirm === row.id; actBtn(s, 544, 454, 200, 46, row.sold ? 'SOLD OUT' : !can ? 'NEED ' + (row.g.price - F.bank) + ' MORE' : armed ? 'CONFIRM ' + row.g.price : 'BUY ' + row.g.price, can, () => HQD.blackmarket.act(H, p, row)); }
+    else { T2('LOCKED', 644, 240, s.gold, 2, s.pal, 'c'); T2('COMPLETE AN EXPEDITION', 644, 265, s.l, 1, s.pal, 'c'); T2('THEN RETURN HERE', 644, 281, s.dim, 1, s.pal, 'c'); }
+    return 'UP/DOWN: ITEM   L/R: WARRIOR   A: BUY   B: BACK';
   }
 };
 // TRAINING GROUNDS: the five ranks of a warrior's branch
@@ -250,16 +275,41 @@ HQD.training = {
 // VAULT: everything stored, equip it or sell it
 HQD.vault = {
   scene: 'vault', title: 'VAULT',
-  up(H, p, F, n, lr, A) { const L = vaultOf(F); shopNav(H, 'vault', L.length, n, lr); const it = L[Math.min(H.c.vault || 0, L.length - 1)]; if (A && it) HQD.vault.equip(H, p, F, it); if (Input.pressed('interact') && it) HQD.vault.sell(H, p, F, it); },
+  up(H, p, F, n, lr, A) {
+    const L = vaultOf(F); shopNav(H, 'vault', L.length, n, lr); const it = L[Math.min(H.c.vault || 0, L.length - 1)];
+    if (Input.pressed('swap')) return HQD.vault.turn(H); if (A && it) HQD.vault[H.forge ? 'inscribe' : 'equip'](H, p, F, it); if (Input.pressed('interact') && it) HQD.vault[H.forge ? 'salvage' : 'sell'](H, p, F, it);
+  },
+  turn(H) { H.forge = !H.forge; H.sell = -1; sfx('menu'); },
+  // both spend something for good, so both ask twice
+  salvage(H, p, F, it) { if (!Forge.plain(it.g)) return sfx('denied'); if (H.sell !== 'S' + it.i) { H.sell = 'S' + it.i; return sfx('menu'); } H.sell = -1; Forge.salvage(p, it.i); sfx('buy'); },
+  inscribe(H, p, F, it) { if (!Forge.can(F, it.g)) return sfx('denied'); if (H.sell !== 'I' + it.i) { H.sell = 'I' + it.i; return sfx('menu'); } H.sell = -1; Forge.inscribe(p, it.i); sfx('equip'); },
+  forge(s, p, F, H, it) {
+    const M = Forge.mats(F), X = 644;
+    T2('MYSTIC FORGE', X, 142, s.gold, 2, s.pal, 'c'); Object.keys(MATNAME).forEach((k, i) => { T2(MATNAME[k], 546, 168 + i * 16, s.dim, 1, s.pal); T2(String(M[k]), 742, 168 + i * 16, s.l, 1, s.pal, 'r'); }); rectF(s.stone, 542, 218, 204, 2);
+    if (it) {
+      const g = it.g, R = FORGE[g.slot]; wrap(g.name, 200).slice(0, 2).forEach((l, i) => T2(l, X, 228 + i * 18, Equip.rarity(g).c, 2, s.pal, 'c'));
+      if (!Forge.plain(g)) wrap(g.inscribed ? 'ALREADY INSCRIBED' : 'ONLY PLAIN GEAR UP TO EPIC', 196).forEach((l, i) => T2(l, X, 300 + i * 20, s.dim, 2, s.pal, 'c'));
+      else {
+        T2('INSCRIBE: ' + R.n, X, 278, s.l, fitK('INSCRIBE: ' + R.n, 204, 2), s.pal, 'c'); T2(R.fx ? fxText(R.fx) : Equip.say(R.K), X, 300, s.gold, 1, s.pal, 'c');
+        T2('COSTS ' + Forge.cost + ' ' + MATNAME[R.mat] + ' AND ' + R.gold + ' GOLD', X, 318, Forge.can(F, g) ? s.dim : s.red, 1, s.pal, 'c');
+        T2('SALVAGE GIVES ' + Forge.worth(g) + ' ' + MATNAME[R.mat], X, 336, s.dim, 1, s.pal, 'c');
+        actBtn(s, 540, 354, 208, 40, H.sell === 'I' + it.i ? 'SURE?' : 'INSCRIBE', Forge.can(F, g), () => HQD.vault.inscribe(H, p, F, it));
+        actBtn(s, 540, 400, 208, 40, H.sell === 'S' + it.i ? 'SURE?' : 'SALVAGE', H.sell === 'S' + it.i, () => HQD.vault.salvage(H, p, F, it));
+      }
+    }
+    actBtn(s, 540, 466, 208, 36, 'BACK TO VAULT', false, () => HQD.vault.turn(H));
+  },
   equip(H, p, F, it) { const c = partyOf(p)[H.who]; if (it && Fellow.equip(p, c, it.i)) { H.sell = -1; sfx('equip'); } else sfx('denied'); },
   sell(H, p, F, it) { if (H.sell === it.i) { Fellow.sell(p, it.i); H.sell = -1; sfx('buy'); } else { H.sell = it.i; sfx('menu'); } },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], L = vaultOf(F); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'vault', L, (it, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, it.g), 'THE VAULT IS EMPTY. LOOT FROM EXPEDITIONS IS BROUGHT HOME HERE.', () => HQD.vault.equip(H, p, F, L[H.c.vault || 0]));
+    const cur = listPanel(s, H, 'vault', L, (it, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, it.g), 'THE VAULT IS EMPTY. LOOT FROM EXPEDITIONS IS BROUGHT HOME HERE.', () => HQD.vault[H.forge ? 'inscribe' : 'equip'](H, p, F, L[H.c.vault || 0]));
     panel(532, 132, 224, 376, s); const it = L[cur];
+    if (H.forge) { HQD.vault.forge(s, p, F, H, it); return 'A: INSCRIBE   Y: SALVAGE   X: VAULT   B: BACK'; }
+    actBtn(s, 540, 476, 210, 28, 'FORGE', false, () => HQD.vault.turn(H));
     if (it) { itemCard(s, it.g, p, c); const fits = Fellow.fits(it.g, c), val = Fellow.value(it.g), armed = H.sell === it.i;
-      actBtn(s, 540, 454, 102, 46, fits ? 'EQUIP' : 'NOT YOURS', fits, () => HQD.vault.equip(H, p, F, it)); actBtn(s, 646, 454, 104, 46, armed ? 'SURE? ' + val : 'SELL ' + val, armed, () => HQD.vault.sell(H, p, F, it)); }
-    return 'A: EQUIP   Y: SELL   L/R: WARRIOR   B: BACK   ' + L.length + ' ITEMS';
+      actBtn(s, 540, 442, 102, 30, fits ? 'EQUIP' : 'NOT YOURS', fits, () => HQD.vault.equip(H, p, F, it)); actBtn(s, 646, 442, 104, 30, armed ? 'SURE? ' + val : 'SELL ' + val, armed, () => HQD.vault.sell(H, p, F, it)); }
+    return 'A: EQUIP   Y: SELL   X: FORGE   B: BACK   ' + L.length + ' ITEMS';
   }
 };
 // HALL OF LEGENDS: the permanent record
