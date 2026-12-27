@@ -228,7 +228,10 @@ const EQUIP = {
   flask: { uses: 8, ab: A('eq_flask', 'ALCHEMY FLASK', 'throw', 18, 4, { cd: .9, rad: 1 }) },
   bone: { uses: 10, ab: P('eq_bone', 'BONE STAFF', 15, 7, 16, 'skull', { cd: .75, home: 4 }) },
   thorn: { uses: 10, ab: P('eq_thorn', 'THORN STAFF', 14, 6, 16, 'thorn', { cd: .65, lanes: 3 }) },
-  wand: { uses: 12, ab: P('eq_wand', 'ENCHANTED WAND', 13, 7, 14, 'ball', { cd: .5, home: 2.5 }) }
+  wand: { uses: 12, ab: P('eq_wand', 'ENCHANTED WAND', 13, 7, 14, 'ball', { cd: .5, home: 2.5 }) },
+  // Legendary finds: the common weapon's tap, a charge of their own that costs one use, and a signature that rests 6 seconds
+  sunsteel: { uses: 8, rare: 'sword', ab: ML('eq_sunsteel', 'SUNSTEEL SWORD', 18, 1, { cd: .45 }) },
+  moonthorn: { uses: 7, rare: 'bow', ab: P('eq_moonthorn', 'MOONTHORN BOW', 14, 10, 20, 'arrow', { cd: .5 }) }
 };
 
 // ---------- validation: refuse to run with a broken definition ----------
@@ -301,6 +304,7 @@ KITS.forEach((k, i) => { for (const slot in SLOTCAT) { k[slot].cat = SLOTCAT[slo
 // holding the button with a found weapon: half as much again, one tile farther, a longer recovery and two uses
 const chargedEquip = ab => Object.assign({}, ab, { d: Math.min(CFG.directCap, Math.round(ab.d * 1.5)), cd: ab.cd * 1.3, r: ab.r + 1, cat: 'charged', ch: 1 });
 for (const id in EQUIP) { const a = EQUIP[id].ab; a.cat = 'normal'; a.slot = 'equip'; a.wid = id; EQUIP[id].big = chargedEquip(a); }
+Object.assign(EQUIP.sunsteel.big, { g: 'cleave', r: 2 }); EQUIP.moonthorn.big.lanes = 3;   // a sweep two tiles deep; three arrows abreast
 
 // ---------- class cards: same resources for everyone, differences come from the kits ----------
 CLASSES.forEach((c, i) => {

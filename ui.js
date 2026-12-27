@@ -157,7 +157,7 @@ function itemSprite(it) {
   if (t === 'cursed') return Spr.get('gem', pal);
   return Spr.get(t, pal);
 }
-function drawItem(it) { const pal = G.pal, c = ctx; const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
+function drawItem(it) { const pal = G.pal, c = ctx; const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:') && EQUIP[it.type.slice(2)].rare) { const q = Math.floor(G.time * 6) % 2 ? pal[2] : pal[1], X = Math.round(it.x), Y = Math.round(it.y + bob); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rectF(q, X + sx * 10 - (sx > 0 ? 4 : 0), Y + sy * 10, 5, 2); rectF(q, X + sx * 10, Y + sy * 10 - (sy > 0 ? 3 : 0), 2, 5); } } if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
 function drawFixtures(see) {
   const pal = G.pal, c = ctx, fl = Math.floor(G.time * 8) % 2, S = (n, o) => Spr.get(n, pal, o);
   // torches & dynamic wall objects
@@ -273,7 +273,7 @@ function drawGame() {
   ctx.restore();
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], colOf(p), G.pal[2]] : G.pal; }
-const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
+const WSTYLE = { sunsteel: 'blade', moonthorn: 'bow', sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
 const ease = u => u * u * (3 - 2 * u);
 function pxLine(x0, y0, x1, y1, col, th) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); let X = Math.round(x0), Y = Math.round(y0), a = X, b = Y; const put = () => rectF(col, Math.min(a, X), Math.min(b, Y), Math.abs(X - a) + th, Math.abs(Y - b) + th); for (let i = 1; i <= n; i++) { const p = Math.round(x0 + (x1 - x0) * i / n), q = Math.round(y0 + (y1 - y0) * i / n); if (p !== a && q !== b) { put(); a = p; b = q; } X = p; Y = q; } put(); }   // a straight stretch goes down as one stroke
 function drawHeld(p) {

@@ -399,7 +399,7 @@ const COMP = {
 // ---------- execute one ability: resources are spent only here ----------
 function useAbility(p, slot) {
   if (p.cd > 0 || p.frozen > 0 || !p.alive) return undefined;   // busy: keep it buffered
-  const ab = abilityFor(p, slot), eq = !p.aw && equipOf(p) && ab.slot === 'equip';
+  const ab = abilityFor(p, slot), eq = !p.aw && equipOf(p) && ab.slot === 'equip', relic = eq && equipOf(p).rare;
   if (ab.mp && p.mana < ab.mp) return reject(p, 'NEED ' + ab.mp + ' MANA');
   if (ab.cat === 'ult') {
     if (!p.aw) return false;
@@ -423,7 +423,7 @@ function useAbility(p, slot) {
   COMP[use.g](p, use, atk);
   if (p.tl) Legends.swung(p, slot, use, atk);
   if (isLegend(use) && use.g !== 'proj' && use.g !== 'throw') { const [a, b] = legendSpot(p, use); legend(atk, a, b, atk.dir); }
-  if (eq) { p.uses -= slot === 'charged' ? 2 : 1; if (p.uses <= 0) dropEquip(p, true); }
+  if (eq) { p.uses -= slot === 'charged' && !relic ? 2 : 1; if (p.uses <= 0) dropEquip(p, true); }
   return true;
 }
 function reject(p, msg) { if (!p.ai) { floatText(p.x, p.y - 14, msg, 2); sfx('nomana'); } return false; }

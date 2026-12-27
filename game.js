@@ -153,7 +153,7 @@ function killPlayer(p, owner, kind) {
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (G.rush) Vaults.fallen(p); if (G.hunt) Hunter.fallen(p); if (G.jail) Jail.fallen(p);
   p.gateT = 0; if (p.key) { if (G.seals && p.key === 'mystic') Seals.drop(p.x, p.y); else if (p.key === 'jail') Vaults.drop('key', p.x, p.y, { k: 'jail' }); else spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
-  if (p.weapons.length > 1) { if (mrand.chance(.7)) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }
+  if (p.weapons.length > 1) { if (mrand.chance(.7) && !(EQUIP[p.weapons[1]] || {}).rare) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }   // a Legendary find is not handed back
   if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
   if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else if (G.lms) Stand.fallen(p, owner); else if (G.brk) Breakout.captured(p, owner); else if (G.teams) Teams.fallen(p, owner); else p.respawnT = 4;
@@ -231,7 +231,7 @@ function collect(p, it) {
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
   if (t === 'artifact') return Royale.take(p);
-  if (t === 'heart') { if (G.legend) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + 20); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
+  if (t === 'heart') { if (G.legend) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + Math.round(20 * (p.rg ? Rare.famine(p) : 1))); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'mcrystal') return !!G.hunt && Hunter.take(p);
@@ -256,10 +256,10 @@ function openChest(p, c) {
   const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
   const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
   if (c.kind === 'royal') { put('w:' + mrand.pick(['lightning', 'orb', 'crossbow', 'fire']), 1); put('power'); put(G.runes ? 'crystal' : 'range'); put('gem', 2); put('heart'); }
-  else if (c.kind === 'secret') { put('gem', 3); put('w:' + mrand.pick(WPICKS)); put('gold', 2); }
+  else if (c.kind === 'secret') { put('gem', 3); put('w:' + relicPick(mrand.pick(WPICKS))); put('gold', 2); }
   else {
     const r = mrand.next();
-    if (r < .3) put('gold', 4); else if (r < .5) put('w:' + mrand.pick(WPICKS)); else if (r < .65) put('gem', 2); else if (r < .8) { put('heart'); put(G.runes && !canRefill() ? 'power' : 'arrows'); put('crystal'); } else if (r < .92) put(mrand.pick(['power', G.runes ? 'power' : 'range', 'boots', 'shieldrune', 'haste', 'frenzy', 'magnet'])); else put('hourglass');
+    if (r < .3) put('gold', 4); else if (r < .5) put('w:' + relicPick(mrand.pick(WPICKS))); else if (r < .65) put('gem', 2); else if (r < .8) { put('heart'); put(G.runes && !canRefill() ? 'power' : 'arrows'); put('crystal'); } else if (r < .92) put(mrand.pick(['power', G.runes ? 'power' : 'range', 'boots', 'shieldrune', 'haste', 'frenzy', 'magnet'])); else put('hourglass');
   }
 }
 

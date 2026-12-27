@@ -328,7 +328,7 @@ const Rare = (() => {
     const hero = Expedition.hero; if (!hero || online()) return;
     for (const p of G.players) {
       if (p.team !== 0) continue;
-      if (p.kin === undefined) { p.kin = p.speed; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && RARE[q[1]]).map(q => q[1])); p.rc = {}; }
+      if (p.kin === undefined) { p.kin = p.speed; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && (RARE[q[1]] || q[1] === 'hunger')).map(q => q[1])); p.rc = {}; }
       step(p);
       if (p.rg.has('wild28')) { const at = tx(p) + ',' + ty(p); if (p.rc.on !== at) { p.rc.on = at; p.rc.since = G.time; } }
       if (['wild07', 'wild03', 'wild16', 'wild19'].some(k => p.rg.has(k))) p.speed = p.kin * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
@@ -382,6 +382,8 @@ const Rare = (() => {
   // Winterglass: a monster's ice holds half as long
   const frost = (p, src) => p.rg.has('wild35') && src && !src.isPlayer && !src.minion ? .5 : 1;
   // Shift Cap: a broken crate, then a quicker charge
+  // the price of the Crown: hearts give a fifth less
+  const famine = p => p.rg && p.rg.has('hunger') ? .8 : 1;
   function crate(p) { if (p.rg && p.rg.has('wild42') && ready(p, 'claimCd', 8)) p.mana = Math.min(100, p.mana + 3); if (p.rg && p.rg.has('wild13') && ready(p, 'shiftCd', 8)) p.rc.shift = G.time + 5; }
   const charge = p => p.rc && p.rc.shift > G.time && !p.aw ? .9 : 1;
   function shoved(p) { if (p.rg.has('wild32') && !(p.rc.braceCd > G.time)) { p.rc.brace = G.time + 2; p.rc.braceCd = G.time + 8; } }
@@ -429,9 +431,11 @@ const Rare = (() => {
   }
   // Vacant Hand: a little more against monsters while the other hand is empty
   function power(p, atk, e) {
+    // Crown of Hunger: heavier charged blows on any monster
+    const hunger = p.rg.has('hunger') && atk.ab.cat === 'charged' && atk.ab.slot !== 'equip' && !e.isPlayer && !e.minion && !atk.U ? .15 : 0;
     // Glass Tongue: magic on the chilled
     if (atk.ab.cat === 'magic') return p.rg.has('wild41') && plainFoe(e) && !atk.U && !atk.ab.skill && atk.ab.slot !== 'equip' && e.chill > 0 ? .1 : 0;
-    if (!ownBlow(atk, e) || atk.ab.skill) return 0; let k = p.rg.has('wild33') && p.weapons.length < 2 ? .06 : 0;
+    if (!ownBlow(atk, e) || atk.ab.skill) return hunger; let k = p.rg.has('wild33') && p.weapons.length < 2 ? .06 : 0;
     // Reed Needle: at two tiles
     if (p.rg.has('wild18') && Math.abs(Math.hypot(e.x - p.x, e.y - p.y) / TS - 2) < .26) k += .1;
     // Captain's Chain and Ashen Crest
@@ -441,7 +445,7 @@ const Rare = (() => {
     }
     // Mask of Mirth: from behind
     if (p.rg.has('wild31') && plainFoe(e) && atk.ab.slot !== 'equip' && DX[e.dir] * (p.x - e.x) + DY[e.dir] * (p.y - e.y) < 0) k += .08;
-    return k;
+    return k + hunger;
   }
   // Deep Light: after a blow, corner marks on the ordinary monsters close by
   function reveal(p, see) {
@@ -640,5 +644,5 @@ const Rare = (() => {
       for (const k in B.sight) if (RARE[k]) { const o = out[k] || (out[k] = { seen: 0, beaten: 0, best: 0, wax: 0, first: B.sight[k], got: null }); o.seen += B.sight[k].n; const g = B.got[k]; if (g) { o.beaten += g.n; o.wax += B.trophy[k] || 0; o.best = o.best ? Math.min(o.best, g.best) : g.best; o.got = o.got || g; } } }
     return out;
   }
-  return { setup, tick, live, draw, soften, fallen, stageOver, sightings, mode, taken, shoved, charged, chest, wages, gold, main, power, reveal, blocked, pace, rooted, drag, crate, charge, curse, frost };
+  return { setup, tick, live, draw, soften, fallen, stageOver, sightings, mode, taken, shoved, charged, chest, wages, gold, main, power, reveal, blocked, pace, rooted, drag, crate, charge, curse, frost, famine };
 })();

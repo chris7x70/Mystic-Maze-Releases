@@ -208,10 +208,17 @@ const Expedition = {
     if (!win || R.stage >= Expedition.long(R)) Expedition.close(win, rep);
     SaveManager.save();
   },
+  // one winning expedition in ten through the Infernal Dungeon brings the Crown of Hunger home, once
+  cursed(F, R, roll = Math.random()) {
+    if (roll >= .1 || !R.log.some(l => l.world === 0)) return null;
+    if (F.inv.concat(...Object.values(F.roster).map(m => Object.values(m.gear || {}))).some(id => String(id).startsWith('u.hunger.'))) return null;
+    return ['u', 'hunger', Fellow.level(Expedition.hero), (1 + Math.floor(Math.random() * 2e9)).toString(36)].join('.');
+  },
   // the expedition is over, won or lost
   close(win, rep) {
     const p = Expedition.hero, F = p.fw, R = F.run; if (!R) return;
     const last = R.champ && R.stage >= Expedition.long(R) ? Champ.verdict(R) : null; if (last) { win = last.win; rep.win = win; rep.rank = last.rank; }   // a championship walked to its end is judged by the table
+    if (win) { const id = Expedition.cursed(F, R); if (id) { R.loot.push(id); if (rep.loot) rep.loot.push(gearById(id).name); } }
     if (win) { const id = Fellow.loot(p, true); R.loot.push(id); if (rep.loot) rep.loot.push(gearById(id).name); R.gold += rep.crown = 60 + 40 * F.exp; }   // coming home is worth something of its own, more each time
     const kept = last ? Math.floor(R.gold * last.share) : win ? R.gold : Math.floor(R.gold * .25);
     F.bank += kept; p.gold = F.bank;

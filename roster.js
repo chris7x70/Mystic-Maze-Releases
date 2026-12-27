@@ -9,8 +9,13 @@ Object.assign(WEAPONS, {
   flask: { name: 'ALCHEMY FLASK', cd: 1.0, mana: 22, range: 3, brk: 1 },
   bone: { name: 'BONE STAFF', cd: .8, dmg: 1, mana: 18, spd: 115, range: 7, brk: 1 },
   thorn: { name: 'THORN STAFF', cd: .7, dmg: 1, mana: 20, spd: 150, range: 6, brk: 1 },
-  wand: { name: 'ENCHANTED WAND', cd: .5, dmg: 1, mana: 14, spd: 160, range: 7, brk: 1 }
+  wand: { name: 'ENCHANTED WAND', cd: .5, dmg: 1, mana: 14, spd: 160, range: 7, brk: 1 },
+  sunsteel: { name: 'SUNSTEEL SWORD', cd: .34, dmg: 1, brk: 1 },
+  moonthorn: { name: 'MOONTHORN BOW', cd: .42, dmg: 1, spd: 175, range: 9, brk: 1 }
 });
+// now and then a chest holds one of the Legendary finds instead. Never in Survival, a hunt or the training room
+const RELIC = { chance: .1, ids: ['sunsteel', 'moonthorn'] };
+const relicPick = w => !Maximum.survival() && !G.hunt && !G.lab && mrand.chance(RELIC.chance) ? mrand.pick(RELIC.ids) : w;
 WPICKS.push('cutlass', 'twin', 'hammer', 'pick', 'darksword', 'flask', 'bone', 'thorn', 'wand');
 
 const NEWCLASS = [
@@ -116,6 +121,8 @@ function drawGear(g, d, cls) {
     flask: g => { g.r(2, 6, 2, 4, 3); g.r(2, 4, 6, 8, 8); g.r(1, 5, 8, 6, 5); g.p(0, 6, 10); g.p(0, 9, 9); g.r(1, 6, 1, 4, 1); g.p(2, 7, 0); },
     bone: g => { ln(g, 4, 14, 10, 7, 1); ln(g, 5, 14, 11, 7, 1); g.r(2, 8, 0, 6, 5); g.r(2, 9, 5, 4, 2); g.p(0, 9, 2); g.p(0, 12, 2); g.p(0, 10, 4); g.p(0, 11, 4); },
     thorn: g => { ln(g, 4, 14, 11, 5, 1); ln(g, 5, 14, 12, 5, 1); g.r(2, 10, 1, 3, 5); g.p(2, 8, 2); g.p(2, 14, 3); g.p(2, 11, 0); g.p(2, 9, 5); g.p(2, 13, 6); g.p(1, 12, 7); },
+    sunsteel: g => { ln(g, 4, 11, 12, 3, 2); ln(g, 5, 12, 13, 4, 2); ln(g, 4, 12, 12, 4, 3); ln(g, 2, 9, 7, 14, 2); ln(g, 2, 14, 4, 12, 1); g.p(2, 3, 2); g.p(2, 2, 3); g.p(2, 3, 3); g.p(2, 4, 3); g.p(2, 3, 4); },
+    moonthorn: g => { for (let y = 1; y < 15; y++) { const x = 4 + Math.round(6 * Math.sin((y - 1) / 13 * Math.PI)); g.p(2, x, y); g.p(3, x + 1, y); } ln(g, 4, 1, 4, 14, 1); ln(g, 2, 8, 13, 8, 2); g.p(2, 12, 6); g.p(2, 12, 10); g.p(3, 13, 3); g.p(3, 13, 12); },
     wand: g => { ln(g, 4, 14, 10, 8, 1); ln(g, 5, 14, 11, 8, 1); g.r(2, 11, 1, 1, 6); g.r(2, 9, 3, 5, 1); g.p(2, 10, 2); g.p(2, 12, 4); g.p(0, 11, 3); }
   };
   const base = D.wicon; D.wicon = (g, o) => { if (ICON[o.w]) ICON[o.w](g); else base(g, o); };

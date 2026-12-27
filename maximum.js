@@ -36,6 +36,8 @@ const MAX_WEAPON = {
   twin: { n: 'RAZOR DANCE', mp: 25, c: 12, beats: [['ring', .1, 1, .35, { up: 'blade' }], ['volley', .25, 'knife', .35], ['volley', .45, 'knife', .3, { turn: 22 }], ['copies', .7, 4, .4]] },
   hammer: { n: 'SEISMIC SLAM', mp: 25, c: 5, beats: [['ring', .15, 1, .4, { up: 'rock', st: { stun: .4 }, brk: 2 }], ['ring', .45, 2, .35, { up: 'rock' }], ['ring', .75, 3, .35]] },
   pick: { n: 'FAULT LINE', mp: 25, c: 13, beats: [['cross', .2, 5, 'lava', .6, { brk: 2, sd: 2 }], ['cross', .55, 9, 'rock', .4, { brk: 2, sd: 2 }]] },
+  sunsteel: { n: 'SOLAR CLEAVE', mp: 30, c: 0, beats: [['cross', .1, 3, 'light', .65, { up: 'sword' }], ['ring', .5, 1, .35]] },
+  moonthorn: { n: 'MOONTHORN VOLLEY', mp: 30, c: 1, beats: [['fan', .1, 'arrow', 5, .45], ['fan', .35, 'arrow', 5, .3]] },
   darksword: { n: 'SOUL REAPER', mp: 30, c: 15, beats: [['front', .1, 3, .6, { up: 'blade', kb: 1 }], ['seek', .4, 'skull', 6, .4]] },
   bow: { n: 'PHANTOM VOLLEY', mp: 25, c: 1, beats: [['fan', .1, 'arrow', 7, .45], ['pound', .4, 7, 'arrow', .35], ['rain', .65, 1.1, 8, 'arrow', .25]] },
   crossbow: { n: 'BALLISTA', mp: 25, c: 1, beats: [['fan', .1, 'bolt', 1, .8, { rad: 2, pierce: 9, big: 1, brk: 2, spd: 18 }], ['line', .45, 8, 'light', .35]] },
@@ -54,7 +56,9 @@ const Maximum = (() => {
   const move = p => { const w = weapon(p); return w ? MAX_WEAPON[w] : MAX_WARRIOR[p.cls]; };
   // fully enhanced, standing as an ordinary mortal, and able to pay for it
   const fits = p => !!(G.runes && !p.aw && powerOf(p) >= CFG.power.max && !survival() && move(p));
-  const can = p => fits(p) && p.mana >= move(p).mp;
+  // a Legendary find wants two uses left and six quiet seconds
+  const ready = p => { const w = weapon(p); return !w || !EQUIP[w].rare || p.uses >= 2 && !(p.sigAt > G.time); };
+  const can = p => fits(p) && p.mana >= move(p).mp && ready(p);
   const need = p => chargeTime(p, 'attack') + MAXI.extra;
   function allowance(p) {
     const w = weapon(p), tap = w ? empower(EQUIP[w].ab, powerOf(p)) : empower(KITS[p.cls].normal, powerOf(p));
@@ -103,7 +107,7 @@ const Maximum = (() => {
     for (const [op, ...args] of M.beats) S[op](...args);
     G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }, { k: 'wv', x: p.x, y: p.y, r: 1, c: M.c, t: .35, d: .35 });
     floatText(p.x, p.y - 18, M.n + '!', 2); call(KITS[p.cls].name + ': ' + M.n + '!', 1.4); sfx('ult'); sfx(ULT_VOICE[M.c]); G.shake = Math.max(G.shake, .2); if (!p.ai) Input.rumble(260, .9, .9);
-    if (w) { p.uses -= 2; if (p.uses <= 0) dropEquip(p, true); }
+    if (w) { if (EQUIP[w].rare) p.sigAt = G.time + 6; p.uses -= 2; if (p.uses <= 0) dropEquip(p, true); }
     return true;
   }
   // a Power Rune at full rank refills mana instead of being walked past
@@ -133,7 +137,7 @@ const Maximum = (() => {
   function draw(p) {
     if (!fits(p)) return; const pal = G.pal, X = Math.round(p.x), Y = Math.round(p.y), beat = Math.floor(G.time * 6) % 2;
     for (const k of [-4, 0, 4]) rectF(pal[beat ? 2 : 1], X + k - 1, Y - 22 - (k ? 0 : 2), 2, 3);
-    if (!(p.charge > chargeTime(p, 'attack')) || p.mana < move(p).mp) return;
+    if (!(p.charge > chargeTime(p, 'attack')) || !can(p)) return;
     const full = p.charge >= need(p), u = Math.min(1, (p.charge - chargeTime(p, 'attack')) / MAXI.extra);
     if (!full) { for (let k = 0; k < 8; k++) { const a = k * .785 + G.time * 4, r = 22 - 14 * u; rectF(pal[2], Math.round(X + Math.cos(a) * r), Math.round(Y - 2 + Math.sin(a) * r), 2, 2); } return; }
     const col = Math.floor(G.time * 16) % 2 ? pal[2] : pal[1], R = 13 + beat;

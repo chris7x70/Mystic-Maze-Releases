@@ -137,7 +137,9 @@ const RARE_NAMED = [
   N_('wild42', "MINER'S CLAIM", 'ring', 4, 'ALL THAT GLITTERS', {}, [], ['BREAKING A CRATE GIVES 3 MANA']),
   N_('wild07', 'LAST PROCESSION', 'boots', 4, 'NOBODY WALKS THIS ROAD ALONE', {}, [], ['6% FASTER WHILE A FRIEND IS WITHIN 2 TILES'])
 ];
-const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
+// cursed: a great gift with its price written beside it. Never in chests or shops, never put on by the game. Rare gear code carries both halves
+const CURSED = [N_('hunger', 'CROWN OF HUNGER', 'helmet', 5, 'IT IS NEVER FULL', {}, [], ['CHARGED BLOWS: 15% MORE ON MONSTERS', 'CURSED: HEARTS HEAL 20% LESS'])];
+const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id) || CURSED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
 
 const Equip = {
   // how much of its strength an item of this level has
