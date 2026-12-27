@@ -50,18 +50,15 @@ const Couch = {
 }
 
 // ---------- the screen ----------
+// Drawn the way the game itself is drawn: its 16x16 sprites blown up square by square, the world's three colours,
+// and the player's own colour in the middle one, as in a match.
 const Showcase = (() => {
   let S = null;
-  const INK = '#fff4d8', GOLD = '#ffd860', SOFT = '#b8a8c8';
-  // each warrior's own place: sky, ground, what drifts through it and how
-  const PLACES = [
-    ['#3a1420', '#180810', '#ff9040', 'embers'], ['#12301c', '#06140c', '#8ad050', 'leaves'], ['#1a1450', '#0a0824', '#80e0ff', 'runes'], ['#1c1428', '#08060e', '#6a5090', 'smoke'],
-    ['#3a2414', '#140c08', '#c0a080', 'rubble'], ['#4a3c18', '#1c1608', '#fff0a0', 'rays'], ['#0c2418', '#04100a', '#60ff90', 'wisps'], ['#1c2c30', '#0a1416', '#60ffc0', 'bubbles'],
-    ['#1c3418', '#0a1608', '#d8ff70', 'leaves'], ['#103450', '#061624', '#ffd040', 'sea'], ['#183458', '#0a1830', '#e8f8ff', 'snow'], ['#4a1408', '#1c0602', '#ffb030', 'fire'],
-    ['#181222', '#060408', '#805080', 'smoke'], ['#301c10', '#120a06', '#ffd040', 'sparks'], ['#2a1248', '#10061e', '#d8a0ff', 'stars'], ['#260810', '#0a0206', '#ff3840', 'fire']];
+  // what drifts through each warrior's room, and which way
+  const DRIFT = ['embers', 'leaves', 'runes', 'motes', 'rubble', 'motes', 'wisps', 'bubbles', 'leaves', 'coins', 'snow', 'fire', 'motes', 'sparks', 'runes', 'fire'];
   const SOUND = ['block', 'swing', 'ice', 'swing', 'block', 'block', 'ice', 'pick', 'pick', 'swing', 'ice', 'rush', 'swing', 'block', 'pick', 'rush'];
-
-  const txt = (s, x, y, col, k, align) => { T2(s, x + Math.max(1, k - 1), y + Math.max(1, k - 1), '#08040c', k, null, align); return T2(s, x, y, col, k, null, align); };
+  const colour = i => U.pcolors === false ? WORLDS[U.world].pal[1] : PCOL[i];
+  const txt = (s, x, y, col, k, align) => { T2(s, x + Math.max(1, k - 1), y + Math.max(1, k - 1), WORLDS[U.world].pal[0], k, null, align); return T2(s, x, y, col, k, null, align); };
   const fitTxt = (s, x, y, col, k, width, align) => { while (k > 1 && textW(s, k) > width) k--; return txt(s, x, y, col, k, align); };
   const taken = (cls, but) => S.P.some(p => p !== but && p.ready && p.cls === cls);
 
@@ -119,115 +116,101 @@ const Showcase = (() => {
   }
 
   // ---------- drawing ----------
+  // a room of the maze itself: its bricks, its floor, its torches
   function place(cls, x, y, w, h, t) {
-    const [top, bot, col, kind] = PLACES[cls];
-    const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, top); g.addColorStop(1, bot); ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-    const floor = y + h - 54;
-    for (let i = 0; i < Math.ceil(w / 64); i++) {   // shapes on the horizon
-      const X = x + i * 64 + 14, k = hash(i * 17 + cls); ctx.globalAlpha = .45;
-      if (kind === 'leaves') { rectF(bot, X + 10, floor - 90, 10, 90); for (let j = 0; j < 3; j++) rectF(bot, X - 10 + j * 6, floor - 90 - j * 18, 50 - j * 12, 22); }
-      else if (kind === 'sea') { ctx.globalAlpha = .6; for (let j = 0; j < 3; j++) rectF(mix(top, col, .12), x + i * 64 + Math.sin(t * 1.3 + j + i) * 10, floor - 26 + j * 14, 46, 5); }
-      else if (kind === 'runes' || kind === 'stars') { rectF(bot, X, floor - 70 - k * 30, 26, 70 + k * 30); }
-      else if (kind === 'snow') { for (let j = 0; j < 4; j++) rectF(mix(top, '#ffffff', .25), X + j * 4, floor - 16 - j * 16, 34 - j * 8, 16); }
-      else { rectF(bot, X, floor - 110 - k * 20, 20, 130); rectF(bot, X - 4, floor - 112 - k * 20, 28, 8); if (cls === 0 || cls === 5) { ctx.globalAlpha = .8; rectF(cls ? '#806018' : '#80202c', X + 3, floor - 90, 14, 48); } }
-      ctx.globalAlpha = 1;
+    const s = shades(U.world), pal = s.pal, floor = y + h - 64, k = 48;
+    rectF(pal[0], x, y, w, h);
+    ctx.globalAlpha = .22; for (let i = 0; i * k < w; i++) for (let j = 0; y + j * k < floor; j++) ctx.drawImage(Spr.get('wall', pal), x + i * k, y + j * k, k, k); ctx.globalAlpha = 1;
+    ctx.globalAlpha = .7; for (let i = 0; i * k < w; i++) ctx.drawImage(Spr.get('floor', pal, { v: (i + cls) % 4 }), x + i * k, floor, k, k); ctx.globalAlpha = 1;
+    rectF(pal[1], x, floor, w, 4);
+    const kind = DRIFT[cls], down = kind === 'leaves' || kind === 'snow' || kind === 'rubble' || kind === 'coins', n = Math.round(w / 16);
+    for (let i = 0; i < n; i++) {   // square by square, on a coarse grid
+      const sp = 14 + hash(i + 9) * (kind === 'sparks' ? 80 : 30), p = (hash(i + 77) * h + t * sp) % h;
+      const X = x + Math.floor((hash(i + cls * 31) * w + Math.sin(t + i) * 12 + w) % w / 4) * 4, Y = Math.floor((down ? y + p : y + h - p) / 4) * 4, c = i % 3 ? pal[1] : pal[2];
+      if (kind === 'runes') { rectF(c, X, Y, 4, 12); rectF(c, X - 4, Y + 4, 12, 4); }
+      else if (kind === 'bubbles') { rectF(c, X, Y, 12, 4); rectF(c, X, Y + 8, 12, 4); rectF(c, X, Y + 4, 4, 4); rectF(c, X + 8, Y + 4, 4, 4); }
+      else if (kind === 'leaves') rectF(c, X, Y, 8, 4);
+      else if (kind === 'sparks') rectF(c, X, Y, 4, 12);
+      else rectF(c, X, Y, i % 4 ? 4 : 8, i % 4 ? 4 : 8);
     }
-    rectF(mix(bot, top, .5), x, floor, w, 3); rectF(bot, x, floor + 3, w, h - (floor - y) - 3);
-    if (kind === 'rays') { ctx.globalAlpha = .1; ctx.fillStyle = col; for (let i = 0; i < 7; i++) { const a = x + w / 2 + (i - 3) * 60 + Math.sin(t * .5 + i) * 10; ctx.beginPath(); ctx.moveTo(x + w / 2 - 8, y); ctx.lineTo(x + w / 2 + 8, y); ctx.lineTo(a + 24, y + h); ctx.lineTo(a - 24, y + h); ctx.fill(); } ctx.globalAlpha = 1; }
-    glow(x + w / 2, floor - 40, 130, mix(top, col, .45), .5);
-    const up = { embers: 1, runes: 1, wisps: 1, bubbles: 1, fire: 1, stars: 1, sparks: 1, rays: 1 }[kind], n = Math.round(w / 12);
-    for (let i = 0; i < n; i++) {
-      const sp = 14 + hash(i + 9) * (kind === 'sparks' ? 90 : 34), p = (hash(i + 77) * h + t * sp) % h, Y = up ? y + h - p : y + p;
-      const X = x + (hash(i + cls * 31) * w + Math.sin(t * (.6 + hash(i + 3)) + i) * 14 + w) % w, sz = hash(i + 5) > .75 ? 4 : 2;
-      ctx.globalAlpha = .35 + hash(i + 2) * .55;
-      if (kind === 'smoke') { ctx.globalAlpha *= .3; rectF(col, X - 14, Y, 28 + sz * 4, 10); }
-      else if (kind === 'runes') { rectF(col, X, Y, 2, 8); rectF(col, X - 3, Y + (i % 3) * 3, 8, 2); }
-      else if (kind === 'bubbles') { rectF(col, X, Y, sz + 3, 1); rectF(col, X, Y + sz + 3, sz + 3, 1); rectF(col, X, Y, 1, sz + 3); rectF(col, X + sz + 3, Y, 1, sz + 3); }
-      else if (kind === 'leaves') rectF(i % 3 ? col : mix(col, '#c08030', .5), X, Y, sz + 3, sz);
-      else if (kind === 'sparks') rectF(col, X, Y, 2, 4 + sz);
-      else rectF(col, X, Y, sz, sz);
-    }
-    ctx.globalAlpha = 1;
-    if (kind === 'fire') for (let i = 0; i < w / 14; i++) {   // tongues of flame along the floor
-      const hgt = 14 + Math.abs(Math.sin(t * 5 + i * 1.7)) * 24 * (.4 + hash(i)), X = x + i * 14 + 7, lean = Math.sin(t * 7 + i * 2.3) * 6;
-      for (const [c, k, a] of [[col, 1, .5], [GOLD, .55, .6]]) { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(X - 9 * k, y + h); ctx.lineTo(X + lean * k, y + h - hgt * k); ctx.lineTo(X + 9 * k, y + h); ctx.fill(); }
-      ctx.globalAlpha = 1;
-    }
+    if (kind === 'fire') for (let i = 0; i * 16 < w; i++) { const hgt = 8 + 4 * Math.floor((1 + Math.sin(t * 7 + i * 1.9)) * 3.5 * (.4 + hash(i))); rectF(pal[1], x + i * 16, y + h - hgt, 12, hgt); rectF(pal[2], x + i * 16 + 4, y + h - hgt / 2, 4, hgt / 2); }
+    torch(x + 16, y + 96, s, cls); torch(x + w - 16, y + 96, s, cls + 1);
   }
   function meter(label, v, x, y, k, seg) {
-    txt(label, x, y, SOFT, k); const bx = x + textW('DEFENSE', k) + 8, hgt = 7 * k;
-    for (let i = 0; i < 10; i++) { rectF('#08040c', bx + i * seg, y - 1, seg - 1, hgt + 2); rectF(i < v ? (v > 7 ? GOLD : v > 4 ? '#f0a050' : '#d86050') : '#3a2c44', bx + i * seg, y, seg - 3, hgt); }
+    const s = shades(U.world); txt(label, x, y, s.dim, k); const bx = x + textW('DEFENSE', k) + 8, hgt = 7 * k;
+    for (let i = 0; i < 10; i++) rectF(i < v ? s.l : s.stone, bx + i * seg, y, seg - 3, hgt);
   }
   const guardName = c => DISP.runes !== 0 ? DEFENSES[c].n : KITS[c].def.n;
-  function figure(p, x, y, scale) {
-    const w = Math.round(Portraits.W * scale), h = Math.round(Portraits.H * scale), bob = p.ready ? 0 : Math.round(Math.sin(S.t * 2.6 + p.seat) * 2), lunge = p.fx > .45 ? Math.round((.7 - p.fx) * 40) : Math.round(Math.max(0, p.fx - .2) * 40);
-    ctx.globalAlpha = .45; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x + w / 2, y + h - 8 * scale, 40 * scale, 7 * scale, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.drawImage(Portraits.get(p.cls, p.cos), x, y + bob - lunge, w, h);
-    if (p.fx > 0) {   // the signature flash as the choice is made
-      const t = 1 - p.fx / .7, col = Portraits.dyes(p.cls, p.cos)[1];
-      ctx.globalAlpha = 1 - t; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = 20 + t * 130 * scale / 1.5; rectF(i % 2 ? col : INK, x + w / 2 + Math.cos(a) * r, y + h / 2 + Math.sin(a) * r, 8, 8); }
-      ctx.globalAlpha = Math.max(0, p.fx - .5) * 4; rectF(INK, x, y, w, h); ctx.globalAlpha = 1;
-    }
+  // the game's own sprite, very large. It marches in place; choosing it, it spins round and throws off squares
+  function figure(p, x, y, size) {
+    const i = S.P.indexOf(p), s = shades(U.world), flash = p.fx > 0, dir = flash ? [2, 1, 0, 3][Math.floor(p.fx * 14) % 4] : 2;
+    const px = size / 16; rectF(s.pal[0], x + 3 * px, y + size - px / 2, 10 * px, px);
+    warrior(U.world, p.cls, p.cos, x + size / 2, y, size, colour(i), dir);
+    const w = Math.max(48, size / 2.5 | 0), up = p.ready ? 8 : Math.floor(S.t * 2.5) % 2 * 4;   // the weapon they start with
+    ctx.drawImage(Spr.get('wicon', [s.pal[0], colour(i), s.pal[2]], { w: CLASSES[p.cls].start[0] }), Math.round(x + size - w * .7), Math.round(y + size - w - up), w, w);
+    if (flash) { const t = 1 - p.fx / .7; for (let j = 0; j < 12; j++) { const a = j / 12 * Math.PI * 2, r = 30 + t * size * .7; rectF(j % 2 ? colour(i) : s.pal[2], Math.round((x + size / 2 + Math.cos(a) * r) / 8) * 8, Math.round((y + size / 2 + Math.sin(a) * r) / 8) * 8, 8, 8); } }
   }
   function readyMark(p, x, y, w) {
+    if (!p.ready && taken(p.cls, p)) { const s = shades(U.world); plate(x + w / 2 - 60, y, 120, 26, s.stone, s.pal[0]); txt('TAKEN', x + w / 2, y + 6, s.dim, 2, 'c'); return true; }
     if (!p.ready) return false; const col = PCOL[S.P.indexOf(p)];
-    plate(x + w / 2 - 60, y, 120, 26, INK, col); txt('READY', x + w / 2, y + 6, INK, 2, 'c'); return true;
+    const s = shades(U.world); plate(x + w / 2 - 60, y, 120, 26, s.l, col); txt('READY', x + w / 2, y + 6, s.l, 2, 'c'); return true;
   }
   function costumeLine(p, x, y, w) {
-    const name = COSTUMES[p.cls][p.cos];
-    fitTxt('< ' + name + ' >', x + w / 2, y, INK, 2, w - 8, 'c'); for (let i = 0; i < 4; i++) rectF(i === p.cos ? GOLD : '#4a3c54', x + w / 2 - 26 + i * 14, y + 18, 8, 5);
+    const name = COSTUMES[p.cls][p.cos], s = shades(U.world);
+    fitTxt('< ' + name + ' >', x + w / 2, y, s.l, 2, w - 8, 'c'); for (let i = 0; i < 4; i++) rectF(i === p.cos ? s.l : s.stone, x + w / 2 - 26 + i * 14, y + 18, 8, 5);
     hit(x, y - 6, w, 34, () => dress(p, 1));
   }
-  function panel(p, x, w, n) {
-    const i = S.P.indexOf(p), col = PCOL[i], Y = 42, H = 292, cl = CLASSES[p.cls], R = ratings()[p.cls];
+  function card(p, x, w, n) {
+    const i = S.P.indexOf(p), col = PCOL[i], Y = 42, H = 292, cl = CLASSES[p.cls], R = ratings()[p.cls], s = shades(U.world);
+    const shade = (a, b, c, d) => { ctx.globalAlpha = .86; rectF(s.pal[0], a, b, c, d); ctx.globalAlpha = 1; };
     ctx.save(); ctx.beginPath(); ctx.rect(x, Y, w, H); ctx.clip(); place(p.cls, x, Y, w, H, S.t + i * 3);
     if (n === 1) {
-      figure(p, x + 8, Y + 26, 2);
+      figure(p, x + 28, Y + 44, 192);
       const tx = x + 258, tw = w - 266, mid = tx + tw / 2;
-      ctx.globalAlpha = .55; rectF('#08040c', tx - 10, Y + 8, tw + 14, H - 16); ctx.globalAlpha = 1;
-      fitTxt(cl.name, mid, Y + 18, INK, 3, tw, 'c'); fitTxt(KITS[p.cls].form, mid, Y + 44, GOLD, 2, tw, 'c');
+      shade(tx - 10, Y + 8, tw + 14, H - 16);
+      fitTxt(cl.name, mid, Y + 18, s.l, 3, tw, 'c'); fitTxt(KITS[p.cls].form, mid, Y + 44, s.gold, 2, tw, 'c');
       R.forEach((v, j) => meter(RATE_NAMES[j], v, tx, Y + 70 + j * 22, 2, 13));
-      [['WEAPON', KITS[p.cls].normal.n], ['MAGIC', KITS[p.cls].magic.n], ['GUARD', guardName(p.cls)]].forEach(([a, b], j) => { const y = Y + 164 + j * 22; txt(a, tx, y, SOFT, 2); fitTxt(b, tx + tw, y, INK, 2, tw - 74, 'r'); });
+      [['WEAPON', KITS[p.cls].normal.n], ['MAGIC', KITS[p.cls].magic.n], ['GUARD', guardName(p.cls)]].forEach(([a, b], j) => { const y = Y + 164 + j * 22; txt(a, tx, y, s.dim, 2); fitTxt(b, tx + tw, y, s.l, 2, tw - 74, 'r'); });
       if (!readyMark(p, tx, Y + 242, tw)) costumeLine(p, tx, Y + 244, tw);
       txt('P1', x + 12, Y + 10, col, 3);
     } else if (n === 2) {
-      figure(p, x + 2, Y + 36, 1.5);
-      fitTxt(cl.name, x + w / 2 + 14, Y + 10, INK, 3, w - 80, 'c'); txt('P' + (i + 1), x + 10, Y + 10, col, 3);
+      figure(p, x + 8, Y + 62, 160);
+      shade(x + 48, Y + 5, w - 56, 30); fitTxt(cl.name, x + w / 2 + 14, Y + 10, s.l, 3, w - 80, 'c'); txt('P' + (i + 1), x + 10, Y + 10, col, 3);
       const tx = x + 188, tw = w - 194;
-      ctx.globalAlpha = .55; rectF('#08040c', tx - 6, Y + 44, tw + 8, 164); ctx.globalAlpha = 1;
+      shade(tx - 6, Y + 44, tw + 8, 164); shade(x + 8, Y + 238, w - 16, 42);
       R.forEach((v, j) => meter(RATE_NAMES[j], v, tx, Y + 54 + j * 20, 1, 12));
-      [KITS[p.cls].normal.n, KITS[p.cls].magic.n, guardName(p.cls)].forEach((b, j) => fitTxt(b, tx, Y + 142 + j * 20, j === 2 ? GOLD : INK, 2, tw, 'l'));
+      [KITS[p.cls].normal.n, KITS[p.cls].magic.n, guardName(p.cls)].forEach((b, j) => fitTxt(b, tx, Y + 142 + j * 20, j === 2 ? s.gold : s.l, 2, tw, 'l'));
       if (!readyMark(p, x, Y + 244, w)) costumeLine(p, x, Y + 244, w);
     } else {
-      figure(p, x + Math.round(w / 2 - 90), Y + 26, 1.5);
+      figure(p, x + Math.round(w / 2 - 80), Y + 40, 160);
+      shade(x + 4, Y + 4, w - 8, 24);
       fitTxt('P' + (i + 1) + ' ' + cl.name, x + w / 2, Y + 8, col, 2, w - 8, 'c');
-      ctx.globalAlpha = .6; rectF('#08040c', x + 4, Y + 212, w - 8, 46); ctx.globalAlpha = 1;
-      R.forEach((v, j) => { const mx = x + 8 + (j % 2) * ((w - 8) / 2), my = Y + 218 + (j >> 1) * 22; txt(['POW', 'SPD', 'DEF', 'MAG'][j], mx, my, SOFT, 1); txt(String(v), mx + 26, my - 3, v > 7 ? GOLD : INK, 2); });
+      shade(x + 4, Y + 212, w - 8, 76);
+      R.forEach((v, j) => { const mx = x + 8 + (j % 2) * ((w - 8) / 2), my = Y + 218 + (j >> 1) * 22; txt(['POW', 'SPD', 'DEF', 'MAG'][j], mx, my, s.dim, 1); txt(String(v), mx + 26, my - 3, v > 7 ? s.l : s.gold, 2); });
       if (!readyMark(p, x, Y + 262, w)) costumeLine(p, x, Y + 264, w);
     }
     ctx.restore();
     rectF(col, x, Y, w, 3); rectF(col, x, Y + H - 3, w, 3); rectF(col, x, Y, 3, H); rectF(col, x + w - 3, Y, 3, H);
   }
   function joinPanel(x, w) {
-    const Y = 42, H = 292;
-    ctx.fillStyle = '#100a18'; ctx.fillRect(x, Y, w, H); rectF('#3a2c44', x, Y, w, 3); rectF('#3a2c44', x, Y + H - 3, w, 3); rectF('#3a2c44', x, Y, 3, H); rectF('#3a2c44', x + w - 3, Y, 3, H);
-    ctx.globalAlpha = .16; ctx.drawImage(Portraits.get((Math.floor(S.t / 1.5) + 8) % 16, 0), x + w / 2 - 90, Y + 40, 180, 192); ctx.globalAlpha = 1;
-    txt('PLAYER 2', x + w / 2, Y + 60, PCOL[1], 3, 'c');
-    if (Math.floor(S.t * 2) % 2) txt('PRESS START', x + w / 2, Y + 132, INK, 3, 'c');
-    txt('TO JOIN', x + w / 2, Y + 166, INK, 2, 'c'); txt('ON A SECOND', x + w / 2, Y + 226, SOFT, 2, 'c'); txt('CONTROLLER', x + w / 2, Y + 248, SOFT, 2, 'c');
+    const Y = 42, H = 292, s = shades(U.world);
+    panel(x, Y, w, H, s);
+    txt('PLAYER 2', x + w / 2, Y + 30, PCOL[1], 3, 'c');
+    ctx.globalAlpha = .35; warrior(U.world, (Math.floor(S.t / 1.5) + 8) % 16, 0, x + w / 2, Y + 68, 96, s.pal[1]); ctx.globalAlpha = 1;
+    if (Math.floor(S.t * 2) % 2) txt('PRESS START', x + w / 2, Y + 184, s.l, 3, 'c');
+    txt('TO JOIN', x + w / 2, Y + 214, s.l, 2, 'c'); txt('ON A SECOND', x + w / 2, Y + 244, s.dim, 2, 'c'); txt('CONTROLLER', x + w / 2, Y + 264, s.dim, 2, 'c');
   }
   function grid() {
     for (let c = 0; c < 16; c++) {
       const x = 36 + (c % 8) * 88, y = 342 + (c >> 3) * 84, here = S.P.filter(p => p.cls === c), lock = S.P.find(p => p.ready && p.cls === c);
-      rectF('#08040c', x - 2, y - 2, 84, 84); rectF(here.length ? mix(PLACES[c][0], '#ffffff', .14) : PLACES[c][0], x, y, 80, 80);
-      const f = Portraits.face(c), lead = lock || here[0];
-      ctx.drawImage(Portraits.get(c, lead ? lead.cos : 0), f[0] - 18, f[1] - 18, 36, 36, x + 4, y + 2, 72, 72);
-      ctx.globalAlpha = .75; rectF('#08040c', x, y + 69, 80, 11); ctx.globalAlpha = 1;
-      fitTxt(CLASSES[c].name, x + 40, y + 71, here.length ? INK : SOFT, 1, 80, 'c');
+      const s = shades(U.world), lead = lock || here[0];
+      rectF(s.pal[0], x - 2, y - 2, 84, 84); plate(x, y, 80, 80, here.length ? s.l : s.stone, here.length ? s.red : s.lo);
+      warrior(U.world, c, lead ? lead.cos : 0, x + 40, y + 5, 64, lead ? colour(S.P.indexOf(lead)) : s.pal[1]);
+      fitTxt(CLASSES[c].name, x + 40, y + 70, here.length ? s.l : s.dim, 1, 76, 'c');
       here.forEach((p, k) => {
         const i = S.P.indexOf(p), col = PCOL[i], d = k * 4, t = p.ready ? 4 : 3, a = p.ready ? 1 : .7 + .3 * Math.sin(S.t * 7);
         ctx.globalAlpha = a; rectF(col, x - 2 + d, y - 2 + d, 84 - d * 2, t); rectF(col, x - 2 + d, y + 82 - t - d, 84 - d * 2, t); rectF(col, x - 2 + d, y - 2 + d, t, 84 - d * 2); rectF(col, x + 82 - t - d, y - 2 + d, t, 84 - d * 2); ctx.globalAlpha = 1;
-        const bx = i % 2 ? x + 62 : x - 2, by = i > 1 ? y + 48 : y - 2; rectF(col, bx, by, 20, 16); T2(String(i + 1), bx + 10, by + 2, '#08040c', 2, null, 'c');
+        const bx = i % 2 ? x + 62 : x - 2, by = i > 1 ? y + 48 : y - 2; rectF(col, bx, by, 20, 16); T2(String(i + 1), bx + 10, by + 2, WORLDS[U.world].pal[0], 2, null, 'c');
       });
       if (lock && here.length === 1 && S.P.length > 1) { ctx.globalAlpha = .35; rectF(PCOL[S.P.indexOf(lock)], x + 4, y + 4, 72, 66); ctx.globalAlpha = 1; }
       hit(x, y, 80, 80, () => { const p = S.P[0]; if (p.cls === c) confirm(p); else { p.ready = false; pick(p, c); } });
@@ -236,25 +219,25 @@ const Showcase = (() => {
   function draw() {
     if (!S) open();
     const n = S.P.length, s = shades(U.world);
-    rectF(s.bg, 0, 0, VW, VH); ctx.drawImage(backdrop(U.world), 0, 0); ctx.globalAlpha = .55; rectF('#08040c', 0, 0, VW, VH); ctx.globalAlpha = 1;
-    txt('SELECT YOUR WARRIOR', VW / 2, 10, INK, 3, 'c');
-    hit(0, 0, 130, 40, () => { if (S.P[0].ready) { S.P[0].ready = false; S.count = 0; } else leave(); }); txt('< BACK', 10, 14, SOFT, 2);
-    hit(VW - 140, 0, 140, 40, () => random(S.P[0])); txt('RANDOM', VW - 10, 14, SOFT, 2, 'r');
-    if (n === 1) { panel(S.P[0], 8, 500, 1); joinPanel(512, 248); }
+    ctx.drawImage(backdrop(U.world), 0, 0);
+    banner('SELECT YOUR WARRIOR', 0, s, 3);
+    hit(0, 0, 130, 40, () => { if (S.P[0].ready) { S.P[0].ready = false; S.count = 0; } else leave(); }); txt('< BACK', 10, 14, s.l, 2);
+    hit(VW - 140, 0, 140, 40, () => random(S.P[0])); txt('RANDOM', VW - 10, 14, s.l, 2, 'r');
+    if (n === 1) { card(S.P[0], 8, 500, 1); joinPanel(512, 248); }
     else {
       const order = n === 3 ? [0, 2, 1] : [...Array(n).keys()], w = Math.floor((VW - 8 - (n + 1) * 0) / n) - 4;   // player 2 keeps the right; a third takes the middle
-      order.forEach((i, k) => panel(S.P[i], 6 + k * (w + 4), w, n));
+      order.forEach((i, k) => card(S.P[i], 6 + k * (w + 4), w, n));
       if (n === 2) {   // the two sides meet in the middle
-        for (let i = 0; i < 18; i++) { const y = 46 + (i * 47 + S.t * (30 + i * 3)) % 284, dx = Math.sin(S.t * 3 + i) * 14; rectF(PLACES[S.P[i % 2].cls][2], VW / 2 - 2 + dx, y, 4, 4); }
+        for (let i = 0; i < 18; i++) { const y = 46 + (i * 47 + S.t * (30 + i * 3)) % 284, dx = Math.sin(S.t * 3 + i) * 14; rectF(colour(i % 2), Math.round((VW / 2 - 4 + dx) / 4) * 4, Math.round(y / 4) * 4, 8, 8); }
       }
     }
     grid();
     hints(n > 1 ? 'A: LOCK IN   B: BACK   X: COSTUME   Y: RANDOM' : 'A: CONFIRM   B: BACK   X: COSTUME   Y: RANDOM', s, 522);
     if (S.hail > 0) {
       const t = 1.8 - S.hail;
-      if (t < .5) { ctx.globalAlpha = 1 - t * 2; let x = VW / 2; for (let y = 0; y < VH; y += 24) { const nx = VW / 2 + (hash(y + Math.floor(S.t * 20)) - .5) * 90; rectF(INK, Math.min(x, nx), y, Math.abs(nx - x) + 7, 7); rectF(INK, nx, y, 7, 26); x = nx; } rectF(INK, 0, 0, VW, VH); ctx.globalAlpha = 1; }
-      plate(64, 150, VW - 128, 56, GOLD, '#48101c'); txt('A NEW CHALLENGER APPROACHES!', VW / 2, 168, INK, 3, 'c');
-    } else if (S.count > 0 && n > 1) { plate(VW / 2 - 100, 150, 200, 66, GOLD, '#48101c'); txt('GET READY', VW / 2, 160, INK, 2, 'c'); txt(String(Math.ceil(S.count)), VW / 2, 186, GOLD, 3, 'c'); }
+      if (t < .5) { ctx.globalAlpha = 1 - t * 2; let x = VW / 2; for (let y = 0; y < VH; y += 24) { const nx = VW / 2 + (hash(y + Math.floor(S.t * 20)) - .5) * 90; rectF(s.l, Math.min(x, nx), y, Math.abs(nx - x) + 8, 8); rectF(s.l, nx, y, 8, 26); x = nx; } rectF(s.l, 0, 0, VW, VH); ctx.globalAlpha = 1; }
+      plate(64, 150, VW - 128, 56, s.l, s.red); txt('A NEW CHALLENGER APPROACHES!', VW / 2, 168, s.l, 3, 'c');
+    } else if (S.count > 0 && n > 1) { plate(VW / 2 - 100, 150, 200, 66, s.l, s.red); txt('GET READY', VW / 2, 160, s.l, 2, 'c'); txt(String(Math.ceil(S.count)), VW / 2, 186, s.l, 3, 'c'); }
   }
   return { open, update, draw, state: () => S };
 })();
