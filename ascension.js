@@ -88,7 +88,7 @@ function letGo(p) { // Soul Guard answers with what it took
 }
 // guard paid for a blow; an empty guard breaks
 function payGuard(t, n, by) {
-  if (t.tl && t.tl.block) n *= 1 - t.tl.block; t.shieldE -= n; t.guardT = CFG.guardDelay; if (t.shieldE > 0) { if (t.tl) Legends.blocked(t, by); return true; }
+  if (t.tl && t.tl.block) n *= 1 - t.tl.block; t.shieldE -= n; t.guardT = CFG.guardDelay; if (t.shieldE > 0) { if (t.tl) Legends.blocked(t, by); if (t.rg) Rare.did(t, 'held', by); return true; }
   t.shieldE = 0; t.shieldBreak = 2.2; t.blocking = false; t.gSoul = 0; t.frozen = Math.max(t.frozen, .5); interruptCharge(t); sfx('guard_break'); floatText(t.x, t.y - 12, 'GUARD BREAK', 2); dislodgeStone(t, by); return false;
 }
 // whoever stands where a blow came from
@@ -100,15 +100,15 @@ function shelter(t, sx, sy) {
 // called from hurt() by way of defend(): the damage that gets through
 function guardAgainst(t, dmg, sx, sy, owner, cat) {
   const mul = CFG.guardMul[cat] || 1, r = powerOf(t), cover = G.coop || G.friendly ? shelter(t, sx, sy) : null;
-  if (cover) { payGuard(cover, DEFENSES[cover.cls].hit * mul * thrift(cover), owner); sfx('block'); G.fx.push({ k: 'spark', x: t.x, y: t.y, t: .15 }); return 0; }
+  if (cover) { payGuard(cover, DEFENSES[cover.cls].hit * mul * thrift(cover), owner); if (cover.rg) Rare.did(cover, 'cover', owner); sfx('block'); G.fx.push({ k: 'spark', x: t.x, y: t.y, t: .15 }); return 0; }
   const g = t.gd;
-  if (g && g.k === 'bone') { g.n--; sfx('block'); G.fx.push({ k: 'el', x: t.x, y: t.y, c: 6, r: 3, t: .35, d: .35 }); floatText(t.x, t.y - 14, g.n ? 'BONE LOST' : 'BONES GONE', 2); if (g.n <= 0) t.gd = null; return 0; }
+  if (g && g.k === 'bone') { if (t.rg) Rare.did(t, 'bone', owner); g.n--; sfx('block'); G.fx.push({ k: 'el', x: t.x, y: t.y, c: 6, r: 3, t: .35, d: .35 }); floatText(t.x, t.y - 14, g.n ? 'BONE LOST' : 'BONES GONE', 2); if (g.n <= 0) t.gd = null; return 0; }
   if (g && g.k === 'ice') {
-    g.n -= dmg; sfx('ice'); if (g.n > 0) { floatText(t.x, t.y - 14, 'ICE HOLDS', 2); return 0; }
+    g.n -= dmg; if (t.rg) Rare.did(t, 'ice', strikerAt(owner, sx, sy)); sfx('ice'); if (g.n > 0) { floatText(t.x, t.y - 14, 'ICE HOLDS', 2); return 0; }
     t.gd = null; const rad = r >= 5 ? 2 : 1, atk = guardBlow(t, 8, { st: { chill: 2 }, kind: 'ice' }); hitArea(atk, areaTiles(tx(t), ty(t), rad), t.x, t.y); G.fx.push({ k: 'wv', x: t.x, y: t.y, r: rad, c: 10, t: .4, d: .4 }); floatText(t.x, t.y - 14, 'SHATTERED', 2); if (t.tl) Legends.shattered(t); return 0;
   }
   if (g && g.k === 'bark') {
-    const by = strikerAt(owner, sx, sy); if (by && Math.hypot(by.x - t.x, by.y - t.y) < 30) { const atk = guardBlow(t, Math.max(3, Math.round(dmg * (r >= 5 ? .5 : .35)))); atk.dm = atk.dr = Math.min(20, atk.d); strike(atk, by, t.x, t.y); G.fx.push({ k: 'el', x: by.x, y: by.y, c: 8, r: 3, t: .35, d: .35 }); }
+    const by = strikerAt(owner, sx, sy); if (t.rg && by) Rare.did(t, 'bark', by); if (by && Math.hypot(by.x - t.x, by.y - t.y) < 30) { const atk = guardBlow(t, Math.max(3, Math.round(dmg * (r >= 5 ? .5 : .35)))); atk.dm = atk.dr = Math.min(20, atk.d); strike(atk, by, t.x, t.y); G.fx.push({ k: 'el', x: by.x, y: by.y, c: 8, r: 3, t: .35, d: .35 }); }
     return Math.ceil(dmg * (1 - DEFENSES[8].red - .03 * r) - 1e-6);
   }
   if (!t.blocking || t.shieldE <= 0) return dmg;
@@ -117,6 +117,7 @@ function guardAgainst(t, dmg, sx, sy, owner, cat) {
   const late = !D.all && !st && !isFront(t, sx, sy); faceBlow(t, hx, hy);   // every guard works at any angle. One that does not cover every side by nature pays more for a blow from behind
   const held = payGuard(t, (D.hit || 18) * mul * thrift(t) * (late ? CFG.guardBack : 1) * (perfect ? CFG.perfectMul : 1) * (st ? CFG.stanceCost : 1), owner);
   sfx(perfect ? 'perfect_block' : 'block'); if (!t.ai) Input.rumble(60, .1, .6); G.fx.push({ k: 'spark', x: t.x + DX[aimOf(t)] * DSP[aimOf(t)] * 9, y: t.y + DY[aimOf(t)] * DSP[aimOf(t)] * 9, t: .15 }); if (perfect) floatText(t.x, t.y - 14, 'PERFECT', 2);
+  if (held && perfect && t.rg) Rare.did(t, 'timed', owner);
   if (held && D.k === 'soul') t.gSoul = Math.min(40, (t.gSoul || 0) + dmg * .5);
   if (held && r >= 5 && !(t.gPulse > 0)) {
     if (D.k === 'royal') { t.gPulse = .6; hitArea(guardBlow(t, 6, { kb: 1 }), areaTiles(tx(t), ty(t), 1), t.x, t.y); G.fx.push({ k: 'wv', x: t.x, y: t.y, r: 1, c: 0, t: .3, d: .3 }); }
@@ -131,13 +132,13 @@ function guardShot(p, q) {
     if (p.gd) { p.gd.n -= p.gd.k === 'bone' ? 1 : 8; if (p.gd.n <= 0) p.gd = null; } else payGuard(p, DEFENSES[p.cls].hit * thrift(p), q.own); sfx('block'); sendBack(p, q, false); return 1;
   }
   const burst = () => G.fx.push({ k: 'el', x: q.x, y: q.y, c: p.cls, r: 3, t: .35, d: .35 });
-  if (underGuard(p, 'trans')) { if (p.tl) Legends.gild(p); if (p.gd.n < 2) { p.gd.n++; p.mana = Math.min(100, p.mana + 8); floatText(p.x, p.y - 14, '+MANA', 2); } sfx('heart'); burst(); return 2; }
+  if (underGuard(p, 'trans')) { if (p.rg) Rare.did(p, 'convert', q.own); if (p.tl) Legends.gild(p); if (p.gd.n < 2) { p.gd.n++; p.mana = Math.min(100, p.mana + 8); floatText(p.x, p.y - 14, '+MANA', 2); } sfx('heart'); burst(); return 2; }
   if (!p.blocking || p.shieldE <= 0) return 0;
   const D = DEFENSES[p.cls], perfect = p.parryW > 0, cost = m => payGuard(p, D.hit * m * thrift(p) * (perfect ? CFG.perfectMul : 1), q.own);
-  if (D.k === 'flame') { cost(1); sfx('fire'); burst(); return 2; }
+  if (D.k === 'flame') { if (p.rg) Rare.did(p, 'burn', q.own); cost(1); sfx('fire'); burst(); return 2; }
   if (!(D.k === 'mirror' || D.k === 'royal' && (perfect || p.tl && p.tl.reflect && !q.reflected && Math.random() < p.tl.reflect))) return 0;
   faceBlow(p, q.x - p.x, q.y - p.y); cost(1); sfx(perfect ? 'perfect_block' : 'block'); if (q.reflected) { burst(); return 2; }   // one reflection only
-  sendBack(p, q, D.k === 'mirror' && perfect); return 1;
+  if (p.rg && D.k === 'mirror' && perfect) Rare.did(p, 'reflect', q.own); sendBack(p, q, D.k === 'mirror' && perfect); return 1;
 }
 function sendBack(p, q, seek) {
   if (Legends.K(p, 'loom').length) p.loomT = 5;
@@ -176,7 +177,7 @@ function updateGuards(dt) {
       w.arm -= dt; let go = w.t <= 0;
       if (!go) { const j = G.projs.findIndex(q => foreign(w.own, q) && Math.abs(q.x - w.x) < 9 && Math.abs(q.y - w.y) < 9); if (j >= 0) { G.projs.splice(j, 1); go = true; } }
       if (!go && w.arm <= 0) go = hostiles(w.own).some(e => Math.abs(e.x - w.x) < 11 + hwOf(e) && Math.abs(e.y - w.y) < 11 + hwOf(e));
-      if (go) { w.t = 0; explodeAt(guardBlow(w.own, 20, { kb: 1, brk: 2, fire: 1, arms: powerOf(w.own) >= 5 ? 1 : 0 }), tx(w), ty(w), 1); G.fx.push({ k: 'wv', x: w.x, y: w.y, r: 1, c: 9, t: .35, d: .35 }); }
+      if (go) { w.t = 0; if (w.own.rg && G.enemies.some(e => Math.abs(tx(e) - tx(w)) <= 1 && Math.abs(ty(e) - ty(w)) <= 1)) Rare.did(w.own, 'keg'); explodeAt(guardBlow(w.own, 20, { kb: 1, brk: 2, fire: 1, arms: powerOf(w.own) >= 5 ? 1 : 0 }), tx(w), ty(w), 1); G.fx.push({ k: 'wv', x: w.x, y: w.y, r: 1, c: 9, t: .35, d: .35 }); }
     }
     if (w.t <= 0) G.wards.splice(G.wards.indexOf(w), 1);
   }

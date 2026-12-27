@@ -400,7 +400,7 @@ const COMP = {
 function useAbility(p, slot) {
   if (p.cd > 0 || p.frozen > 0 || !p.alive) return undefined;   // busy: keep it buffered
   const ab = abilityFor(p, slot), eq = !p.aw && equipOf(p) && ab.slot === 'equip', relic = eq && equipOf(p).rare;
-  if (ab.mp && p.mana < ab.mp) return reject(p, 'NEED ' + ab.mp + ' MANA');
+  const toll = ab.mp && p.rg ? Rare.tax(p, ab) : 0; if (ab.mp && p.mana < ab.mp + toll) return reject(p, 'NEED ' + (ab.mp + toll) + ' MANA');
   if (ab.cat === 'ult') {
     if (!p.aw) return false;
     if (p.aw.used) return reject(p, 'ULTIMATE USED');
@@ -410,7 +410,7 @@ function useAbility(p, slot) {
   if (p.ai) { const a = lockOf(p).at; lockOf(p).at = null; if (a && standing(a.e)) setAim(p, turnDir(dirTo360(a.e.x - p.x, a.e.y - p.y), a.off || 0)); }
   else if (lockOn(p)) takeAim(p, lockReach(p, [slot]));   // at the very moment of the blow, also when the button was only tapped
   let use = G.runes ? ab : legacyAttack(p, ab, slot);
-  p.mana -= use.mp || 0;
+  p.mana -= (use.mp || 0) + toll;
   p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (G.legend) p.cd *= Legends.pace(p, use); if (p.rg) p.cd *= Rare.pace(p, eq ? 'equip' : slot);
   p.atkDur = Math.min(.26, Math.max(.14, use.cd * .5)); p.atkT = p.atkDur; p.atkW = p.weapons[p.wi]; p.flip ^= 1; p.stats.attacks++;
   if (use.g === 'melee' && p.blocking === false) assistFace(p, 22);

@@ -138,7 +138,33 @@ const RARE_NAMED = [
   N_('wild07', 'LAST PROCESSION', 'boots', 4, 'NOBODY WALKS THIS ROAD ALONE', {}, [], ['6% FASTER WHILE A FRIEND IS WITHIN 2 TILES'])
 ];
 // cursed: a great gift with its price written beside it. Never in chests or shops, never put on by the game. Rare gear code carries both halves
-const CURSED = [N_('hunger', 'CROWN OF HUNGER', 'helmet', 5, 'IT IS NEVER FULL', {}, [], ['CHARGED BLOWS: 15% MORE ON MONSTERS', 'CURSED: HEARTS HEAL 20% LESS'])];
+const CURSED = [N_('hunger', 'CROWN OF HUNGER', 'helmet', 5, 'IT IS NEVER FULL', {}, [], ['CHARGED BLOWS: 15% MORE ON MONSTERS', 'CURSED: HEARTS HEAL 20% LESS']),
+  N_('hollow', 'HOLLOW RING', 'ring', 5, 'IT ECHOES INSIDE', {}, [], ['MAGIC: 12% MORE ON MONSTERS', 'CURSED: MANA RETURNS 10% SLOWER']),
+  N_('leadstep', 'LEADSTEP BOOTS', 'boots', 5, 'NOTHING MOVES YOU', {}, [], ['CURSED: 6% SLOWER'], undefined, { steady: .2 }),
+  N_('thornmail', 'THORNMAIL OF SORROW', 'armor', 5, 'IT WEEPS SPINES', {}, [], ['A GUARDED MELEE BLOW ANSWERS WITH 8', 'CURSED: GUARD RETURNS 12% SLOWER']),
+  N_('tithe', 'THE MISERS TITHE', 'relic', 5, 'COUNT EVERY COIN', {}, [], ['15% MORE KEEP GOLD FROM STAGES', 'CURSED: CRYSTALS GIVE 20% LESS MANA']),
+  N_('echoamulet', 'ECHO AMULET', 'amulet', 5, 'LOUDEST WHEN EMPTY', {}, [], ['BELOW HALF MANA: MAGIC 15% MORE', 'CURSED: MAGIC COSTS 5 MORE MANA']),
+  N_('knuckles', 'GLASS KNUCKLES', 'gloves', 5, 'HIT FIRST', {}, [], ['MAIN BLOWS: 12% MORE ON MONSTERS', 'CURSED: MONSTER MELEE HURTS 10% MORE']),
+  N_('unsun', 'UNSETTING SUN', 'weapon', 5, 'NOON FOREVER', {}, [], ['CHARGED BLOWS: 15% MORE ON MONSTERS', 'CURSED: CHARGING TAKES 12% LONGER'])];
+// wards: one for each warrior, its trigger is a defense that really worked
+const WARDS = [
+  N_('liongate', 'LIONGATE SHIELD', 'gloves', 4, 'THE GATE DOES NOT ASK', {}, [], ['A TIMED BLOCK RESTORES 6 GUARD'], 0),
+  N_('gale', 'GALE FEATHER', 'boots', 4, 'THE WIND LEFT IT BEHIND', {}, [], ['AN EVADED BLOW MAKES YOU 8% FASTER'], 1),
+  N_('runebound', 'RUNEBOUND AEGIS', 'relic', 4, 'THE RUNE PAYS BACK', {}, [], ['A BARRIER BLOCK RESTORES 4 MANA'], 2),
+  N_('buckle', 'QUICKSTEP BUCKLE', 'boots', 4, 'ALREADY GONE', {}, [], ['AN ESCAPED BLOW MAKES YOU 8% FASTER'], 3),
+  N_('oxhide', 'OXHIDE BRACERS', 'gloves', 4, 'THICK AS THE OX', {}, [], ['A BRACED BLOW RESTORES 5 GUARD'], 4),
+  N_('firstlight', 'SHIELD OF FIRST LIGHT', 'relic', 4, 'FOR THE ONE BESIDE YOU', {}, [], ['COVERING AN ALLY RESTORES 6 GUARD'], 5),
+  N_('ivoryward', 'IVORY WARD', 'relic', 4, 'WHAT BREAKS FEEDS YOU', {}, [], ['A BONE TAKING A BLOW RESTORES 4 MANA'], 6),
+  N_('mercury', 'MERCURY CUFF', 'gloves', 4, 'NOTHING IS WASTED', {}, [], ['A CHANGED SHOT RESTORES 3 MORE MANA'], 7),
+  N_('barkmantle', 'ANCIENT BARK MANTLE', 'armor', 4, 'OLD WOOD HOLDS', {}, [], ['WHO STRIKES YOUR BARK IS SLOWED'], 8),
+  N_('powderbuckler', 'BLACKPOWDER BUCKLER', 'gloves', 4, 'KEEP IT DRY', {}, [], ['A KEG THAT CATCHES A MONSTER RESTORES 5 GUARD'], 9),
+  N_('rimeplate', 'RIMEPLATE', 'armor', 4, 'COLD TO THE TOUCH', {}, [], ['WHO STRIKES YOUR ICE IS CHILLED'], 10),
+  N_('emberglass', 'EMBERGLASS WARD', 'relic', 4, 'IT DRINKS THE FLAME', {}, [], ['A BURNED SHOT RESTORES 3 MANA'], 11),
+  N_('smokeveil', 'VEIL OF SMOKE', 'boots', 4, 'THEY HIT THE SMOKE', {}, [], ['AN EVADED BLOW MAKES YOU 8% FASTER'], 12),
+  N_('granite', 'GRANITE GAUNTLETS', 'gloves', 4, 'DUG FROM THE ROOT', {}, [], ['A BLOW IN STONE FORM RESTORES 5 GUARD'], 13),
+  N_('prismirror', 'PRISMATIC MIRROR', 'relic', 4, 'SEVEN COLOURS BACK', {}, [], ['A TIMED REFLECTION RESTORES 4 MANA'], 14),
+  N_('obsidian', 'OBSIDIAN BULWARK', 'armor', 4, 'NIGHT MADE SOLID', {}, [], ['A BLOW IN SOUL GUARD RESTORES 5 GUARD'], 15)
+];
 // Black Market exclusives: not in NAMED, so ordinary loot, regular shelves and test suits never roll them.
 const MARKET_NAMED = [
   N_('market_breach', 'BREACHMAKER', 'weapon', 4, 'ONE MORE DOOR', { dmg: .09 }, [nth(5, 'crack', { r: 4, part: .35 }, 'blow')], ['EVERY 5TH WEAPON HIT CRACKS 4 TILES, 35%']),
@@ -154,7 +180,7 @@ const MARKET_NAMED = [
   N_('market_harvest', 'HARVEST BAND', 'ring', 4, 'EVERY FALLEN FOE LEAVES A SEED', { life: 1.2 }, [['kill', '', { mana: 4 }]], ['A KILL GIVES 4 MANA']),
   N_('market_banner', 'BANNER OF THE THREE', 'amulet', 4, 'THE LAST ONE STANDS WITH TWO', { hp: 10 }, [['rally', '', .07]], ['COMPANIONS NEAR YOU DEAL 7% MORE'], undefined, { share: .2 })
 ];
-const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id) || MARKET_NAMED.find(u => u.id === id) || CURSED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
+const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id) || MARKET_NAMED.find(u => u.id === id) || CURSED.find(u => u.id === id) || WARDS.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);
 
 // ---------- the Mystic Forge: spare plain gear becomes material, and one small inscription for the gear you keep ----------
 const MATNAME = { iron: 'IRON SHARDS', thread: 'WOVEN THREAD', glass: 'RUNEGLASS' };

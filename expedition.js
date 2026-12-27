@@ -191,7 +191,7 @@ const Expedition = {
     const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : win && G.teams && G.place === 1 ? Math.round(plain * TEAMS.crown[0]) : 0), xp = Math.round(((G.stageXp || 0) + (win ? 40 + 15 * n : 0)) * (win && G.teams && G.place === 1 ? TEAMS.crown[1] : 1));
     const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) { rep.place = G.place; Teams.remember(F); }
     const row = R.champ && Champ.record(R.champ, S.type, Champ.places()); if (row) R.champ.rivals.forEach((r, k) => r.who.forEach((m, i) => { m.hp = Champ.mend(m.hp, G.players.find(q => q.team === k + 1 && q.no === i && !q.benched)); }));
-    R.score += score; R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
+    R.score += score; if (win && G.players.some(q => q.rg && q.rg.has('tithe'))) gold = Math.round(gold * 1.15); R.gold += gold; R.kills += G.killed; F.total.kills += G.killed; R.log.push({ world: S.world, type: S.type, win, score });
     Fellow.party(p).forEach((cls, i) => {
       const m = Fellow.entry(p, cls), sat = !!party[i].benched, up = Experience.add(m, sat ? Math.round(xp * CHAMP.share) : xp); if (up.length) rep.levels.push(CLASSES[cls].name + ' ' + m.level);
       m.kills += G.killed; m.gold += gold; if (win && !sat) { m.stages++; if (S.type === 'boss' || G.siege) m.bosses++; }
@@ -208,17 +208,18 @@ const Expedition = {
     if (!win || R.stage >= Expedition.long(R)) Expedition.close(win, rep);
     SaveManager.save();
   },
-  // one winning expedition in ten through the Infernal Dungeon brings the Crown of Hunger home, once
-  cursed(F, R, roll = Math.random()) {
-    if (roll >= .1 || !R.log.some(l => l.world === 0)) return null;
-    if (F.inv.concat(...Object.values(F.roster).map(m => Object.values(m.gear || {}))).some(id => String(id).startsWith('u.hunger.'))) return null;
-    return ['u', 'hunger', Fellow.level(Expedition.hero), (1 + Math.floor(Math.random() * 2e9)).toString(36)].join('.');
+  // one expedition won in five brings a ward for someone who walked it, one in ten a cursed piece. Never one already held
+  bonus(F, R, roll = Math.random(), pick = Math.random()) {
+    if (roll >= .3) return null;
+    const held = new Set(F.inv.concat(...Object.values(F.roster).map(m => Object.values(m.gear || {}))).map(id => String(id).split('.')[1]));
+    const party = [Expedition.hero.cls].concat(R.comps), L = (roll < .2 ? WARDS.filter(u => party.includes(u.only)) : CURSED).filter(u => !held.has(u.id));
+    return L.length ? ['u', L[Math.floor(pick * L.length)].id, Equip.level(Expedition.hero), (1 + Math.floor(Math.random() * 2e9)).toString(36)].join('.') : null;
   },
   // the expedition is over, won or lost
   close(win, rep) {
     const p = Expedition.hero, F = p.fw, R = F.run; if (!R) return;
     const last = R.champ && R.stage >= Expedition.long(R) ? Champ.verdict(R) : null; if (last) { win = last.win; rep.win = win; rep.rank = last.rank; }   // a championship walked to its end is judged by the table
-    if (win) { const id = Expedition.cursed(F, R); if (id) { R.loot.push(id); if (rep.loot) rep.loot.push(gearById(id).name); } }
+    if (win) { const id = Expedition.bonus(F, R); if (id) { R.loot.push(id); if (rep.loot) rep.loot.push(gearById(id).name); } }
     if (win) { const id = Fellow.loot(p, true); R.loot.push(id); if (rep.loot) rep.loot.push(gearById(id).name); R.gold += rep.crown = 60 + 40 * F.exp; }   // coming home is worth something of its own, more each time
     const kept = last ? Math.floor(R.gold * last.share) : win ? R.gold : Math.floor(R.gold * .25);
     F.bank += kept; p.gold = F.bank;

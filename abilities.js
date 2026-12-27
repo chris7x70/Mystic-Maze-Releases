@@ -291,7 +291,7 @@ const POWER_UP = [
   [[3, ['charged'], { ric: 1 }, 'GREATER ORB RICOCHETS'], [5, ['normal'], { ric: 1 }, 'EVERY ORB RICOCHETS']],
   [[3, ['charged'], { dark: 1 }, 'CLEAVE CASTS SHADOW'], [5, ['magic'], { echo: 1 }, 'SECOND SHADOW FRONT']]
 ];
-const FAST_BLADE = { quick_stab: 1, twin_blade: 1, eq_dagger: 1, eq_twin: 1 };   // fast blades never grow a second tile
+const FAST_BLADE = { quick_stab: 1, twin_blade: 1, eq_dagger: 1, eq_twin: 1, eq_silvershard: 1, eq_silktwins: 1 };   // fast blades never grow a second tile
 const AWAKE_OF = { aNormal: 'normal', aCharged: 'charged', aMagic: 'magic', ult: 'cmagic' };
 const powerOf = p => G && G.runes ? Math.max(0, Math.min(CFG.power.max, p && p.power || 0)) : 0;
 const powerUpAt = (p, rank) => POWER_UP[p.cls].find(u => u[0] === rank);
@@ -303,8 +303,9 @@ if (KIT_ERRORS.length) throw new Error('Ability registry invalid: ' + KIT_ERRORS
 KITS.forEach((k, i) => { for (const slot in SLOTCAT) { k[slot].cat = SLOTCAT[slot]; k[slot].slot = slot; k[slot].kit = i; } });
 // holding the button with a found weapon: half as much again, one tile farther, a longer recovery and two uses
 const chargedEquip = ab => Object.assign({}, ab, { d: Math.min(CFG.directCap, Math.round(ab.d * 1.5)), cd: ab.cd * 1.3, r: ab.r + 1, cat: 'charged', ch: 1 });
+for (const [id, [base, name, uses]] of Object.entries(RARE_ARMS)) EQUIP[id] = Object.assign({}, EQUIP[base], { uses, rare: base, ab: Object.assign({}, EQUIP[base].ab, { id: 'eq_' + id, n: name }) });
 for (const id in EQUIP) { const a = EQUIP[id].ab; a.cat = 'normal'; a.slot = 'equip'; a.wid = id; EQUIP[id].big = chargedEquip(a); }
-Object.assign(EQUIP.sunsteel.big, { g: 'cleave', r: 2 }); EQUIP.moonthorn.big.lanes = 3;   // a sweep two tiles deep; three arrows abreast
+Object.assign(EQUIP.sunsteel.big, { g: 'cleave', r: 2 }); EQUIP.moonthorn.big.lanes = 3; for (const [id, q] of Object.entries(RARE_ARMS)) Object.assign(EQUIP[id].big, q[3]);   // a sweep two tiles deep; three arrows abreast
 
 // ---------- class cards: same resources for everyone, differences come from the kits ----------
 CLASSES.forEach((c, i) => {

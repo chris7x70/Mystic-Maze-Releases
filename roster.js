@@ -15,6 +15,16 @@ Object.assign(WEAPONS, {
 });
 // now and then a chest holds one of the Legendary finds instead. Never in Survival, a hunt or the training room
 const RELIC = { chance: .1, ids: ['sunsteel', 'moonthorn'] };
+// the rest of the rare arms: [the common weapon it grows from, name, uses, what its charged blow gains]
+const RARE_ARMS = {
+  silvershard: ['dagger', 'SILVERSHARD', 10, { kb: 1 }], thundermaul: ['axe', 'THUNDERMAUL AXE', 6, { st: { stun: .4 } }], siegebolt: ['crossbow', 'SIEGEBOLT', 4, { pierce: 4 }],
+  forkheaven: ['lightning', 'FORK OF HEAVEN', 4, { st: { stun: .3 } }], cinderbrand: ['fire', 'CINDERBRAND STAFF', 4, { burnTiles: 2.5 }], glacier: ['ice', 'GLACIER ROD', 6, { lanes: 3 }],
+  voidpearl: ['orb', 'VOID PEARL', 3, { rad: 3 }], saltfang: ['cutlass', 'SALTFANG', 8, { g: 'cleave' }], silktwins: ['twin', 'SILKEN TWINS', 10, { g: 'cleave' }],
+  gravesong: ['hammer', 'GRAVESONG HAMMER', 6, { st: { stun: .6 } }], deepore: ['pick', 'DEEPORE PICK', 7, { sd: 3 }], bloodglass: ['darksword', 'BLOODGLASS BLADE', 6, { g: 'cleave' }],
+  phial: ['flask', 'PHARAOHS PHIAL', 5, { rad: 2 }], ivory: ['bone', 'IVORY CROOK', 6, { pierce: 3 }], mirebloom: ['thorn', 'MIREBLOOM STAFF', 6, { st: { root: .5 } }],
+  prism: ['wand', 'CARNIVAL PRISM', 7, { lanes: 3 }]
+};
+for (const [id, [base, name]] of Object.entries(RARE_ARMS)) { WEAPONS[id] = Object.assign({}, WEAPONS[base], { name }); RELIC.ids.push(id); }
 const relicPick = w => !Maximum.survival() && !G.hunt && !G.lab && mrand.chance(RELIC.chance) ? mrand.pick(RELIC.ids) : w;
 WPICKS.push('cutlass', 'twin', 'hammer', 'pick', 'darksword', 'flask', 'bone', 'thorn', 'wand');
 
@@ -125,7 +135,8 @@ function drawGear(g, d, cls) {
     moonthorn: g => { for (let y = 1; y < 15; y++) { const x = 4 + Math.round(6 * Math.sin((y - 1) / 13 * Math.PI)); g.p(2, x, y); g.p(3, x + 1, y); } ln(g, 4, 1, 4, 14, 1); ln(g, 2, 8, 13, 8, 2); g.p(2, 12, 6); g.p(2, 12, 10); g.p(3, 13, 3); g.p(3, 13, 12); },
     wand: g => { ln(g, 4, 14, 10, 8, 1); ln(g, 5, 14, 11, 8, 1); g.r(2, 11, 1, 1, 6); g.r(2, 9, 3, 5, 1); g.p(2, 10, 2); g.p(2, 12, 4); g.p(0, 11, 3); }
   };
-  const base = D.wicon; D.wicon = (g, o) => { if (ICON[o.w]) ICON[o.w](g); else base(g, o); };
+  // a rare arm is drawn as the weapon it grows from, with a glint on it
+  const base = D.wicon; D.wicon = (g, o) => { const R = RARE_ARMS[o.w]; if (R) { D.wicon(g, Object.assign({}, o, { w: R[0] })); g.p(2, 2, 1); g.p(2, 1, 2); g.p(2, 2, 2); g.p(2, 3, 2); g.p(2, 2, 3); } else if (ICON[o.w]) ICON[o.w](g); else base(g, o); };
 })();
 
 // ---------- new power-up sprites ----------

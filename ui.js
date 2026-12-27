@@ -274,13 +274,15 @@ function drawGame() {
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], colOf(p), G.pal[2]] : G.pal; }
 const WSTYLE = { sunsteel: 'blade', moonthorn: 'bow', sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
+for (const [id, q] of Object.entries(RARE_ARMS)) WSTYLE[id] = WSTYLE[q[0]];
+const wbase = w => RARE_ARMS[w] ? RARE_ARMS[w][0] : w === 'sunsteel' ? 'sword' : w === 'moonthorn' ? 'bow' : w;   // a rare arm swings like the weapon it grows from
 const ease = u => u * u * (3 - 2 * u);
 function pxLine(x0, y0, x1, y1, col, th) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); let X = Math.round(x0), Y = Math.round(y0), a = X, b = Y; const put = () => rectF(col, Math.min(a, X), Math.min(b, Y), Math.abs(X - a) + th, Math.abs(Y - b) + th); for (let i = 1; i <= n; i++) { const p = Math.round(x0 + (x1 - x0) * i / n), q = Math.round(y0 + (y1 - y0) * i / n); if (p !== a && q !== b) { put(); a = p; b = q; } X = p; Y = q; } put(); }   // a straight stretch goes down as one stroke
 function drawHeld(p) {
-  const pal = G.pal, wid = p.weapons[p.wi], st = WSTYLE[wid]; if (!st) return;
+  const pal = G.pal, raw = p.weapons[p.wi], wid = wbase(raw), st = WSTYLE[wid]; if (!st) return;
   const pw = powerOf(p), z = CFG.power.size[pw], Z = n => Math.round(n * z), wide = pw >= 2 ? 1 : 0;   // the hand stays put, the weapon grows out of it
   const ad = p.atkT > 0 || p.aimLock ? aimOf(p) : p.dir, d = faceOf(ad), ux = DX[ad] * DSP[ad], uy = DY[ad] * DSP[ad], th0 = Math.atan2(uy, ux), fs = p.flip ? 1 : -1;
-  const atk = p.atkT > 0 && p.atkW === wid, u = atk ? 1 - p.atkT / p.atkDur : 0;
+  const atk = p.atkT > 0 && p.atkW === raw, u = atk ? 1 - p.atkT / p.atkDur : 0;
   const lx = -uy, ly = ux;
   const hx = p.x + lx * fs * 5 + ux * 2, hy = p.y - 1 + ly * fs * 5 + uy * 2;
   const tip = (a, L) => [hx + Math.cos(a) * L, hy + Math.sin(a) * L];
@@ -406,7 +408,7 @@ function drawFx(f) {
   const pal = G.pal, c = ctx;
   if (f.k === 'text') { const w = textW(f.str, 1); rectF(pal[0], f.x - w / 2 - 1, f.y - 1, w + 2, 9); c.drawImage(textCanvas(f.str, pal[f.col], 1), Math.round(f.x - w / 2), Math.round(f.y)); }
   else if (f.k === 'slash') {
-    const u = Math.min(1, 1 - f.t / f.dur), d = f.d, th0 = Math.atan2(DY[d], DX[d]), fs = f.flip ? 1 : -1, w = f.w, pw = f.pw || 0, z = CFG.power.size[pw];
+    const u = Math.min(1, 1 - f.t / f.dur), d = f.d, th0 = Math.atan2(DY[d], DX[d]), fs = f.flip ? 1 : -1, w = wbase(f.w), pw = f.pw || 0, z = CFG.power.size[pw];
     if (pw) { // the edge of the blow runs out to the last tile it reaches
       const ux = DX[d] * DSP[d], uy = DY[d] * DSP[d], far = (f.len || 1) * 16 / DSP[d], at = Math.max(10, far * Math.min(1, u * 1.6)), H = Math.round(4 * z) + (f.wide ? 14 : 0);
       if (f.len > 1 || pw >= 3) for (let k = -H; k <= H; k += 1) { const b = at - k * k * 6 / (H * H); rectF(pal[Math.abs(k) < H * .6 ? 2 : 1], Math.round(f.x + ux * b - uy * k), Math.round(f.y - 1 + uy * b + ux * k), pw >= 4 ? 2 : 1, pw >= 4 ? 2 : 1); }

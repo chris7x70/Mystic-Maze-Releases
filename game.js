@@ -130,6 +130,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (kind === 'void' && !owner && G.adv) { if (t.inv > 0 && t.fell > 0) { rescue(t); return false; } t.hp -= 25; t.inv = 1; t.fell = 1; t.flash = .25; if (t.hp <= 0) killPlayer(t, null, kind); rescue(t); return true; }   // an adventure forgives a fall: it hurts and sets you back
     if (kind === 'void' && !owner) { t.hp = 0; killPlayer(t, null, kind); return true; }   // a crushing gate: nothing saves you
     const env = !owner && (kind === 'fire' || kind === 'spike' || kind === 'blast');
+    if (t.dodge > 0 && t.rg && !env && owner) Rare.did(t, 'evade', owner);
     if (t.sh > 0 || t.dodge > 0 || (env ? t.envCd > 0 : t.inv > 0)) return false;
     let d = opt && opt.hp ? dmg : LEGACY_HP[Math.min(4, Math.max(1, Math.round(dmg)))];
     if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
@@ -235,7 +236,7 @@ function collect(p, it) {
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'mcrystal') return !!G.hunt && Hunter.take(p);
-  if (t === 'crystal') { if (p.mana >= 100) return false; p.mana = Math.min(100, p.mana + 50); sfx('pick'); floatText(p.x, p.y - 14, '+MANA', 2); return true; }
+  if (t === 'crystal') { if (p.mana >= 100) return false; p.mana = Math.min(100, p.mana + 50 * (p.rg ? Rare.crystal(p) : 1)); sfx('pick'); floatText(p.x, p.y - 14, '+MANA', 2); return true; }
   if (G.runes && (t === 'power' || t === 'range')) return it.lockT > 0 ? false : takeRune(p);   // 'range' only lies in dungeons drawn before the two were joined
   if (t === 'power') { if (p.power >= 2) { addScore(p, 30); return true; } p.power++; sfx('pick'); floatText(p.x, p.y - 14, 'POWER UP', 2); return true; }
   if (t === 'range') { if (p.rangeB >= 2) { addScore(p, 30); return true; } p.rangeB++; sfx('pick'); floatText(p.x, p.y - 14, 'RANGE UP', 2); return true; }
@@ -318,7 +319,7 @@ function updatePlayer(p, dt) {
   p.mana = Math.min(100, p.mana + p.regen * dt);
   p.envCd = Math.max(0, p.envCd - dt); combatTimers(p, dt);
   if (p.poison > 0) { p.poison -= dt / (p.rg && p.rg.has('wild17') ? .65 : 1); p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= G.teams ? 2 : 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
-  if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt); }
+  if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt * (p.rg ? Rare.mend(p) : 1)); }
   const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
   if (!p.ai) useHand(p, ctl);
   const canAct = p.frozen <= 0 && !(p.ultT > 0);

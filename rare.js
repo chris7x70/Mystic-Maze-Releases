@@ -47,6 +47,13 @@ const RARE = {
   wild07: { name: 'THE PALLBEARERS', world: 3, gear: 'wild07', wax: 'PALLBEARERS WAX', tell: 'FOUR PAIRS OF FEET CARRY A COFFIN AGAINST THE TRAFFIC.', hint: 'WHEN THE LID OPENS AT A CORNER, STRIKE FROM BEHIND.' }
 };
 const RARECFG = { reveal: 1.2, stalk: .85, again: .85, strike: .2, rest: 2, long: 1.35, chest: 8, wage: 3, wages: 9, chance: .07, first: .18, dry: [10, .15, 16], from: [25, 55], need: 50, retry: 20, unseen: 12, seen: 32, apex: 44, warn: .9, every: 4, hit: 20, base: 6, friend: .3 };
+// worn things that are not monster finds. wards: [what must happen, seconds of rest, what it gives, how much]
+const WORN_FX = {
+  hunger: 1, hollow: 1, leadstep: 1, tithe: 1, echoamulet: 1, knuckles: 1, unsun: 1, thornmail: ['held', 8, 'thorns', 8],
+  liongate: ['timed', 8, 'guard', 6], gale: ['evade', 7, 'speed'], runebound: ['held', 8, 'mana', 4], buckle: ['evade', 8, 'speed'], oxhide: ['held', 9, 'guard', 5],
+  firstlight: ['cover', 9, 'guard', 6], ivoryward: ['bone', 9, 'mana', 4], mercury: ['convert', 8, 'mana', 3], barkmantle: ['bark', 9, 'chill'], powderbuckler: ['keg', 9, 'guard', 5],
+  rimeplate: ['ice', 9, 'chill'], emberglass: ['burn', 8, 'mana', 3], smokeveil: ['evade', 9, 'speed'], granite: ['held', 9, 'guard', 5], prismirror: ['reflect', 8, 'mana', 4], obsidian: ['held', 9, 'guard', 5]
+};
 const Rare = (() => {
   const TYPES = ['treasure', 'key', 'escape', 'relic'];
   const mode = () => (typeof location !== 'undefined' && /[?&]rare=(force|off)/.exec(location.search) || [])[1] || (typeof DISP !== 'undefined' && DISP.rare) || 'normal';
@@ -328,10 +335,11 @@ const Rare = (() => {
     const hero = Expedition.hero; if (!hero || online()) return;
     for (const p of G.players) {
       if (p.team !== 0) continue;
-      if (p.kin === undefined) { p.kin = p.speed; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && (RARE[q[1]] || q[1] === 'hunger')).map(q => q[1])); p.rc = {}; }
+      if (p.kin === undefined) { p.kin = p.speed; p.kinRegen = p.regen; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && (RARE[q[1]] || WORN_FX[q[1]])).map(q => q[1])); p.rc = {}; }
       step(p);
       if (p.rg.has('wild28')) { const at = tx(p) + ',' + ty(p); if (p.rc.on !== at) { p.rc.on = at; p.rc.since = G.time; } }
-      if (['wild07', 'wild03', 'wild16', 'wild19'].some(k => p.rg.has(k))) p.speed = p.kin * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
+      if (p.rg.has('hollow')) p.regen = p.kinRegen * .9;
+      if (['wild07', 'wild03', 'wild16', 'wild19', 'leadstep'].some(k => p.rg.has(k)) || [...p.rg].some(k => WORN_FX[k] && WORN_FX[k][2] === 'speed')) p.speed = p.kin * (p.rg.has('leadstep') ? .94 : 1) * (p.rc.ward > G.time ? 1.08 : 1) * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
     }
   }
   // which way the last whole tile went: the Reflection copies it, and Afterstep waits for a sharp turn after a run
@@ -350,6 +358,8 @@ const Rare = (() => {
   const monster = (env, owner) => !env && !(owner && (owner.isPlayer || owner.minion));
   function taken(p, d, env, owner, kind, sx, sy) {
     p.rc.clean = 0;
+    // Glass Knuckles: an ordinary monster's melee lands harder
+    if (p.rg.has('knuckles') && monster(env, owner) && owner && Math.hypot(p.x - sx, p.y - sy) < 1.6 * TS) d = Math.round(d * 1.1);
     if (p.rg.has('wild10') && !owner && kind === 'blast' && ready(p, 'fuseCd', 8)) d = Math.max(1, Math.round(d * .8));
     if (p.rg.has('wild26') && !env && owner && !owner.isPlayer && !owner.minion && p.shieldE >= p.shieldMax && isFront(p, sx, sy) && ready(p, 'verdictCd', 6)) d = Math.max(1, Math.round(d * .85));
     if (p.rg.has('wild21') && ready(p, 'lampCd', 10)) p.rc.lamp = G.time + 2;
@@ -385,7 +395,19 @@ const Rare = (() => {
   // the price of the Crown: hearts give a fifth less
   const famine = p => p.rg && p.rg.has('hunger') ? .8 : 1;
   function crate(p) { if (p.rg && p.rg.has('wild42') && ready(p, 'claimCd', 8)) p.mana = Math.min(100, p.mana + 3); if (p.rg && p.rg.has('wild13') && ready(p, 'shiftCd', 8)) p.rc.shift = G.time + 5; }
-  const charge = p => p.rc && p.rc.shift > G.time && !p.aw ? .9 : 1;
+  const charge = p => (p.rc && p.rc.shift > G.time && !p.aw ? .9 : 1) * (p.rg.has('unsun') && !p.aw ? 1.12 : 1);
+  // a ward answers a defense that really worked against a monster
+  function did(p, how, by) {
+    if (!p.rg || by && (by.isPlayer || by.minion)) return;
+    for (const id of p.rg) {
+      const W = WORN_FX[id]; if (!W || W[0] !== how || (W[2] === 'chill' && !by) || !ready(p, 'w_' + id, W[1])) continue;
+      if (W[2] === 'guard') guard(p, W[3]); else if (W[2] === 'mana') p.mana = Math.min(100, p.mana + W[3]); else if (W[2] === 'speed') p.rc.ward = G.time + 1.2; else if (W[2] === 'chill') applyStatus(by, { chill: .5 });
+      else if (W[2] === 'thorns') { if (!by || !G.enemies.includes(by) || Math.hypot(by.x - p.x, by.y - p.y) > 1.6 * TS) { p.rc['w_' + id] = 0; continue; } const atk = guardBlow(p, W[3]); atk.dm = atk.dr = W[3]; hitArea(atk, [[tx(by), ty(by)]], p.x, p.y); }
+    }
+  }
+  const mend = p => p.rg.has('thornmail') ? .88 : 1;
+  const tax = (p, ab) => p.rg.has('echoamulet') && ab.mp && (ab.cat === 'magic' || ab.cat === 'charged') ? 5 : 0;
+  const crystal = p => p.rg.has('tithe') ? .8 : 1;
   function shoved(p) { if (p.rg.has('wild32') && !(p.rc.braceCd > G.time)) { p.rc.brace = G.time + 2; p.rc.braceCd = G.time + 8; } }
   const plainFoe = e => ordinary(e) && !e.rare && !e.summoned && e.vg === undefined && e.my === undefined && !(e.lord >= 0);
   // Lung of Brass: a charged blow that lands sends an ordinary monster one tile farther
@@ -432,10 +454,12 @@ const Rare = (() => {
   // Vacant Hand: a little more against monsters while the other hand is empty
   function power(p, atk, e) {
     // Crown of Hunger: heavier charged blows on any monster
-    const hunger = p.rg.has('hunger') && atk.ab.cat === 'charged' && atk.ab.slot !== 'equip' && !e.isPlayer && !e.minion && !atk.U ? .15 : 0;
+    const foe = !e.isPlayer && !e.minion && !atk.U, heavy = foe && atk.ab.cat === 'charged' && atk.ab.slot !== 'equip';
+    const hunger = heavy ? (p.rg.has('hunger') ? .15 : 0) + (p.rg.has('unsun') ? .15 : 0) : 0;
+    if (atk.ab.cat === 'magic' && foe) { let m = p.rg.has('hollow') ? .12 : 0; if (p.rg.has('echoamulet') && p.mana < 50) m += .15; if (m) return m + (p.rg.has('wild41') && plainFoe(e) && !atk.ab.skill && e.chill > 0 ? .1 : 0); }
     // Glass Tongue: magic on the chilled
     if (atk.ab.cat === 'magic') return p.rg.has('wild41') && plainFoe(e) && !atk.U && !atk.ab.skill && atk.ab.slot !== 'equip' && e.chill > 0 ? .1 : 0;
-    if (!ownBlow(atk, e) || atk.ab.skill) return hunger; let k = p.rg.has('wild33') && p.weapons.length < 2 ? .06 : 0;
+    if (!ownBlow(atk, e) || atk.ab.skill) return hunger; let k = p.rg.has('wild33') && p.weapons.length < 2 ? .06 : 0; if (p.rg.has('knuckles') && foe) k += .12;
     // Reed Needle: at two tiles
     if (p.rg.has('wild18') && Math.abs(Math.hypot(e.x - p.x, e.y - p.y) / TS - 2) < .26) k += .1;
     // Captain's Chain and Ashen Crest
@@ -644,5 +668,5 @@ const Rare = (() => {
       for (const k in B.sight) if (RARE[k]) { const o = out[k] || (out[k] = { seen: 0, beaten: 0, best: 0, wax: 0, first: B.sight[k], got: null }); o.seen += B.sight[k].n; const g = B.got[k]; if (g) { o.beaten += g.n; o.wax += B.trophy[k] || 0; o.best = o.best ? Math.min(o.best, g.best) : g.best; o.got = o.got || g; } } }
     return out;
   }
-  return { setup, tick, live, draw, soften, fallen, stageOver, sightings, mode, taken, shoved, charged, chest, wages, gold, main, power, reveal, blocked, pace, rooted, drag, crate, charge, curse, frost, famine };
+  return { setup, tick, live, draw, soften, fallen, stageOver, sightings, mode, taken, shoved, charged, chest, wages, gold, main, power, reveal, blocked, pace, rooted, drag, crate, charge, curse, frost, famine, did, mend, tax, crystal };
 })();
