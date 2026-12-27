@@ -190,9 +190,9 @@ function homeRune(p) {
   G.runeT = Math.min(CFG.power.checkT * 2, (G.runeT === undefined ? CFG.power.checkT : G.runeT) + CFG.power.checkT / CFG.power.wave);
 }
 function takeRune(p) {
-  const r = powerOf(p); if (r >= CFG.power.max) return false;   // walk on: it stays for whoever needs it
+  const r = powerOf(p); if (r >= CFG.power.max) return Maximum.spare(p);   // walk on: it stays for whoever needs it
   p.power = r + 1; p.powT = .8; const top = p.power >= CFG.power.max, up = powerUpAt(p, p.power); sfx(top ? 'rune_max' : 'rune' + p.power); G.stats.runes = (G.stats.runes || 0) + 1;
-  floatText(p.x, p.y - 14, top ? 'MAX POWER!' : CFG.power.names[p.power], 2); if (up && !p.aw && (!p.ai || G.stage)) floatText(p.x, p.y - 24, up[3], 2);
+  floatText(p.x, p.y - 14, top ? 'MAX POWER!' : CFG.power.names[p.power], 2); if (up && !p.aw && (!p.ai || G.stage)) floatText(p.x, p.y - 24, up[3], 2); if (top && !p.ai && !Maximum.survival()) floatText(p.x, p.y - 34, 'HOLD LONGER: ' + Maximum.move(p).n, 2);
   G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); if (!p.ai) Input.rumble(80 + p.power * 40, .3 + p.power * .1, .5); return true;
 }
 function respawn(p) {

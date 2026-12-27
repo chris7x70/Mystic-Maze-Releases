@@ -199,11 +199,17 @@ function ultHit(U, tiles, part, o, sx, sy) {
 function castUlt(p, ab, atk) {
   const x = tx(p), y = ty(p), c = p.cls, base = ab.g === 'summon' ? 56 : 0, U = { own: p, ab, atk, x: p.x, y: p.y, tx: x, ty: y, c, out: new Map(), B: [0, 1].map(i => Math.min(ab.cap[i], Math.round(Math.max(base, i ? atk.dr : atk.dm) * (atk.mul || 1)))) };   // the dead do little themselves, so their king has an allowance of his own
   p.ultT = ULT.hold; p.ultD = ULT.hold; const g = G;
-  const at = (t, fn) => G.acts.push({ t, fn: () => { if (G === g) fn(); } });
-  const fx = o => G.fx.push(o), quake = n => { G.shake = Math.max(G.shake, n); };
+  const fx = o => G.fx.push(o);
   fx({ k: 'dk', x: p.x, y: p.y, c, t: ULT.end, d: ULT.end }); fx({ k: 'gather', x: p.x, y: p.y, c, t: ULT.blow, d: ULT.blow }); fx({ k: 'fig', x: p.x, y: p.y, c, t: ULT.last + .2, d: ULT.last + .2 });
   sfx('ult'); sfx(ULT_VOICE[c]); floatText(p.x, p.y - 18, ab.n, 2); if (!p.ai) Input.rumble(400, 1, 1); G.stats.ults++;
-  const S = {
+  ULT_ACTS[c](ultStage(p, U), p, ab, atk);
+}
+// the beats an Ultimate (or a Maximum Enhancement attack) is built from, around the spot it was cast on
+function ultStage(p, U) {
+  const x = U.tx, y = U.ty, c = U.c, g = G;
+  const at = (t, fn) => G.acts.push({ t, fn: () => { if (G === g) fn(); } });
+  const fx = o => G.fx.push(o), quake = n => { G.shake = Math.max(G.shake, n); };
+  return {
     at, U, fx,
     ring(t, r, part, o) { // spreads over the open floor, never through a wall
       const walls = [], tiles = areaTiles(x, y, r, walls); at(Math.max(0, t - (t < 1 ? .2 : .4)), () => G.warns.push({ tiles, t: Math.min(t, t < 1 ? .2 : .4), u: 1 }));
@@ -229,7 +235,6 @@ function castUlt(p, ab, atk) {
     }); },
     draw(t0, t1) { for (let t = t0; t < t1; t += .2) at(t, () => { for (const e of hostiles(p)) if (!e.minion && !e.boss && !e.guardian && !e.portal && Math.hypot(e.x - U.x, e.y - U.y) < 5 * TS && Math.hypot(e.x - U.x, e.y - U.y) > 14 && sightClear(x, y, tx(e), ty(e))) { if (e.isPlayer) { if (!e.aw) moveEnt(e, Math.sign(U.x - e.x) * 3, Math.sign(U.y - e.y) * 3, 5); } else if (Math.random() < .35) knockback(e, 2 * e.x - U.x, 2 * e.y - U.y, 1); } }); }
   };
-  ULT_ACTS[c](S, p, ab, atk);
 }
 function ultPool(U, tiles, st) { // a pool that stays a moment and draws on the same allowance
   const a = ultPart(U, .12, { st: st === 'fire' ? null : { chill: .6 }, fire: st === 'fire' ? 1 : 0, cap: U.ab.cap }); addField(U.own, a.ab, tiles, a.dm, 1.5, a.ab.st, a); G.fields[G.fields.length - 1].U = U;

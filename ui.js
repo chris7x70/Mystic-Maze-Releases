@@ -345,6 +345,7 @@ function drawPlayer(p) {
     rectF('#000', Math.round(p.x - 7), Math.round(p.y - 22), 14, 3); rectF(full && Math.floor(G.time * 20) % 2 ? '#fff' : full ? G.pal[2] : G.pal[1], Math.round(p.x - 6), Math.round(p.y - 21), Math.max(1, Math.round(12 * Math.min(1, t / need))), 1);
     if (full) { if (magic) { for (let k = 0; k < 4; k++) { const a = G.time * 5 + k * 1.57; rectF(G.pal[2], Math.round(p.x + Math.cos(a) * 9), Math.round(p.y + 4 + Math.sin(a) * 4), 2, 2); } } else { rectF(G.pal[2], Math.round(p.x + DX[p.dir] * 11 - 2), Math.round(p.y + DY[p.dir] * 11), 5, 1); rectF(G.pal[2], Math.round(p.x + DX[p.dir] * 11), Math.round(p.y + DY[p.dir] * 11 - 2), 1, 5); } }
   }
+  if (G.runes) Maximum.draw(p);
   if (p.armor > 0 || p.bark > 0) { const col = G.pal[2]; for (let k = -1; k <= 1; k += 2) { rectF(col, Math.round(p.x + k * 8), Math.round(p.y - 6), 1, 12); rectF(col, Math.round(p.x + k * 6), Math.round(p.y - 8), 2, 1); rectF(col, Math.round(p.x + k * 6), Math.round(p.y + 7), 2, 1); } }
   if (!G.runes && p.blocking && kitOf(p).def.t === 'barrier') { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; rectF(G.pal[k % 2 ? 2 : 1], Math.round(p.x + Math.cos(a) * 11), Math.round(p.y - 2 + Math.sin(a) * 11), 2, 2); } }
   for (let k = 0; k < p.stones; k++) drawDiamond(Math.round(p.x - (p.stones - 1) * 3 + k * 6), Math.round(p.y - 21), G.pal[2], G.pal[0]);

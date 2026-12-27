@@ -113,7 +113,8 @@ function strike(atk, e, sx, sy, amount) {
   atk.hit.add(e);
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
   if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
-  const pay = ab.cat !== 'charged' || atk.U ? 1 : e.isPlayer ? CHARGE.rival : ab.pay || CHARGE.weapon; if (pay !== 1) d = Math.round(d * pay);
+  const charged = ab.cat === 'charged', base = charged ? ab.pay || CHARGE.weapon : ab.slot === 'cmagic' && ab.pay || 1;   // and each Power Rune makes a charge count for a little more
+  const pay = atk.U || !charged && base === 1 ? 1 : e.isPlayer ? (charged ? CHARGE.rival : 1) : base > 1 ? base * (1 + CHARGE.rank * powerOf(own)) : 1; if (pay !== 1) d = Math.round(d * pay);
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
   const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = (own && G.legend && (left === undefined || atk.full) ? Legends.power(own, atk, e) : 1) + (own && own.rg ? Rare.power(own, atk, e) : 0); if (k > 1 && atk.full && left !== undefined) left = Math.round(left * k); if (k > 1 && !ab.cap) d = Math.round(d * k);
   const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k * pay) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
@@ -560,13 +561,13 @@ function combatInput(p, ctl, canAct, dt) {
     if (ctl[btn]) {
       if (!p[held]) { p[lock] = guard; p[charge] = 0; }
       if (guard) { p[charge] = 0; p[lock] = true; }
-      if (!p[lock]) { const need = chargeTime(p, btn), before = p[charge]; p[charge] += dt; if (before < need && p[charge] >= need) { sfx(btn === 'attack' ? 'charge_n_full' : p.aw ? 'ult_charge' : 'charge_s_full'); if (!p.ai) Input.rumble(40, .1, .3); } else if (before < .2 && p[charge] >= .2) sfx(btn === 'attack' ? 'charge_n' : 'charge_s'); }
+      if (!p[lock]) { const need = chargeTime(p, btn), before = p[charge]; p[charge] += dt; if (btn === 'attack' && before < need + MAXI.extra && p[charge] >= need + MAXI.extra && Maximum.can(p)) { sfx('ult_charge'); if (!p.ai) Input.rumble(90, .7, .7); } if (before < need && p[charge] >= need) { sfx(btn === 'attack' ? 'charge_n_full' : p.aw ? 'ult_charge' : 'charge_s_full'); if (!p.ai) Input.rumble(40, .1, .3); } else if (before < .2 && p[charge] >= .2) sfx(btn === 'attack' ? 'charge_n' : 'charge_s'); }
     } else if (p[held]) {
-      if (!p[lock] && canAct) { p[lvl] = p[charge] >= chargeTime(p, btn) ? 1 : 0; p[buf] = .25; }
+      if (!p[lock] && canAct) { p[lvl] = p[charge] >= chargeTime(p, btn) ? 1 : 0; if (btn === 'attack' && p[lvl] && Maximum.can(p) && (p.ai ? mrand.chance(.5) : p[charge] >= Maximum.need(p))) p[lvl] = 2; p[buf] = .25; }
       p[charge] = 0; p[lock] = false;
     }
     p[held] = ctl[btn];
-    if (canAct && !p.blocking && p[buf] > 0) { const r = useAbility(p, p[lvl] ? fullSlot : tapSlot); if (r !== undefined) p[buf] = 0; }
+    if (canAct && !p.blocking && p[buf] > 0) { let r = p[lvl] === 2 ? Maximum.unleash(p) : useAbility(p, p[lvl] ? fullSlot : tapSlot); if (r === false && p[lvl] === 2) r = useAbility(p, fullSlot); if (r !== undefined) p[buf] = 0; }
     if (p[buf] > 0) p[buf] -= dt;
   }
 }
