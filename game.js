@@ -96,7 +96,7 @@ function breakTile(x, y, own) {
     setTile(x, y, T.FLOOR); sfx(t === T.CRACK ? 'wall_break' : 'crate');
     G.fx.push({ k: 'dust', x: x * TS + 8, y: y * TS + 8, t: .35 });
     if (t === T.BARREL) { blast(x, y, 1, 2, own, true); }
-    else if (t === T.CRATE) { if (canStone() && mrand.chance(CFG.stones.crate)) placeStone(x * TS + 8, y * TS + 8); else if (mrand.chance(.38)) lootDrop(x * TS + 8, y * TS + 8); if (G.brk) Breakout.chance(x * TS + 8, y * TS + 8, BRK.crate); if (G.rush) Vaults.source(() => false, x * TS + 8, y * TS + 8, RUSH.keyCrate); if (G.jail) Jail.chance(x * TS + 8, y * TS + 8, JAIL.keyCrate); if (G.hunt) Hunter.spill(x * TS + 8, y * TS + 8, HUNT.crate); }
+    else if (t === T.CRATE) { if (own && own.rg) Rare.crate(own); if (canStone() && mrand.chance(CFG.stones.crate)) placeStone(x * TS + 8, y * TS + 8); else if (mrand.chance(.38)) lootDrop(x * TS + 8, y * TS + 8); if (G.brk) Breakout.chance(x * TS + 8, y * TS + 8, BRK.crate); if (G.rush) Vaults.source(() => false, x * TS + 8, y * TS + 8, RUSH.keyCrate); if (G.jail) Jail.chance(x * TS + 8, y * TS + 8, JAIL.keyCrate); if (G.hunt) Hunter.spill(x * TS + 8, y * TS + 8, HUNT.crate); }
     return true;
   }
   return false;
@@ -363,7 +363,7 @@ function updatePlayer(p, dt) {
     mx = Math.sign(mx); my = Math.sign(my);
     if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
     if (!p.blocking && !p.aimLock) p.dir = nd;
-    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (G.legend ? Legends.stride(p) : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
+    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.rg ? Rare.drag(p) : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (G.legend ? Legends.stride(p) : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
     const ox = p.x, oy = p.y;
     moveEnt(p, mx * sp * dt, my * sp * dt, 5);
     // lane assist: in a corridor, ease onto the lane centre so you never snag on a wall edge

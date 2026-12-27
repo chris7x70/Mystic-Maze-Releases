@@ -117,6 +117,9 @@ const RARE_NAMED = [
   N_('wild26', 'THREADLOCK', 'ring', 4, 'DOES NOT COME LOOSE', {}, [], ['STAND STILL, THEN CHARGE: 12% MORE ON MONSTERS']),
   N_('wild27', 'LACE MANTLE', 'armor', 4, 'WOVEN AGAINST THE WEB', {}, [], ['THE FIRST ROOT EACH STAGE ONLY SLOWS YOU']),
   N_('wild28', 'SPINDLE', 'weapon', 4, 'ROUND AND ROUND', {}, [], ['HIT ONE, THEN ANOTHER: 8% MORE ON THE SECOND']),
+  N_('wild13', 'SHIFT CAP', 'helmet', 4, 'BACK TO WORK', {}, [], ['BREAK A CRATE: THE NEXT CHARGE IS 10% QUICKER']),
+  N_('wild18', 'REED NEEDLE', 'weapon', 4, 'KEEP YOUR DISTANCE', {}, [], ['HIT FROM 2 TILES: 10% MORE ON MONSTERS']),
+  N_('wild20', 'CELLAR KEY', 'relic', 4, 'THE LAST RESERVE', {}, [], ['A KILL UNDER HALF HEALTH GIVES 4 HEALTH']),
   N_('wild07', 'LAST PROCESSION', 'boots', 4, 'NOBODY WALKS THIS ROAD ALONE', {}, [], ['6% FASTER WHILE A FRIEND IS WITHIN 2 TILES'])
 ];
 const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);

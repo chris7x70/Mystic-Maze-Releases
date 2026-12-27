@@ -73,7 +73,7 @@ function bossHit(e, mv, tiles) {
     if (!tiles.some(([a, b]) => a === tx(p) && b === ty(p))) continue;
     if (!hurt(p, mv.d, e.x, e.y, null, 'melee', 0, { hp: true })) continue;
     if (mv.freeze) applyStatus(p, { freeze: mv.freeze });
-    if (mv.root) applyStatus(p, { root: 1 });
+    if (mv.root) applyStatus(p, { root: 1 }, e);
     if (mv.slow) p.slow = 2.5;
     if (mv.poison) p.poison = 3;
     if (mv.drain) e.hp = Math.min(e.maxhp, e.hp + 24);

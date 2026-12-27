@@ -58,7 +58,7 @@ function plainAbility(p, slot) {
   return k[slot];
 }
 function chargeTime(p, btn) {
-  if (btn === 'attack') { if (!p.aw && equipOf(p)) return 1; return abilityFor(p, 'charged').ch; }
+  if (btn === 'attack') { if (!p.aw && equipOf(p)) return 1; return abilityFor(p, 'charged').ch * (p.rg ? Rare.charge(p) : 1); }
   return abilityFor(p, 'cmagic').ch;
 }
 
@@ -132,13 +132,13 @@ function strike(atk, e, sx, sy, amount) {
   }
   return true;
 }
-function applyStatus(e, st) {
+function applyStatus(e, st, src) {
   if (!st) return;
   const hard = st.freeze || st.stun || st.root;
   if (e.isPlayer && e.aw) return;
   if (e.isPlayer) {
     if (e.res) { const k = 1 - e.res; st = Object.assign({}, st); for (const w of ['freeze', 'stun', 'root', 'chill', 'curse']) if (st[w]) st[w] *= k; }   // worn against ice, roots and curses
-    if (st.root && e.rg && !(e.ccRes > 0) && Rare.rooted(e)) { e.chill = Math.max(e.chill, Math.min(1, st.root)); return; }
+    if (st.root && e.rg && !(e.ccRes > 0) && Rare.rooted(e, src, Math.min(1, st.root))) { st = Object.assign({}, st, { root: 0 }); if (!st.freeze && !st.stun) { if (st.chill) e.chill = Math.max(e.chill, st.chill); return; } }
     if (hard && !(e.ccRes > 0)) {
       if (st.freeze) e.frozen = Math.max(e.frozen, Math.min(1, st.freeze));
       if (st.stun) e.frozen = Math.max(e.frozen, Math.min(.5, st.stun));
@@ -411,7 +411,7 @@ function useAbility(p, slot) {
   else if (lockOn(p)) takeAim(p, lockReach(p, [slot]));   // at the very moment of the blow, also when the button was only tapped
   let use = G.runes ? ab : legacyAttack(p, ab, slot);
   p.mana -= use.mp || 0;
-  p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (G.legend) p.cd *= Legends.pace(p, use); if (p.rg) p.cd *= Rare.pace(p, slot);
+  p.cd = use.cd / (p.frenzy > 0 ? 1.4 : 1); if (G.legend) p.cd *= Legends.pace(p, use); if (p.rg) p.cd *= Rare.pace(p, eq ? 'equip' : slot);
   p.atkDur = Math.min(.26, Math.max(.14, use.cd * .5)); p.atkT = p.atkDur; p.atkW = p.weapons[p.wi]; p.flip ^= 1; p.stats.attacks++;
   if (use.g === 'melee' && p.blocking === false) assistFace(p, 22);
   const atk = newAtk(p, use);
