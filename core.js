@@ -4,7 +4,8 @@ const TS = 16, AW = 48, AH = 32, VW = AW * TS;   // AW x AH: the arena, which is
 let MW = AW, MH = AH;                            // the size of the maze being played: an adventure is far larger than the arena
 function setDims(w, h) { MW = w; MH = h; }
 let SW = VW;   // how wide the picture is: wider than the arena only while two players share the screen
-let HUDH = 32, VH = AH * TS + HUDH, OY = HUDH;   // the HUD layout (hud.js) can make the screen taller while a match is on
+let HUDH = 32, VH = AH * TS + HUDH, OY = HUDH, FH = AH * TS;   // FH: how much of the screen the maze is seen through (view.js can make it taller)
+//   // the HUD layout (hud.js) can make the screen taller while a match is on
 // directions 0..3 = up, right, down, left (facing, movement, sprites); 4..7 = up-right, down-right, down-left, up-left (aim only); 8 and up: any angle (below)
 const DX = [0, 1, 0, -1, 1, 1, -1, -1], DY = [-1, 0, 1, 0, -1, 1, 1, -1];
 const DSP = [1, 1, 1, 1, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2];          // unit length of each direction
@@ -47,6 +48,8 @@ class RNG {
 const mrand = new RNG((Date.now() ^ 0x5bd1e995) >>> 0); // non-gameplay randomness
 
 // ---------- Input (keyboard, Android native key forwarding, gamepad, touch) ----------
+// nothing of ours saved yet: a first run (read before any other script has had the chance to save)
+const FIRST_RUN = (() => { try { return !Object.keys(localStorage).some(k => k.startsWith('mm_')); } catch (e) { return false; } })();
 const BTN = ['up', 'down', 'left', 'right', 'attack', 'block', 'swap', 'interact', 'start', 'select', 'prevw', 'nextw', 'alt'];
 const Input = (() => {
   const src = { kb: new Set(), nat: new Set(), touch: new Set(), pad: new Set() };
@@ -74,16 +77,20 @@ const Input = (() => {
     108: 'start', 82: 'start', 66: 'start',
     109: 'select', 110: 'select'
   };
-  addEventListener('keydown', e => { const b = KB[e.code]; if (b) { src.kb.add(b); e.preventDefault(); Sfx.unlock(); } });
+  addEventListener('keydown', e => { const b = KB[e.code]; if (b) { src.kb.add(b); e.preventDefault(); Sfx.unlock(); use('kb'); } });
   addEventListener('keyup', e => { const b = KB[e.code]; if (b) { src.kb.delete(b); e.preventDefault(); } });
   addEventListener('blur', () => { src.kb.clear(); src.touch.clear(); });
   const pendingUp = new Set(); // releases are deferred one tick so even a 1-frame tap is seen
-  window.__k = (code, down) => { const b = NAT[code]; if (!b) return; if (down) { src.nat.add(b); pendingUp.delete(b); Sfx.unlock(); } else pendingUp.add(b); };
-  window.__axis = (x, y) => { natAx = x; natAy = y; };
+  window.__k = (code, down) => { const b = NAT[code]; if (!b) return; if (down) { src.nat.add(b); pendingUp.delete(b); Sfx.unlock(); use('pad'); } else pendingUp.add(b); };
+  window.__axis = (x, y) => { natAx = x; natAy = y; if (Math.hypot(x, y) > .5) use('pad'); };
   window.__joy = (x, y) => { joyAx = x; joyAy = y; };   // on-screen joystick, -1..1
   const JD = 0.18, joyDir = () => { const m = Math.hypot(joyAx, joyAy); return m < JD ? [0, 0] : [joyAx, joyAy]; };
   // ---- gamepad (Flydigi Vader 3 Pro and any XInput / DInput / Switch-mode pad) ----
-  const DZ = 0.28;                                   // radial stick dead-zone
+  let DZ = 0.28;                                     // radial stick dead-zone (the controller test can change it)
+  // which kind of control spoke last: 'touch', 'kb' or 'pad'. Listeners hear about changes and about controllers coming and going
+  let device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb';
+  const profiles = {}, hearers = [], tell = (what, data) => { for (const f of hearers) try { f(what, data); } catch (e) { console.warn('input', e.message); } };
+  const use = d => { if (d !== device) { device = d; tell('device', d); } };
   let padName = '', padAnalog = null, rumbleOK = false, lastPadT = 0;
   const stickVec = (x, y) => { const m = Math.hypot(x, y); if (m < DZ) return [0, 0]; const k = Math.min(1, (m - DZ) / (1 - DZ)) / m; return [x * k, y * k]; };
   const hatDir = v => { // DInput hat-on-axis encoding: -1,-.71,-.43,-.14,.14,.43,.71,1 = N,NE,E,SE,S,SW,W,NW ; ~1.29 = centred
@@ -91,7 +98,10 @@ const Input = (() => {
   // one controller's buttons as game buttons; returns its pushed left stick, if any
   function readPad(p, add) {
     const std = p.mapping === 'standard', inMatch = typeof U !== 'undefined' && U.screen === 'game';
-    const b = i => { const x = p.buttons[i]; return !!x && (x.pressed || x.value > .5); };
+    const raw = i => { const x = p.buttons[i]; return !!x && (x.pressed || x.value > .5); };
+    // a controller the player has remapped: those buttons do what they were given, in a match only (menus never change)
+    const own = inMatch ? profiles[p.id] : null, b = i => !(own && own[i]) && raw(i);
+    if (own) for (const i in own) if (raw(+i)) add(own[i]);
     const R = flicks[p.index] || (flicks[p.index] = [0, 0]);
     let analog = null;
       if (std && inMatch) {
@@ -146,7 +156,7 @@ const Input = (() => {
       if (p.index === first) {
         padName = p.id; padAnalog = readPad(p, n => src.pad.add(n));
         rumbleOK = !!(p.vibrationActuator && p.vibrationActuator.playEffect);
-        if (padAnalog || src.pad.size) lastPadT = performance.now();
+        if (padAnalog || src.pad.size) { lastPadT = performance.now(); use('pad'); }
         return;
       }
       if (window.MMNative) return;   // the Android app hands further controllers over itself
@@ -165,10 +175,16 @@ const Input = (() => {
   }
   window.__pk = (n, code, down) => { const s = seats[n - 1], b = NAT[code]; if (!s || !b) return; s.native = true; if (down) { s.nat.add(b); s.natUp.delete(b); } else s.natUp.add(b); };
   window.__pa = (n, x, y) => { const s = seats[n - 1]; if (!s) return; s.natAx = x; s.natAy = y; };
-  addEventListener('gamepadconnected', e => { padName = e.gamepad.id; Sfx.unlock(); });
-  addEventListener('gamepaddisconnected', () => { padName = ''; });
+  addEventListener('gamepadconnected', e => { padName = e.gamepad.id; Sfx.unlock(); tell('connected', e.gamepad); });
+  addEventListener('gamepaddisconnected', e => {
+    const mine = !e.gamepad || e.gamepad.index === first || first < 0; padName = '';
+    if (mine) { src.pad.clear(); src.touch.clear(); padAx = padAy = 0; padAnalog = null; }   // nothing stays held
+    tell('disconnected', { mine, pad: e.gamepad });
+  });
   return {
     src,
+    profiles: () => profiles,
+    on: f => hearers.push(f), device: () => device, use, deadZone: v => { if (v !== undefined) DZ = Math.max(.08, Math.min(.5, v)); return DZ; },
     update() {
       pollPad(); pollSeats();
       prev = held; held = new Set();

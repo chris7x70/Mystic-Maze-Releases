@@ -20,10 +20,13 @@ function applyHudLayout() {
   const tab = tabletScreen() && (U.screen === 'game' || U.screen === 'pause') && typeof G !== 'undefined' && G && G.players && !(typeof LAN !== 'undefined' && LAN.pad);
   if (tab) { top = TAB_BAND; bot = TAB_BAND; }
   const two = splitOn(), sw = two ? SPLIT.W : VW; if (two) { top = SPLIT.TOP; bot = 0; }
-  const vh = AH * TS + top + bot;
-  if (top !== HUDH || vh !== VH || sw !== SW) { HUDH = OY = top; VH = vh; SW = sw; if (cv.width !== SW) cv.width = SW; cv.height = VH; fit(); }
+  let vh = AH * TS + top + bot, wide = sw;
+  if (!two && !tab && typeof View !== 'undefined' && View.applies()) [wide, vh] = View.size(top, bot);
+  const fh = vh - top - bot;
+  if (top !== HUDH || vh !== VH || wide !== SW || fh !== FH) { HUDH = OY = top; VH = vh; SW = wide; FH = fh; if (cv.width !== SW) cv.width = SW; if (cv.height !== VH) cv.height = VH; fit(); }
+  if (typeof View !== 'undefined') View.backdropPage();
 }
-const hudBottomY = () => OY + AH * TS;
+const hudBottomY = () => OY + FH;
 
 // ---------- pieces ----------
 const HUD_ICON = {

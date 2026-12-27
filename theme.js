@@ -16,7 +16,7 @@ const hash = n => { n = Math.imul(n ^ (n >>> 15), 2246822519); n = Math.imul(n ^
 let HITS = [];
 const hit = (x, y, w, h, fn) => HITS.push({ x, y, w, h, fn });
 cv.addEventListener('pointerdown', e => {
-  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * SW / r.width - (SW - VW) / 2, y = (e.clientY - r.top) * VH / r.height;
   if (U.screen === 'title' && U.introT < INTRO) { Front.boot(); Sfx.unlock(); return; }
   for (let i = HITS.length - 1; i >= 0; i--) { const h = HITS[i]; if (h.scr === U.screen && x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { Sfx.unlock(); h.fn(x, y); return; } }
 });

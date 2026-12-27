@@ -19,7 +19,7 @@ const Skin = (function () {
 
   const wanted = () => {
     const a = innerWidth / innerHeight;
-    return document.body.classList.contains('touch') && DISP.skin !== 'classic' && DISP.hand !== 'left' && (a >= 1.45 && a <= 2.7 || squarish());
+    return document.body.classList.contains('touch') && DISP.skin !== 'classic' && (DISP.skin !== 'modern' || typeof LAN !== 'undefined' && LAN.pad) && DISP.hand !== 'left' && (a >= 1.45 && a <= 2.7 || squarish());
   };
   // an iPad is nearly square: it gets a frame of its own, with the HUD above and below the maze
   const squarish = () => { const a = innerWidth / innerHeight; return a > 1.15 && a < 1.57 && innerHeight >= 600; };
@@ -371,7 +371,7 @@ const Skin = (function () {
   }
   requestAnimationFrame(frameTick);
   setInterval(() => { try { draw(); } catch (e) { console.warn('skin', e.message); } }, 40);
-  return { place, draw, get on() { return on; }, get layout() { return name; } };
+  return { place, draw, sockets, get on() { return on; }, get layout() { return name; } };
 })();
 window.Skin = Skin;
 fit();

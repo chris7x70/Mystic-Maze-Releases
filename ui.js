@@ -6,16 +6,18 @@ cv.width = VW; cv.height = VH;
 const DISP = Object.assign({ scale: 'fit', crt: 0, fps: 0, touch: 'auto', hand: 'right', bsize: 1, skin: 'universal', alock: 1, dnum: 1 }, (() => { try { return JSON.parse(localStorage.getItem('mm_display') || '{}'); } catch (e) { return {}; } })());
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;pointer-events:none;display:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px,rgba(0,0,0,.28) 3px);box-shadow:inset 0 0 90px rgba(0,0,0,.55)'; document.body.appendChild(crtEl);
 function fit() {
+  { const s = document.getElementById('safe'), m = (DISP.safe || 0) + '%'; if (s && s.dataset.m !== m) { s.dataset.m = m; s.style.margin = DISP.safe ? DISP.safe / 2 + '%' : ''; } }
+  if (window.Modern) Modern.place();
   if (window.Skin && Skin.place()) { crtFit(); return; }
   const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
-  const on = document.body.classList.contains('touch'), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(Math.min(sw * .24, sh * .5), 150, 300)) : 0, iw = sw - pw - prw;   // the action side is the wider one
+  const on = document.body.classList.contains('touch') && !(window.Modern && Modern.on), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(Math.min(sw * .24, sh * .5), 150, 300)) : 0, iw = sw - pw - prw;   // the action side is the wider one
   document.documentElement.style.setProperty('--pw', pw + 'px');
   document.documentElement.style.setProperty('--prw', prw + 'px');
   document.documentElement.style.setProperty('--ph', sh + 'px');
   document.documentElement.style.setProperty('--bs', ([.85, 1, 1.15][DISP.bsize] ?? 1) * clamp(Math.min(prw / 170, sh / 400), .85, 1.4));
   document.body.classList.toggle('lefty', DISP.hand === 'left');
   let w, h; const ax = iw / SW, ay = sh / VH;
-  if (DISP.scale === 'stretch') { w = iw; h = sh; }
+  if (typeof View !== 'undefined' ? View.mode() === 'stretch' : DISP.scale === 'stretch') { w = iw; h = sh; }
   else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(SW * s); h = Math.floor(VH * s); }
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   cv.style.marginLeft = (DISP.hand === 'left' ? prw - pw : 0) + 'px'; cv.style.marginRight = (DISP.hand === 'left' ? 0 : prw - pw) + 'px';   // centred between the panels
@@ -92,10 +94,18 @@ function previewLayer(worldIdx, seed) {
 
 // ---------- camera (zoom + follow) ----------
 const ZOOMS = [1, 2, 3];
+// the warriors held by people at this screen (the camera can keep them all in view)
+const herePlayers = () => G.players.filter((p, i) => p.alive && !p.escaped && !p.ai && (i === (G.me || 0) || p.seat > 0));
 function camUpdate() {
-  const z = ZOOMS[U.zoom];
+  const how = DISP.cam || 'auto', here = how === 'shared' || how === 'auto' ? herePlayers() : [];
+  const together = here.length > 1 && !G.online;
+  let z = how === 'full' ? 1 : how === 'follow' ? ZOOMS[U.zoom || 1] : ZOOMS[U.zoom], mid = null;
+  if (together) {   // as close as the zoom asks, pulled back as far as it takes to show everybody
+    const xs = here.map(p => p.x), ys = here.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cap = how === 'shared' ? ZOOMS[U.zoom || 1] : z;
+    z = clamp(Math.floor(Math.min(SW / (x1 - x0 + 160), FH / (y1 - y0 + 160)) * 4) / 4, 1, cap); mid = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  }
   if (z === 1 && MW === AW && MH === AH) { G.cx = 0; G.cy = 0; G.cz = 1; return 1; }
-  const vw = VW / z, vh = AH * TS / z, p = G.players[G.follow !== undefined ? G.follow : G.me || 0];
+  const vw = Math.min(SW / z, MW * TS), vh = Math.min(FH / z, MH * TS), p = mid || G.players[G.follow !== undefined ? G.follow : G.me || 0];
   const tX = clamp(p.x - vw / 2, 0, MW * TS - vw), tY = clamp(p.y - vh / 2, 0, MH * TS - vh);
   if (G.cz !== z || G.cx === undefined) { G.cx = tX; G.cy = tY; G.cz = z; } else { const k = 1 - Math.pow(.8, rdtR * 60); G.cx += (tX - G.cx) * k; G.cy += (tY - G.cy) * k; }
   return z;
@@ -233,7 +243,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   if (z > 1 || big) drawArrows(z, cx0, cy0, vx, vy, pw, ph);
 }
 // under the mode's own bar, and at the foot of the map while your warrior is up near the top
-function drawGuide(w) { if (G.over || G.adv) return; const p = G.players[G.follow !== undefined ? G.follow : G.me || 0], top = p && p.alive && (p.y - (G.cy || 0)) * (G.cz || 1) < 74 && !splitOn(); Guide.hud(top ? OY + AH * TS - 26 : HUDH + 21, w); }
+function drawGuide(w) { if (G.over || G.adv) return; const p = G.players[G.follow !== undefined ? G.follow : G.me || 0], top = p && p.alive && (p.y - (G.cy || 0)) * (G.cz || 1) < 74 && !splitOn(); Guide.hud(top ? OY + FH - 26 : HUDH + 21, w); }
 // The bars, scores and hints are hundreds of letters and icons that change a few times a second: they are drawn on a sheet of their
 // own twenty times a second, and the sheet is laid over the maze in one go (they were two fifths of all the drawing on a tablet).
 const PANEL = { c: null, x: null, t: 0, n: 0, key: '', g: null };
@@ -243,17 +253,23 @@ function drawPanels() {
     PANEL.g = G; PANEL.key = key; PANEL.t = now; PANEL.n = 0; if (PANEL.c.width !== VW || PANEL.c.height !== VH) { PANEL.c.width = VW; PANEL.c.height = VH; } else PANEL.x.clearRect(0, 0, VW, VH); PANEL.x.imageSmoothingEnabled = false;
     const screen = ctx; ctx = PANEL.x; try { drawHUD(); if (!hudTab()) { drawModeHUD(); drawGuide(740); drawBossBar(); } } finally { ctx = screen; }
   }
-  PANEL.n++; ctx.drawImage(PANEL.c, 0, 0);
+  PANEL.n++; ctx.drawImage(PANEL.c, Math.round((SW - VW) / 2), 0);
 }
 function drawGame() {
   if (splitOn()) return drawSplit();
-  const pal = G.pal; rectF('#000', 0, 0, VW, VH);
-  const z = camUpdate(); drawField(z, Math.round(G.cx), Math.round(G.cy), 0, OY, VW, AH * TS);
+  const pal = G.pal; rectF('#000', 0, 0, SW, VH);
+  const z = camUpdate(), vw = Math.min(SW, MW * TS * z), vh = Math.min(FH, MH * TS * z), vx = Math.round((SW - vw) / 2), vy = OY + Math.round((FH - vh) / 2);
+  drawField(z, Math.round(G.cx), Math.round(G.cy), vx, vy, vw, vh);
+  if (typeof View !== 'undefined' && (vw < SW || vh < FH)) View.surround(vx, vy, vw, vh);
+  if (typeof View !== 'undefined') View.bars();
   drawPanels();
+  // what follows is laid out 768 wide, in the middle of the screen
+  ctx.save(); ctx.translate(Math.round((SW - VW) / 2), 0);
   if (G.lab) drawLab();
-  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + AH * TS - 14, 2, 1, pal); }
+  if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + FH - 14, 2, 1, pal); }
   // the alert drops to the lower part of the map when your warrior is up near the top
-  if (G.banner && !hudTab()) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + AH * TS - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
+  if (G.banner && !hudTab()) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + FH - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }
+  ctx.restore();
 }
 function playerPal(p) { return G.pcolors ? [G.pal[0], colOf(p), G.pal[2]] : G.pal; }
 const WSTYLE = { sword: 'blade', cutlass: 'blade', darksword: 'blade', dagger: 'stab', twin: 'twin', axe: 'head', hammer: 'head', pick: 'head', bow: 'bow', crossbow: 'bow', lightning: 'staff', fire: 'staff', ice: 'staff', orb: 'staff', bone: 'staff', thorn: 'staff', wand: 'staff', flask: 'flask' };
@@ -472,11 +488,11 @@ U.upd = { msg: '', busy: false, info: null };
 window.__upd = (msg, done) => { U.upd.msg = msg; U.upd.busy = !done; if (done) U.upd.info = null; };
 function updInfo() { const n = MN(); if (!n) return null; try { U.upd.info = JSON.parse(n.info()); } catch (e) { U.upd.info = null; } return U.upd.info; }
 const SET_CATS = [
-  { k: 'display', name: 'DISPLAY', desc: 'FULLSCREEN, SCALING AND ZOOM', rows: ['full', 'scale', 'zoom', 'hud'] },
+  { k: 'display', name: 'DISPLAY', desc: 'FULLSCREEN, SCALING AND ZOOM', rows: ['full', 'view', 'cam', 'zoom', 'scale', 'safe', 'hud', 'reset'] },
   { k: 'graphics', name: 'GRAPHICS', desc: 'LOOK, LIGHTING, EFFECTS, FRAME RATE', rows: ['look', 'shake', 'flash', 'pcolors', 'light', 'part', 'fxi', 'shadow', 'dnum', 'crt', 'fps'] },
   { k: 'sound', name: 'AUDIO', desc: 'MUSIC, EFFECTS AND VOLUME', rows: ['master', 'mood', 'mix', 'fxset', 'music', 'sfx', 'amb', 'chip', 'dyn', 'jukebox', 'test', 'tune'] },
-  { k: 'controls', name: 'CONTROLS', desc: 'LOCK-ON, HINTS, BATTLE RULES, BUTTONS', rows: ['alock', 'hints', 'runes', 'guide'] },
-  { k: 'touch', name: 'TOUCH CONTROLS', desc: 'ARCADE PANELS AND BUTTON SIZE', rows: ['touch', 'skin', 'hand', 'bsize'] },
+  { k: 'controls', name: 'CONTROLS', desc: 'LOCK-ON, HINTS, BATTLE RULES, BUTTONS', rows: ['alock', 'hints', 'runes', 'guide', 'padtest'] },
+  { k: 'touch', name: 'TOUCH CONTROLS', desc: 'MODERN OR RETRO, SIZE AND VISIBILITY', rows: ['touch', 'skin', 'opac', 'bsize', 'move', 'hand', 'glow', 'haptic'] },
   { k: 'network', name: 'NETWORK', desc: 'LAN ROOM NAME AND DIAGNOSTICS', rows: ['room', 'netov', 'netlog'] },
   { k: 'updates', name: 'UPDATES', desc: 'VERSION AND CHECK FOR UPDATES', rows: ['upd', 'auto'] },
   { k: 'tools', name: 'DEVELOPER TOOLS', desc: 'COMBAT LAB AND SPEED TEST', rows: ['lab', 'bench', 'netlog'] }
@@ -490,8 +506,8 @@ function drawSettings() {
   const cat = U.setCat >= 0 ? SET_CATS[U.setCat] : null, shown = cat || SET_CATS[U.setCur] || SET_CATS[0];
   panel(46, 70, 232, 424, s); panel(286, 70, 436, 424, s);
   SET_CATS.forEach((c, i) => { const y = 84 + i * 50, on = cat ? U.setCat === i : U.setCur === i; button(58, y, 208, 42, s, on && !cat, '', '', 2); if (on && cat) plate(58, y, 208, 42, s.gold, s.red); T2(c.name, 162, y + 14, s.l, textW(c.name, 2) > 196 ? 1 : 2, s.pal, 'c'); hit(58, y, 208, 42, () => { U.setCat = i; U.setCur = 0; sfx('ok'); }); });
-  const val = { dnum: DISP.dnum === 0 ? 'OFF' : 'ON', hud: hudMode() === 'full' ? 'FULL HUD' : 'SLIM HUD', alock: DISP.alock ? 'ON' : 'OFF', hints: DISP.hints === 0 ? 'OFF' : 'ON', runes: DISP.runes === 0 ? 'ORIGINAL' : 'POWER RUNES', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC' : 'UNIVERSAL', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: { decaf: 'DECAF', adventure: 'ADVENTURE' }[A.mood] || 'CAFFEINATED', jukebox: 'OPEN', fxset: A.mix === 'classic' ? 'CHIP (CLASSIC)' : (A.fxset || 'a').toUpperCase() + ' - ' + (GSX.SETS[A.fxset] || 'ARCADE'), mix: A.mix === 'classic' ? 'CLASSIC CHIP' : A.mix === 'super' ? 'SUPER' : 'SOFT MIX', look: DISP.look === 'cinematic' ? 'ULTRA' : DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'REDUCED' : 'STANDARD', dyn: A.dynamic ? 'ON' : 'OFF', test: U.tst === undefined ? 'PRESS A' : (U.tst + 1) + '/' + TESTFX().length + ' ' + TESTFX()[U.tst].toUpperCase().replace(/_/g, ' '), tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
-  const lab = { dnum: 'DAMAGE NUMBERS', hud: 'HUD LAYOUT', alock: 'AUTO LOCK-ON', hints: 'WHAT TO DO NEXT', runes: 'BATTLE RULES', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'BATTLE SCREEN', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', mix: 'SOUND MIX', fxset: 'SOUND EFFECTS', jukebox: 'JUKEBOX', look: 'EFFECTS QUALITY', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'FLASHING EFFECTS', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'RESOLUTION SCALING', crt: 'CRT EFFECT', touch: 'TOUCH BUTTONS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
+  const val = { dnum: DISP.dnum === 0 ? 'OFF' : 'ON', hud: hudMode() === 'full' ? 'FULL HUD' : 'SLIM HUD', alock: DISP.alock ? 'ON' : 'OFF', hints: DISP.hints === 0 ? 'OFF' : 'ON', runes: DISP.runes === 0 ? 'ORIGINAL' : 'POWER RUNES', zoom: ['ARENA', 'TACTICAL', 'ADVENTURE'][U.zoom] || String(U.zoom), pcolors: U.pcolors ? 'PLAYER COLORS' : 'STRICT 3-COLOR', room: (typeof LAN !== 'undefined' && LAN.name || '').slice(0, 16), netov: NET.on ? 'ON' : 'OFF', netlog: 'OPEN', hand: DISP.hand === 'left' ? 'LEFT-HANDED' : 'RIGHT-HANDED', skin: DISP.skin === 'classic' ? 'CLASSIC PANELS' : DISP.skin === 'modern' ? 'MODERN' : 'RETRO', view: (typeof View !== 'undefined' ? View.mode() : 'auto').toUpperCase(), opac: Math.round((DISP.opac === undefined ? .45 : DISP.opac) * 100) + '%', move: { fixed: 'FIXED STICK', dpad: 'D-PAD' }[DISP.move] || 'FLOATING STICK', cam: (DISP.cam || 'auto').toUpperCase(), safe: (DISP.safe || 0) ? DISP.safe + '%' : 'DEVICE', reset: 'RESET', glow: DISP.glow === 0 ? 'OFF' : 'ON', haptic: DISP.haptic === 0 ? 'OFF' : 'ON', padtest: 'OPEN', bsize: ['SMALL', 'MEDIUM', 'LARGE'][DISP.bsize], master: pct(A.master), music: pct(A.music), sfx: pct(A.sfx), amb: pct(A.amb), chip: A.chip === 'strict' ? 'STRICT NES' : 'ENHANCED', mood: { decaf: 'DECAF', adventure: 'ADVENTURE' }[A.mood] || 'CAFFEINATED', jukebox: 'OPEN', fxset: A.mix === 'classic' ? 'CHIP (CLASSIC)' : (A.fxset || 'a').toUpperCase() + ' - ' + (GSX.SETS[A.fxset] || 'ARCADE'), mix: A.mix === 'classic' ? 'CLASSIC CHIP' : A.mix === 'super' ? 'SUPER' : 'SOFT MIX', look: DISP.look === 'cinematic' ? 'ULTRA' : DISP.look.toUpperCase(), light: pct(DISP.light), part: pct(DISP.part), fxi: pct(DISP.fx), shadow: DISP.shadow ? 'ON' : 'OFF', shake: DISP.shake === 0 ? 'OFF' : DISP.shake === .5 ? 'LOW' : 'FULL', flash: DISP.flash ? 'REDUCED' : 'STANDARD', dyn: A.dynamic ? 'ON' : 'OFF', test: U.tst === undefined ? 'PRESS A' : (U.tst + 1) + '/' + TESTFX().length + ' ' + TESTFX()[U.tst].toUpperCase().replace(/_/g, ' '), tune: (WORLDS[U.tuneW || 0].name + (U.tuneOn ? ' - ' + U.tuneS.toUpperCase() : '')).slice(0, 30), full: isFS() ? 'FULLSCREEN' : 'WINDOWED', scale: DISP.scale.toUpperCase(), crt: DISP.crt ? 'SCANLINES' : 'OFF', touch: DISP.touch === 'on' ? 'ALWAYS ON' : DISP.touch === 'off' ? 'OFF' : 'AUTO HIDE', fps: DISP.fps ? DISP.fps + ' FPS' : 'SCREEN SYNC', bench: Perf.bench.running ? 'RUNNING' : 'PRESS A', lab: 'PRESS A', guide: 'PRESS A', upd: U.upd.busy ? 'WORKING...' : 'PRESS A', auto: inf ? (inf.auto ? 'ON' : 'OFF') : 'N/A' };
+  const lab = { dnum: 'DAMAGE NUMBERS', hud: 'HUD LAYOUT', alock: 'AUTO LOCK-ON', hints: 'WHAT TO DO NEXT', runes: 'BATTLE RULES', zoom: 'CAMERA ZOOM', pcolors: 'WARRIOR COLORS', room: 'LAN ROOM NAME', netov: 'NETWORK OVERLAY', netlog: 'NETWORK LOG', hand: 'STICK SIDE', skin: 'CONTROLLER STYLE', view: 'DISPLAY MODE', opac: 'VISIBILITY', move: 'MOVEMENT', glow: 'BRIGHTEN ON TOUCH', cam: 'CAMERA', safe: 'EDGE MARGIN', reset: 'RESTORE DEFAULTS', haptic: 'VIBRATION', padtest: 'CONTROLLER TEST', bsize: 'BUTTON SIZE', master: 'MASTER VOLUME', music: 'MUSIC VOLUME', sfx: 'EFFECTS VOLUME', amb: 'AMBIENT VOLUME', chip: 'SOUND CHIP', mood: 'MUSIC MOOD', mix: 'SOUND MIX', fxset: 'SOUND EFFECTS', jukebox: 'JUKEBOX', look: 'EFFECTS QUALITY', light: 'LIGHTING', part: 'PARTICLES', fxi: 'COMBAT EFFECTS', shadow: 'DYNAMIC SHADOWS', shake: 'SCREEN SHAKE', flash: 'FLASHING EFFECTS', dyn: 'DYNAMIC MUSIC', test: 'SOUND TEST', tune: 'MUSIC TEST', full: 'SCREEN', scale: 'PIXEL SCALING', crt: 'CRT EFFECT', touch: 'SHOW CONTROLS', fps: 'FRAME LIMIT', bench: 'BENCHMARK', lab: 'COMBAT LAB', guide: 'BUTTON GUIDE', upd: 'QUICK UPDATE', auto: 'AUTO UPDATE ON START' };
   T2(shown.name, 504, 88, s.gold, 2, s.pal, 'c');
   shown.rows.forEach((k, i) => {
     const pit = shown.rows.length > 11 ? 29 : shown.rows.length > 8 ? 32 : 36, y = 122 + i * pit, sel = !!cat && U.setCur === i; if (sel) plate(298, y - (pit < 32 ? 7 : 10), 412, pit - 2, s.l, s.red);
@@ -530,7 +546,7 @@ function updateSettings() {
     else if (k === 'test') { const l = TESTFX(); U.tst = U.tst === undefined ? 0 : (U.tst + h + l.length) % l.length; sfx(l[U.tst]); }      // left/right: step through the effects, A: hear it again
     else if (k === 'tune') { if (h) { U.tuneW = ((U.tuneW || 0) + h + WORLDS.length) % WORLDS.length; U.tuneOn = false; sfx('menu'); } if (go) { const L = ['explore', 'combat', 'showdown', 'intro']; U.tuneS = L[(L.indexOf(U.tuneS) + 1) % 4]; U.tuneOn = true; MSE.setWorld('w' + (U.tuneW || 0)); MSE.stop(); MSE.setState(U.tuneS === 'showdown' ? 'boss' : U.tuneS, true); } }
     else if (k === 'full') { toggleFS(); sfx('ok'); }
-    else if (k === 'scale') { DISP.scale = SCALES[(SCALES.indexOf(DISP.scale) + step + 3) % 3]; saveDisp(); sfx('menu'); }
+    else if (k === 'scale') { DISP.scale = DISP.scale === 'integer' ? 'fit' : 'integer'; saveDisp(); sfx('menu'); }
     else if (k === 'crt') { DISP.crt = DISP.crt ? 0 : 1; saveDisp(); sfx('menu'); }
     else if (k === 'zoom') { U.zoom = (U.zoom + step + ZOOMS.length) % ZOOMS.length; try { localStorage.setItem('mm_zoom', U.zoom); } catch (e) { } sfx('menu'); }
     else if (k === 'pcolors') { U.pcolors = !U.pcolors; quickStore(); sfx('menu'); }
@@ -543,8 +559,17 @@ function updateSettings() {
     else if (k === 'hints') { DISP.hints = DISP.hints === 0 ? 1 : 0; saveDisp(); sfx('menu'); }
     else if (k === 'alock') { DISP.alock = DISP.alock ? 0 : 1; saveDisp(); sfx('menu'); }
     else if (k === 'hand') { DISP.hand = DISP.hand === 'left' ? 'right' : 'left'; saveDisp(); sfx('menu'); }
-    else if (k === 'skin') { DISP.skin = DISP.skin === 'classic' ? 'universal' : 'classic'; saveDisp(); sfx('menu'); }
-    else if (k === 'bsize') { DISP.bsize = (DISP.bsize + (step > 0 ? 1 : 2)) % 3; saveDisp(); sfx('menu'); }
+    else if (k === 'skin') { const o = ['modern', 'universal', 'classic']; DISP.skin = o[(Math.max(0, o.indexOf(DISP.skin)) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }
+    else if (k === 'view') { const o = View.NAMES; DISP.view = o[(o.indexOf(View.mode()) + (step > 0 ? 1 : 3)) % 4]; if (DISP.scale === 'stretch') DISP.scale = 'fit'; saveDisp(); fit(); sfx('menu'); }
+    else if (k === 'opac') { DISP.opac = Math.max(.1, Math.min(1, Math.round(((DISP.opac === undefined ? .45 : DISP.opac) + step * .05) * 100) / 100)); saveDisp(); sfx('menu'); }
+    else if (k === 'move') { const o = Modern.MOVE; DISP.move = o[(Math.max(0, o.indexOf(DISP.move)) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }
+    else if (k === 'glow') { DISP.glow = DISP.glow === 0 ? 1 : 0; saveDisp(); sfx('menu'); }
+    else if (k === 'haptic') { DISP.haptic = DISP.haptic === 0 ? 1 : 0; saveDisp(); sfx('menu'); }
+    else if (k === 'cam') { const o = ['auto', 'full', 'follow', 'shared']; DISP.cam = o[(Math.max(0, o.indexOf(DISP.cam)) + (step > 0 ? 1 : 3)) % 4]; saveDisp(); sfx('menu'); }
+    else if (k === 'safe') { DISP.safe = ((DISP.safe || 0) + (step > 0 ? 2 : 6)) % 8; saveDisp(); fit(); sfx('menu'); }
+    else if (k === 'reset') { if (go) { for (const n of ['view', 'cam', 'safe', 'opac', 'msize', 'move', 'glow', 'haptic']) delete DISP[n]; Object.assign(DISP, { scale: 'fit', touch: 'auto', hand: 'right', bsize: 1 }); saveDisp(); applyTouch(true); fit(); sfx('ok'); } }
+    else if (k === 'padtest') { if (go) PadTest.open(); }
+    else if (k === 'bsize') { if (DISP.skin === 'modern') { const v = Math.round((DISP.msize || 1) * 10) + step; DISP.msize = (v > 15 ? 7 : v < 7 ? 15 : v) / 10; } else DISP.bsize = (DISP.bsize + (step > 0 ? 1 : 2)) % 3; saveDisp(); sfx('menu'); }
     else if (k === 'touch') { const o = ['auto', 'on', 'off']; DISP.touch = o[(o.indexOf(DISP.touch) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); applyTouch(true); sfx('menu'); }
     else if (k === 'fps') { const o = [0, 60, 30]; DISP.fps = o[(o.indexOf(DISP.fps) + (step > 0 ? 1 : 2)) % 3]; saveDisp(); sfx('menu'); }
     else if (k === 'bench' && go) { Perf.runBenchmark(60); sfx('ok'); }
@@ -703,7 +728,7 @@ function updateStagePause() {
 }
 function openPauseSettings() { U.setBack = 'pause'; U.setCat = -1; U.setCur = 0; U.screen = 'settings'; sfx('ok'); }
 function drawPause() {
-  const pal = G.pal; ctx.save(); ctx.translate(0, Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
+  const pal = G.pal; ctx.save(); ctx.translate(Math.round((SW - VW) / 2), Math.round((VH - 544) / 2)); try { drawPauseBox(pal); } finally { ctx.restore(); }
 }
 const pauseRows = () => [['resume', 'RESUME'], ...(G.teams && !G.tv && G.teams[G.players[G.me || 0].team].order !== undefined && Teams.crew(G.players[G.me || 0].team).some(p => p.ai) ? [['order', 'ORDER: ' + WARORDERS[G.teams[G.players[G.me || 0].team].order]]] : []), ['settings', 'SETTINGS'], ...(tabletScreen() ? [] : [['hud', 'HUD: ' + hudName()]]), ['quit', !G.champ ? 'QUIT MATCH' : U.quitAll ? 'PRESS A AGAIN TO FORFEIT' : 'FORFEIT THE TRIAL']];
 function drawPauseBox(pal) {
@@ -897,11 +922,19 @@ let lastR = 0;
   const root = document.getElementById('touch'); if (!root) return;
   const show = () => { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); fit(); } };
   const hide = () => { if (document.body.classList.contains('touch')) { document.body.classList.remove('touch'); fit(); } };
-  window.applyTouch = force => { if (DISP.touch === 'on') show(); else if (DISP.touch === 'off') { hide(); Input.src.touch.clear(); } else if (force) hide(); };
+  window.applyTouch = force => { if (DISP.touch === 'on') show(); else if (DISP.touch === 'off') { hide(); Input.src.touch.clear(); } else if (force) { if (Input.device() === 'touch') show(); else hide(); } };
+  const back = () => { Input.use('touch'); show(); };
   let corner = [];   // escape hatch: triple-tap the top-left corner to bring the buttons back
-  addEventListener('touchstart', e => { const t = e.touches && e.touches[0]; if (t && t.clientX < 70 && t.clientY < 70) { const n = Date.now(); corner = corner.filter(x => n - x < 2000); corner.push(n); if (corner.length >= 3) { corner = []; DISP.touch = 'auto'; saveDisp(); show(); } } if (DISP.touch !== 'off') show(); }, { passive: true });
+  addEventListener('touchstart', e => {
+    const t = e.touches && e.touches[0];
+    if (t && t.clientX < 70 && t.clientY < 70) { const n = Date.now(); corner = corner.filter(x => n - x < 2000); corner.push(n); if (corner.length >= 3) { corner = []; DISP.touch = 'auto'; saveDisp(); back(); return; } }
+    if (DISP.touch === 'off' || document.body.classList.contains('touch')) return;
+    // a controller in charge keeps the screen clear: a touch only offers the buttons
+    if (DISP.touch === 'auto' && Input.device() === 'pad' && typeof View !== 'undefined') View.offer(back); else back();
+  }, { passive: true });
+  Input.on((what, d) => { if (what === 'device' && d !== 'touch' && DISP.touch === 'auto' && document.body.classList.contains('touch')) { hide(); if (window.Modern) Modern.drop(); } });
   // AUTO: a controller, keyboard or the handheld's own buttons take over and the on-screen buttons disappear
-  setInterval(() => { if (DISP.touch === 'auto' && document.body.classList.contains('touch') && (Input.src.kb.size || Input.src.nat.size || Input.src.pad.size)) hide(); }, 250);
+  setInterval(() => { if (DISP.touch === 'auto' && document.body.classList.contains('touch') && (Input.src.kb.size || Input.src.nat.size || Input.src.pad.size)) { hide(); if (window.Modern) Modern.drop(); } }, 250);
   setTimeout(() => window.applyTouch && window.applyTouch(false), 0);
   root.querySelectorAll('[data-b]').forEach(el => {
     const b = el.dataset.b; const on = e => { e.preventDefault(); Input.src.touch.add(b); Sfx.unlock(); el.classList.add('on'); }; const off = e => { e.preventDefault(); Input.src.touch.delete(b); el.classList.remove('on'); };
@@ -920,7 +953,7 @@ if (document.readyState === 'loading') addEventListener('DOMContentLoaded', star
 
 function drawBossBar(at) {
   const e = G.enemies.find(m => m.boss && !m.decoy); if (!e) return;
-  const pal = G.pal, w = 360, x = (VW - w) / 2, y = at || OY + AH * TS - 26;
+  const pal = G.pal, w = 360, x = (VW - w) / 2, y = at || OY + FH - 26;
   rectF(pal[0], x - 4, y - 14, w + 8, 34); T2(e.b.name, VW / 2, y - 10, 2, 1, pal, 'c');
   rectF(pal[1], x, y + 1, w, 12); rectF(pal[0], x + 2, y + 3, w - 4, 8); rectF(pal[2], x + 2, y + 3, Math.max(1, Math.round((w - 4) * e.hp / e.maxhp)), 8);
 }

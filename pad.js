@@ -40,7 +40,7 @@
   addEventListener('blur', release);
   // phones sometimes never report a finger lifting (edge swipes, alerts, app switching): trust the list of fingers still down
   function sync(e) {
-    if (document.body.classList.contains('skin')) return;   // the universal screen looks after its own fingers
+    if (document.body.classList.contains('skin') || document.body.classList.contains('modern')) return;   // the other two battle screens look after their own fingers
     const on = [...e.touches].map(t => t.target), touched = el => on.some(t => el.contains(t));
     if (pid !== null && !touched(zone)) release();
     for (const el of root.querySelectorAll('[data-b]')) if (!touched(el)) { Input.src.touch.delete(el.dataset.b); el.classList.remove('on'); }
