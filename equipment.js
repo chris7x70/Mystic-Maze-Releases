@@ -111,6 +111,12 @@ const RARE_NAMED = [
   N_('wild03', 'AFTERSTEP', 'boots', 4, 'TURN BEFORE THE MIRROR DOES', {}, [], ['TURN SHARPLY AFTER A RUN: 8% FASTER FOR A MOMENT']),
   N_('wild14', 'UNION DUES', 'amulet', 4, 'THE SHIFT GETS PAID', {}, [], ['A KILL SOON AFTER A CHEST PAYS 3 GOLD']),
   N_('wild32', 'PAINTED MANE', 'helmet', 4, 'BACK IN THE SADDLE', {}, [], ['PUSHED: 15% LESS MONSTER HARM FOR 2 SECONDS']),
+  N_('wild06', 'GREEN MILE', 'ring', 4, 'ONE MORE FIELD', {}, [], ['6 TILES UNHURT GIVES 3 MANA']),
+  N_('wild10', 'COPPER BROADSIDE', 'gloves', 4, 'RUN OUT THE GUNS', {}, [], ['BLOCK A SHOT: YOUR NEXT HIT ALSO CLIPS A SECOND']),
+  N_('wild25', 'HINGE GUARD', 'gloves', 4, 'SWING SHUT', {}, [], ['BLOCK: THE NEXT MAIN ATTACK RESTS 10% LESS']),
+  N_('wild26', 'THREADLOCK', 'ring', 4, 'DOES NOT COME LOOSE', {}, [], ['STAND STILL, THEN CHARGE: 12% MORE ON MONSTERS']),
+  N_('wild27', 'LACE MANTLE', 'armor', 4, 'WOVEN AGAINST THE WEB', {}, [], ['THE FIRST ROOT EACH STAGE ONLY SLOWS YOU']),
+  N_('wild28', 'SPINDLE', 'weapon', 4, 'ROUND AND ROUND', {}, [], ['HIT ONE, THEN ANOTHER: 8% MORE ON THE SECOND']),
   N_('wild07', 'LAST PROCESSION', 'boots', 4, 'NOBODY WALKS THIS ROAD ALONE', {}, [], ['6% FASTER WHILE A FRIEND IS WITHIN 2 TILES'])
 ];
 const namedById = id => NAMED.find(u => u.id === id) || RARE_NAMED.find(u => u.id === id), setById = id => SETS.find(s => s.id === id);

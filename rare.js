@@ -20,6 +20,12 @@ const RARE = {
   wild21: { name: 'THE LANTERN MAW', world: 10, hp: 136, spd: 32, hit: 28, rest: 2.5, gear: 'wild21', wax: 'ABYSSAL LANTERN', tell: 'A SMALL LIGHT BACKS AWAY, AS IF TO BE FOLLOWED.', hint: 'DO NOT FOLLOW. SIDESTEP, THEN STRIKE THE OPEN JAW.' },
   wild24: { name: 'THE BOOK RETURN', world: 11, hp: 132, spd: 28, hit: 20, rest: 2.5, gear: 'wild24', wax: 'CURSED BOOKPLATE', tell: 'A RETURN SHELF WALKS, AND ITS TEETH ARE BOOKS.', hint: 'BOOKS TURN CORNERS. WATCH THE WHOLE PATH.' },
   wild33: { name: 'THE UNPLAYER', world: 16, hp: 120, spd: 36, hit: 24, rest: 2.5, gear: 'wild33', wax: 'NULL THREAD', tell: 'SOMETHING DRAWN LIKE A WARRIOR, WITH THE WARRIOR MISSING.', hint: 'IT STRIKES WHERE YOU WERE. KEEP MOVING IN A LOOP.' },
+  wild06: { name: 'THE FALLOW KING', world: 2, hp: 136, spd: 38, hit: 20, rest: 2.5, gear: 'wild06', wax: 'WHITE TINE', tell: 'A WHITE STAG CARRIES A SECOND FOREST ON ITS HEAD.', hint: 'THE BUDS BURST FROM HIS END BACK. CUT ACROSS AFTER.' },
+  wild10: { name: 'ADMIRAL NINEPENCE', world: 4, hp: 160, spd: 26, hit: 24, rest: 2.6, gear: 'wild10', wax: 'BENT NINEPENCE', tell: 'A CRAB WEARS A SHIP AS A HAT, GUNS POINTING SIDEWAYS.', hint: 'TWO BROADSIDES. STAND AT THE BOW, THEN STRIKE.' },
+  wild25: { name: 'THE MARCHING DOOR', world: 12, hp: 168, spd: 24, hit: 24, rest: 2.5, gear: 'wild25', wax: 'IRON HINGE', tell: 'A PORTCULLIS GROWS IRON KNEES AND STOMPS IN TIME.', hint: 'IT MARCHES FORWARD. PASS ALONGSIDE AND STRIKE.' },
+  wild26: { name: 'THE LOOSE BOLT', world: 12, hp: 116, spd: 40, hit: 20, rest: 2.4, gear: 'wild26', wax: 'BRIGHT SCREW', tell: 'A TINY SCREW DRAGS AN ENORMOUS CLOUD OF BLADES.', hint: 'OUT, THEN BACK. STRIKE THE SCREW WHEN THEY REST.' },
+  wild27: { name: 'THE LACE MOTHER', world: 13, hp: 132, spd: 30, hit: 20, rest: 2.5, gear: 'wild27', wax: 'LACE FAN', tell: 'A WHITE LACE FAN UNFOLDS SIX POINTED LEGS.', hint: 'THE SILK TIGHTENS. BREAK ITS CORNER TO UNRAVEL HER.' },
+  wild28: { name: 'THE BOBBIN BOY', world: 13, hp: 112, spd: 42, hit: 18, rest: 2.5, gear: 'wild28', wax: 'WOODEN SPOOL', tell: 'A WOODEN DOLL HANGS UPSIDE DOWN FROM A MOVING SPOOL.', hint: 'HE SWINGS SIDE TO SIDE. STRIKE AT THE END OF AN ARC.' },
   wild07: { name: 'THE PALLBEARERS', world: 3, gear: 'wild07', wax: 'PALLBEARERS WAX', tell: 'FOUR PAIRS OF FEET CARRY A COFFIN AGAINST THE TRAFFIC.', hint: 'WHEN THE LID OPENS AT A CORNER, STRIKE FROM BEHIND.' }
 };
 const RARECFG = { reveal: 1.2, stalk: .85, again: .85, strike: .2, rest: 2, long: 1.35, chest: 8, wage: 3, wages: 9, chance: .07, first: .18, dry: [10, .15, 16], from: [25, 55], need: 50, retry: 20, unseen: 12, seen: 32, warn: .9, every: 4, hit: 20, base: 6, friend: .3 };
@@ -111,6 +117,10 @@ const Rare = (() => {
     return out;
   }
 
+  // the tiles so many steps from a point, as a diamond
+  const diamond = (x, y, r) => { const a = []; for (let dy = -r; dy <= r; dy++) { const w = r - Math.abs(dy); for (const dx of w ? [-w, w] : [0]) if (open(x + dx, y + dy)) a.push([x + dx, y + dy]); } return a; };
+  // a rank of three across the way, so many tiles ahead
+  const rank = (x, y, d, n) => [-1, 0, 1].map(k => [x + DX[d] * n + DX[(d + 1) % 4] * k, y + DY[d] * n + DY[(d + 1) % 4] * k]).filter(([a, b]) => open(a, b));
   function prepare(e, q) {
     const x = e.ttx, y = e.tty, d = toward(e, q); e.dir = d; e.n = 0; e.anchor = null; e.struck = new Set();
     if (e.rare === 'wild03') { if (q.lastStep !== undefined) e.dir = q.lastStep; e.steps = [lane(x, y, e.dir, 4)]; }
@@ -129,9 +139,15 @@ const Rare = (() => {
     else if (e.rare === 'wild21') { const b = lane(x, y, (d + 2) % 4, 1)[0]; if (b && floor(b[0], b[1])) stand(e, b[0], b[1]); e.steps = [lane(e.ttx, e.tty, d, 4)]; }
     else if (e.rare === 'wild24') e.steps = [hurled(x, y, d, 1), hurled(x, y, (d + 1) % 4, -1), hurled(x, y, (d + 3) % 4, 1)];
     else if (e.rare === 'wild33') e.steps = [echo(e, q), echo(e, q)];
+    else if (e.rare === 'wild06') { const L = lane(x, y, d, 4), end = [...L].reverse().find(([a, b]) => floor(a, b) && !party().some(p => tx(p) === a && ty(p) === b)); if (end) stand(e, end[0], end[1]); e.steps = L.filter(t => t !== end).reverse().map(t => [t]); }   // never landing on a warrior
+    else if (e.rare === 'wild10') { const guns = [...lane(x, y, (d + 1) % 4, 4), ...lane(x, y, (d + 3) % 4, 4)]; e.steps = [guns, guns]; }
+    else if (e.rare === 'wild25') e.steps = [1, 2, 3].map(n => rank(x, y, d, n));
+    else if (e.rare === 'wild26') { const L = [0, 1, 2, 3].map(k => lane(x, y, k, 4)), near = L.flatMap(a => a.slice(0, 2)), far = L.flatMap(a => a.slice(2)); e.steps = [near, far, near]; }
+    else if (e.rare === 'wild27') { const a = tx(q), b = ty(q); e.steps = [diamond(a, b, 2), [...diamond(a, b, 1), ...diamond(a, b, 0)]]; const c = [[a, b - 2], [a + 2, b], [a, b + 2], [a - 2, b]].find(([i, j]) => floor(i, j) && (i !== x || j !== y)); if (c) dropCage(e, c, 'SILK CORNER'); }
+    else if (e.rare === 'wild28') { e.anchor = [x, y]; const left = lane(x, y, (d + 3) % 4, 3), right = lane(x, y, (d + 1) % 4, 3); e.steps = [left, right, left]; }
     else e.steps = [lane(x, y, d, 4)];
     if (e.rare !== 'wild16') e.steps = e.steps.filter(a => a.length);
-    mark(e, ({ wild02: RARECFG.long, wild09: 1.25, wild16: 1.1, wild17: 1.2, wild19: .9, wild21: 1.4, wild24: 1.15, wild33: .95 })[e.rare] || RARECFG.warn + .1);
+    mark(e, ({ wild02: RARECFG.long, wild09: 1.25, wild16: 1.1, wild17: 1.2, wild19: .9, wild21: 1.4, wild24: 1.15, wild33: .95, wild10: 1.3, wild25: 1.15, wild27: 1.35 })[e.rare] || RARECFG.warn + .1);
   }
   // no room for the pattern: it lies open instead
   function mark(e, t) { e.lane = e.steps[e.n] || []; if (e.lane.length) { e.state = 'warn'; e.t = t; sfx('block'); } else expose(e); }
@@ -154,12 +170,13 @@ const Rare = (() => {
     if (k === 'wild21') for (const [a, b] of tiles) { if (!floor(a, b)) break; stand(e, a, b); }
     if ((k === 'wild19' || k === 'wild16' && !feint) && tiles.length && floor(tiles[0][0], tiles[0][1])) stand(e, tiles[0][0], tiles[0][1]);
     if (k === 'wild05' && tiles.length) dropCage(e, tiles[0]);
+    if (k === 'wild28' && tiles.length) { const end = tiles[tiles.length - 1]; if (floor(end[0], end[1])) stand(e, end[0], end[1]); }
     e.state = 'sweep'; e.t = RARECFG.strike;
   }
   // the Gallows' cage stays where it fell: break it and the tree is pinned
-  function dropCage(e, at) {
+  function dropCage(e, at, name) {
     clearCage(e); if (!floor(at[0], at[1])) return;
-    const c = { id: 'rare', rare: 'cage', tree: e, b: { name: 'IRON CAGE' }, x: at[0] * TS + 8, y: at[1] * TS + 8, ttx: at[0], tty: at[1], hp: 24, maxhp: 24, spd: 0, dmg: 0, pts: 0, hw: 6, sz: 1, tier: 1, st: 'move', stT: 0, stun: 0, frz: 0, flash: 0, hc: {}, f: 0, ft: 0, dir: 2, cdA: 0, cdC: 0, aware: false, loot: [], noHurt: 0, shield: 0, fleeT: 0, elite: false, guardian: false };
+    const c = { id: 'rare', rare: 'cage', tree: e, b: { name: name || 'IRON CAGE' }, x: at[0] * TS + 8, y: at[1] * TS + 8, ttx: at[0], tty: at[1], hp: 24, maxhp: 24, spd: 0, dmg: 0, pts: 0, hw: 6, sz: 1, tier: 1, st: 'move', stT: 0, stun: 0, frz: 0, flash: 0, hc: {}, f: 0, ft: 0, dir: 2, cdA: 0, cdC: 0, aware: false, loot: [], noHurt: 0, shield: 0, fleeT: 0, elite: false, guardian: false };
     G.enemies.push(c); e.cage = c;
   }
   function clearCage(e) { const c = e.cage; if (!c) return; e.cage = null; const i = G.enemies.indexOf(c); if (i >= 0) G.enemies.splice(i, 1); }
@@ -207,7 +224,7 @@ const Rare = (() => {
   }
 
   function fallen(e) {
-    if (e.rare === 'cage') { const t = e.tree; t.cage = null; t.human = t.human || e.human; t.steps = []; expose(t); t.t = 2; sfx('hammer'); floatText(t.x, t.y - 18, 'PINNED!', 2); return; }
+    if (e.rare === 'cage') { const t = e.tree; t.cage = null; t.human = t.human || e.human; t.steps = []; expose(t); t.t = 2; sfx('hammer'); floatText(t.x, t.y - 18, t.rare === 'wild27' ? 'UNRAVELLED!' : 'PINNED!', 2); return; }
     const S = G.rare; if (!S || S.e !== e) return; S.done = true; S.e = null; clearCage(e);
     G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .6 }, { k: 'ring', x: e.x, y: e.y, t: .5 });
     if (e.hurtMe || e.human) award(e);
@@ -250,6 +267,7 @@ const Rare = (() => {
       if (p.team !== 0) continue;
       if (p.kin === undefined) { p.kin = p.speed; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && RARE[q[1]]).map(q => q[1])); p.rc = {}; }
       step(p);
+      if (p.rg.has('wild26')) { const here = Math.round(p.x) + ',' + Math.round(p.y); if (p.rc.at !== here) { p.rc.at = here; p.rc.from = G.time; } else if (G.time - p.rc.from >= 2 && !(p.rc.lockCd > G.time)) p.rc.lock = G.time + 3; }
       if (['wild07', 'wild03', 'wild16', 'wild19'].some(k => p.rg.has(k))) p.speed = p.kin * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
     }
   }
@@ -261,12 +279,14 @@ const Rare = (() => {
     if (p.rg.has('wild03') && p.rc.run >= 5 && (d - old + 4) % 2 === 1 && !(p.rc.stepCd > G.time)) { p.rc.sprint = G.time + 1; p.rc.stepCd = G.time + 6; }
     if (p.rg.has('wild09') && old !== undefined && (d - old + 4) % 2 === 1) p.rc.corner = G.time + 3;
     p.rc.run = d === old ? (p.rc.run || 0) + 1 : 1; p.lastStep = d;
+    if (p.rg.has('wild06') && (p.rc.clean = (p.rc.clean || 0) + 1) >= 6 && ready(p, 'mileCd', 5)) { p.rc.clean = 0; p.mana = Math.min(100, p.mana + 3); }
   }
   // what answers a blow that is about to land, asked by hurt()
   const guard = (p, n) => { if (!(p.shieldBreak > 0)) p.shieldE = Math.min(p.shieldMax, p.shieldE + n); };
   const ready = (p, what, rest) => { if (p.rc[what] > G.time) return false; p.rc[what] = G.time + rest; return true; };
   const monster = (env, owner) => !env && !(owner && (owner.isPlayer || owner.minion));
   function taken(p, d, env, owner, kind, sx, sy) {
+    p.rc.clean = 0;
     if (p.rg.has('wild21') && ready(p, 'lampCd', 10)) p.rc.lamp = G.time + 2;
     if (p.rg.has('wild24') && monster(env, owner) && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) < 0 && ready(p, 'backCd', 9)) d = Math.max(1, Math.round(d * .8));
     if (p.rg.has('wild04') && !env && ['arrow', 'bolt', 'ball', 'ice'].includes(kind) && ready(p, 'choirCd', 6)) guard(p, 6);
@@ -278,6 +298,15 @@ const Rare = (() => {
     if (p.rg.has('wild32') && p.rc.brace > G.time && monster(env, owner)) d = Math.max(1, Math.round(d * .85));
     return d;
   }
+  // a blow stopped or blunted by a raised guard
+  function blocked(p, kind) {
+    if (p.rg.has('wild25') && ready(p, 'hingeCd', 4)) p.rc.hinge = G.time + 2;
+    if (p.rg.has('wild10') && ['arrow', 'bolt', 'ball', 'ice', 'cannon'].includes(kind) && !(p.rc.broadCd > G.time)) p.rc.broad = G.time + 3;
+  }
+  // how long the rest after a main attack lasts
+  function pace(p, slot) { if (slot !== 'attack' || !(p.rc && p.rc.hinge > G.time)) return 1; p.rc.hinge = 0; return .9; }
+  // the first root of a stage only slows
+  function rooted(p) { if (!p.rg.has('wild27') || p.rc.laced) return false; p.rc.laced = true; return true; }
   function shoved(p) { if (p.rg.has('wild32') && !(p.rc.braceCd > G.time)) { p.rc.brace = G.time + 2; p.rc.braceCd = G.time + 8; } }
   const plainFoe = e => ordinary(e) && !e.rare && !e.summoned && e.vg === undefined && e.my === undefined && !(e.lord >= 0);
   // Lung of Brass: a charged blow that lands sends an ordinary monster one tile farther
@@ -298,10 +327,22 @@ const Rare = (() => {
     }
     if (p.rg.has('wild19') && !atk.ab.skill && (atk.ab.g === 'melee' || atk.ab.g === 'cleave')) { p.rc.steps = (p.rc.steps || 0) + 1; if (p.rc.steps >= 3 && ready(p, 'waltzCd', 6)) { p.rc.steps = 0; p.rc.waltz = G.time + 2; } }
     if (p.rg.has('wild08')) { p.rc.eight = (p.rc.eight || 0) + 1; if (p.rc.eight % 8 === 0) guard(p, 8); }
+    if (p.rg.has('wild28')) p.rc.last = { e, atk };
+    if (p.rg.has('wild10') && p.rc.broad > G.time && plainFoe(e)) {
+      const o = G.enemies.find(q => q !== e && plainFoe(q) && q.hp > 0 && Math.hypot(q.x - e.x, q.y - e.y) <= 3 * TS);
+      if (o) { p.rc.broad = 0; p.rc.broadCd = G.time + 6; G.fx.push({ k: 'arc', x0: e.x, y0: e.y, x1: o.x, y1: o.y, t: .2 }); hurtMonster(o, Math.max(1, Math.round((G.lastHit ? G.lastHit.dmg : 12) * .25)), e.x, e.y, p, 'melee', 0, { hp: true }); }
+    }
     if (p.rg.has('wild29') && p.mana < 25 && ready(p, 'darkCd', 2)) p.mana = Math.min(100, p.mana + 2);
   }
   // Vacant Hand: a little more against monsters while the other hand is empty
-  const power = (p, atk, e) => p.rg.has('wild33') && ownBlow(atk, e) && !atk.ab.skill && p.weapons.length < 2 ? .06 : 0;
+  function power(p, atk, e) {
+    if (!ownBlow(atk, e) || atk.ab.skill) return 0; let k = p.rg.has('wild33') && p.weapons.length < 2 ? .06 : 0;
+    // Threadlock: the charged blow gathered after standing still
+    if (p.rg.has('wild26') && atk.ab.cat === 'charged') { if (!atk.locked && p.rc.lock > G.time) { atk.locked = true; p.rc.lock = 0; p.rc.lockCd = G.time + 6; } if (atk.locked) k += .12; }
+    // Spindle: the second of two blows on different monsters
+    if (p.rg.has('wild28')) { if (!atk.spun && p.rc.last && p.rc.last.e !== e && p.rc.last.atk !== atk && ready(p, 'spinCd', 3)) atk.spun = e; if (atk.spun === e) k += .08; }
+    return k;
+  }
   // Deep Light: after a blow, corner marks on the ordinary monsters close by
   function reveal(p, see) {
     if (!p.rg.has('wild21') || !(p.rc.lamp > G.time) || !p.alive) return;
@@ -407,6 +448,24 @@ const Rare = (() => {
       r(3, 2, 18, 20, ink); r(5, 4, 14, 16, 0); r(6, 5, 3, 6, 1); r(10, 4, 3, 7, ink); r(14, 5, 3, 6, 1); r(5, 12, 14, 2, ink); r(6, 15, 12, 4, 1); r(5, 21, 3, 2, ink); r(16, 21, 3, 2, ink); if (up) r(6, 14, 12, 5, 0);
     } else if (e.rare === 'wild33') {
       r(6 + step, 1, 12, 2, ink); r(6, 3, 2, 5, ink); r(16, 3, 2, 4, 1); r(8, 7, 8, 2, ink); r(3, 9, 5, 3, 1); r(16, 9, 5, 3, ink); r(5, 12, 2, 5, ink); r(17, 12, 2, 5, 1); r(7, 18, 4, 4, ink); r(13, 18, 4, 4, ink); r(9, 11, 6, 5, up ? 2 : 0);
+    } else if (e.rare === 'wild06') {
+      r(5, 11, 13, 7, ink); r(14, 7, 6, 6, ink); r(18, 9, 4, 3, ink); r(17, 9, 1, 1, 0); for (let i = 0; i < 4; i++) r(5 + i * 4, 18, 2, 4 + (i + step) % 2, ink);
+      for (const [a, b, w, h] of [[14, 3, 2, 4], [19, 3, 2, 4], [11, 1, 4, 2], [21, 1, 3, 2], [11, 0, 1, 1], [23, 0, 1, 1], [16, 0, 1, 4], [3, 11, 2, 3]]) r(a, b, w, h, ink); for (const [a, b] of [[9, 0], [13, 0], [20, 0]]) r(a, b, 2, 2, 1); r(8, 13, 6, 2, 1); if (up) r(9, 13, 4, 4, 2);
+    } else if (e.rare === 'wild10') {
+      r(11, 0, 2, 9, ink); r(6, 1, 5, 5, 1); r(13, 2, 5, 4, ink); r(3, 8, 18, 4, ink); r(1, 7, 3, 3, 1); r(20, 7, 3, 3, 1); r(6, 12, 12, 7, 1); r(8, 13, 2, 2, ink); r(14, 13, 2, 2, ink); r(10, 16, 4, 1, 0);
+      r(0, 13 + step, 5, 4, ink); r(19, 14 - step, 5, 4, ink); for (let i = 0; i < 3; i++) { r(5 + i * 5, 19, 2, 3 + (i + step) % 2, 1); } r(5, 9, 3, 2, 0); r(16, 9, 3, 2, 0); if (up) r(10, 17, 4, 3, 2);
+    } else if (e.rare === 'wild25') {
+      r(3, 1, 18, 3, ink); for (let i = 0; i < 5; i++) { r(4 + i * 4, 4, 2, 13, ink); r(4 + i * 4, 17, 2, 2, 1); } r(3, 7, 18, 2, 1); r(3, 13, 18, 2, 1); r(1, 3, 2, 5, 2); r(21, 3, 2, 5, 2);
+      r(5, 18, 4, 4 - step, ink); r(15, 18, 4, 3 + step, ink); r(3, 22 - step, 6, 2, 1); r(15, 21 + step, 6, 2, 1); if (up) { r(1, 3, 3, 6, 2); r(20, 3, 3, 6, 2); }
+    } else if (e.rare === 'wild26') {
+      r(9, 8, 6, 4, ink); r(11, 9, 2, 2, 0); r(10, 12, 4, 10, ink); for (let i = 0; i < 4; i++) r(9, 13 + i * 2 + step, 6, 1, 1);
+      const out = e.state === 'warn' || e.state === 'sweep' ? 3 : 0; for (const [a, b, w, h] of [[2, 3, 6, 2], [16, 3, 6, 2], [0, 12, 2, 6], [22, 12, 2, 6], [3, 20, 5, 2], [16, 20, 5, 2]]) r(a + (a < 12 ? -out : out), b + (b < 12 ? -out : out) + step, w, h, up ? 1 : ink); if (up) r(10, 8, 4, 4, 2);
+    } else if (e.rare === 'wild27') {
+      for (let i = 0; i < 5; i++) { r(2 + i * 4, 2 + Math.abs(2 - i) * 2, 3, 3, ink); r(3 + i * 4, 5 + Math.abs(2 - i) * 2, 1, 8 - Math.abs(2 - i) * 2, 1); } r(7, 11, 10, 7, ink); r(9, 13, 2, 2, 0); r(13, 13, 2, 2, 0);
+      for (let i = 0; i < 3; i++) { r(1 + i, 13 + i * 4 - step, 6, 1, ink); r(17 - i, 13 + i * 4 - (1 - step), 6, 1, ink); r(1 + i, 14 + i * 4, 1, 3, 1); r(22 - i, 14 + i * 4, 1, 3, 1); } if (up) r(10, 15, 4, 3, 2);
+    } else if (e.rare === 'wild28') {
+      if (e.anchor) { const a = e.anchor[0] * TS + 8, c = e.anchor[1] * TS - 4; for (let k = 0; k <= 8; k++) rectF(pal[1], Math.round(a + (CX - a) * k / 8) - 1, Math.round(c + (CY - 10 - c) * k / 8) - 1, 2, 2); rectF(pal[2], a - 3, c - 3, 6, 4); }
+      r(5, 0, 14, 3, ink); r(8, 3, 8, 4, 1); r(5, 7, 14, 2, ink); r(9, 9, 2, 4, ink); r(13, 9, 2, 4, ink); r(8, 13, 8, 5, ink); r(5 - step, 13, 3, 2, 1); r(16 + step, 13, 3, 2, 1); r(8, 18, 8, 6, ink); r(10, 20, 1, 1, 0); r(13, 20, 1, 1, 0); r(10, 18, 4, 1, 0); if (up) r(9, 3, 6, 4, 2);
     } else {
       if (e.anchor) { const a = e.anchor[0] * TS + 8, c = e.anchor[1] * TS + 8; rectF(pal[1], a - 1, c - 8, 2, 16); rectF(pal[2], a - 5, c - 8, 10, 2); rectF(pal[2], a - 4, c + 6, 8, 2); }
       r(4, 8, 14, 8, ink); r(15, 3, 6, 10, ink); r(20, 4, 3, 3, 1); r(16, 1, 2, 4, 2); r(2, 8, 3, 6, 1); for (let i = 0; i < 4; i++) r(5 + 3 * i, 15, 2, 5 + (i + step) % 2, ink); r(16, 6, 2, 2, 0); r(8, 9, 6, 4, 1);
@@ -421,5 +480,5 @@ const Rare = (() => {
       for (const k in B.sight) if (RARE[k]) { const o = out[k] || (out[k] = { seen: 0, beaten: 0, best: 0, wax: 0, first: B.sight[k], got: null }); o.seen += B.sight[k].n; const g = B.got[k]; if (g) { o.beaten += g.n; o.wax += B.trophy[k] || 0; o.best = o.best ? Math.min(o.best, g.best) : g.best; o.got = o.got || g; } } }
     return out;
   }
-  return { setup, tick, live, draw, soften, fallen, stageOver, sightings, mode, taken, shoved, charged, chest, wages, gold, main, power, reveal };
+  return { setup, tick, live, draw, soften, fallen, stageOver, sightings, mode, taken, shoved, charged, chest, wages, gold, main, power, reveal, blocked, pace, rooted };
 })();

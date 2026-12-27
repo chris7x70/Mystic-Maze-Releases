@@ -133,7 +133,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (t.sh > 0 || t.dodge > 0 || (env ? t.envCd > 0 : t.inv > 0)) return false;
     let d = opt && opt.hp ? dmg : LEGACY_HP[Math.min(4, Math.max(1, Math.round(dmg)))];
     if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
-    if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
+    if (!env) { const held = t.rg && (t.blocking || t.armor > 0), full = d; d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (held && d < full) Rare.blocked(t, kind); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
     if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul); if (G.teams) d = Math.max(1, Math.round(d * (owner && owner.isPlayer ? TEAMS.duel : 1) / TEAMS.guard));
     if (env && t.envDr) d = Math.max(1, Math.round(d * (1 - t.envDr))); if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
     if (t.rg) d = Rare.taken(t, d, env, owner, kind, sx, sy);
