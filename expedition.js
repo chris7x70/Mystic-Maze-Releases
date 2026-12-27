@@ -85,7 +85,7 @@ const Expedition = {
     const far = () => { const reach = bfs(STARTS[0].x, STARTS[0].y, (x, y) => !solidT(x, y) || tileAt(x, y) === T.CRATE || tileAt(x, y) === T.BARREL); const pool = dropPool(false).filter(([x, y]) => reach.dist[idx(x, y)] > 18); return pool.length ? mrand.pick(pool) : mrand.pick(dropPool(false)); };
     const Q = G.goal = { have: 0, need: 1, n };
     switch (S.type) {
-      case 'treasure': Q.need = Expedition.aim('treasure', n, exp); Vaults.setup(); G.items = G.items.filter(i => i.type !== 'hourglass'); break;
+      case 'treasure': Q.need = Expedition.aim('treasure', n, exp); Vaults.setup(); break;
       case 'hunt': Q.need = Expedition.aim('hunt', n, exp); G.rules = RULES.hunt; G.ms = 'BOUNTY'; RULES.hunt.setup(); break;
       case 'cursed': Q.need = 10 + n + Math.min(8, exp); break;
       case 'horde': Q.need = 18 + 2 * n + Math.min(12, exp * 2); G.frenzy = true; G.budget += 12; break;

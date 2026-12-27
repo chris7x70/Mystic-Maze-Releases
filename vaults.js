@@ -104,6 +104,7 @@ const Vaults = {
   setup() {
     const W = G.W, value = i => i.type === 'gold' ? RUSH.coin : i.type === 'gem' ? RUSH.gem : 0; G.items = G.items.filter(i => i.type !== 'relic');
     const out = G.items.reduce((a, i) => a + value(i), 0), shut = W.chests.length * RUSH.chest;
+    G.items = G.items.filter(i => i.type !== 'hourglass');
     G.rush = { vaults: W.vaults.map(v => ({ x: v.x, y: v.y, cx: v.cx, cy: v.cy, side: v.side, doors: v.doors, front: v.front, open: false, tier: -1, left: 0, ready: false, looted: false, at: 0 })), banks: W.banks, arrive: [], last: 0, hint: null, warned: 0, met: false, best: -1, jackpot: -1, places: null, total: 0 };
     // drawn from its own chance, never from the seed of the maze: a seed that is known gives nothing away
     const tiers = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [tiers[i], tiers[j]] = [tiers[j], tiers[i]]; }
