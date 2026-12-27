@@ -8,6 +8,7 @@ const ROYALE = {
   hp: 500, raise: 1, near: 1,                               // health of an altar; seconds a relic needs; tiles from the altar
   rest: 3, every: 6, first: 1.5, most: 8, crowd: 18, elite: .1,      // seconds a broken altar takes no relic; seconds between two monsters, how many may live for each altar, and for all altars together
   guard: 7, see: 6, claw: [12, 26], chip: [5, 11],           // how far a guard strays, how far a monster notices another; what a monster's blow takes from another monster, and from an altar
+  tough: { free: 2.4, war: 1.75 },                             // Arcade only: warriors take this many times less harm, so that they live long enough to matter
   chests: 3, spare: 2, renew: 11, bearer: 130,              // ancient chests at the start; relics that should always be waiting; seconds before a new one; health of a Relic Bearer
   wild: 20, spaced: 13, clear: 8, tries: 160,
   war: { most: 6, crowd: 18, wild: 14, few: 10, budget: 30, heal: .25, plan: 1.5, post: 420, army: 4, cross: 8, escort: 520, wits: .65, with: 14, strain: 25 }   // four Fellowships: monsters for each altar, for all altars, and wild ones; health a raised altar gives its side; seconds between two plans; the army a warlord waits for; crossroads made wider; how much an escort cares, how clever rivals must be to send one, and how close they must be; with only two sides: what the oldest altar loses each second while the rival has none
@@ -43,7 +44,7 @@ const Royale = {
     G.royale = { altars: G.W.altars.map(([x, y]) => ({ x, y, lord: -1, hp: 0, by: -1, t: 0, at: -99, fell: -99, struck: -99 })), total: -1, totalAt: -99 };
     G.royalePlan = { beat: 1, stock: ROYALE.renew, turn: 0, map: [], tick: 0 };
     for (const p of G.players) { p.ms = 0; p.relic = 0; p.raised = 0; p.broke = 0; } G.items = G.items.filter(i => i.type !== 'relic' && !(G.teams && i.type === 'hourglass'));
-    G.budget = G.teams ? ROYALE.war.budget : ROYALE.wild; announce('RAISE AN ALTAR. COMMAND THE DUNGEON!', 3);
+    G.budget = G.teams ? ROYALE.war.budget : ROYALE.wild; announce(G.stage ? 'RAISE AN ALTAR. COMMAND THE DUNGEON!' : 'RAISE AN ALTAR! WARRIORS TAKE LESS HARM HERE', 3);
     while (monsterThreat() > G.budget || G.teams && G.enemies.length >= ROYALE.war.wild) { const i = G.enemies.findIndex(e => !e.altar); if (i < 0) break; G.enemies.splice(i, 1); }
     for (let i = 0; i < ROYALE.chests; i++) Royale.chest(); Royale.bearer(); Royale.maps();
   },

@@ -136,6 +136,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (!env) { d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
     if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul); if (G.teams) d = Math.max(1, Math.round(d * (owner && owner.isPlayer ? TEAMS.duel : 1) / TEAMS.guard));
     if (env && t.envDr) d = Math.max(1, Math.round(d * (1 - t.envDr))); if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
+    if (G.royale && !G.stage) d = Math.max(1, Math.round(d / ROYALE.tough[G.teams ? 'war' : 'free']));
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) });
     if (t.hp <= 0) killPlayer(t, owner, kind); if (t.tl && t.alive) Legends.struck(t, d, env, owner, sx, sy);
@@ -194,7 +195,7 @@ function takeRune(p) {
   G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); if (!p.ai) Input.rumble(80 + p.power * 40, .3 + p.power * .1, .5); return true;
 }
 function respawn(p) {
-  const s = STARTS[p.id % 4]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
+  const s = STARTS[p.id % 4]; p.x = s.x * TS + 8; p.y = s.y * TS + 8; p.alive = true; p.hp = G.royale && !G.stage ? p.maxhp : Math.min(p.maxhp, 60); p.inv = 2; p.dir = 2; p.frozen = 0;
   if (G.teams) Teams.back(p); else if (G.stage && p.team === 0) {   // a fallen fellowship member rises beside the leader (or the nearest living friend), not back at the start
     const lead = G.players[G.me]; let near = lead && lead !== p && lead.alive && !lead.escaped ? lead : null, nd = 1e9;
     if (!near) for (const q of G.players) if (q !== p && q.team === 0 && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < nd) { nd = d; near = q; } }
