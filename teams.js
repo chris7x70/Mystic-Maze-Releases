@@ -87,6 +87,13 @@ const Teams = {
       r.slain += Teams.crew(0).reduce((n, p) => n + ((p.beat || {})[t] || 0), 0); r.broke += q.lost || 0; for (const p of Teams.crew(t)) if ((p.beat || {})[0] > r.most) { r.most = p.beat[0]; r.foe = p.cls; } r.exp = F.exp; q.rec = Object.assign({}, r);
     });
   },
+  // a championship is judged when the road ends: who finished ahead of whom
+  history(F, C, table) {
+    const B = F.rivals || (F.rivals = {}), mine = table.indexOf(0);
+    C.rivals.forEach((q, i) => { const key = q.key || q.id, r = B[key] || (B[key] = { met: 0, ahead: 0, behind: 0, run: 0, slain: 0, broke: 0, foe: -1, most: 0 }), won = mine < table.indexOf(i + 1); r.met++; r[won ? 'ahead' : 'behind']++; r.run = won ? Math.max(0, r.run) + 1 : Math.min(0, r.run) - 1; r.exp = F.exp; });
+  },
+  // the forged rivals this campaign has a history with, the most often met first
+  known(F) { return (F.houses || []).map(h => ({ h, r: (F.rivals || {})[h.uid] })).filter(q => q.r && q.r.met).sort((a, b) => b.r.met - a.r.met || b.r.behind - a.r.behind); },
   greatest(F) { let b = null; for (const f of FELLOWSHIPS) { const r = F.rivals && F.rivals[f.id]; if (r && (!b || r.met * 2 + r.behind > b.r.met * 2 + b.r.behind)) b = { f, r }; } return b; },
   crew: t => G.players.filter(p => p.team === t),
   mine: () => (G.players[G.follow !== undefined ? G.follow : G.me || 0] || G.players[0]).team || 0,

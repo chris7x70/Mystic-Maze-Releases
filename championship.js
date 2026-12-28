@@ -41,7 +41,9 @@ const Champ = {
     const p = Expedition.hero, F = p.fw, R = F.run, C = R.champ, avg = Fellow.party(p).reduce((a, cls) => a + Fellow.maxhp(p, cls), 0) / 3;
     G.champ = { who: [C.pick, ...c.foes], done: false, hue: [0, ...C.rivals.map(r => r.hue)] }; G.me = 0;
     Expedition.outfit(p, G.players[0], C.pick);
-    C.rivals.forEach((r, i) => { const q = G.players[i + 1], m = r.who[c.foes[i]]; Expedition.arm(q, avg, R.stage, F.exp, ((F.rivals || {})[r.id] || {}).met); q.hp = Math.max(1, Math.round(q.maxhp * m.hp)); q.band = r.name; });
+    C.rivals.forEach((r, i) => { const q = G.players[i + 1], m = r.who[c.foes[i]]; Expedition.arm(q, avg, R.stage, F.exp, ((F.rivals || {})[r.key || r.id] || {}).met); q.hp = Math.max(1, Math.round(q.maxhp * m.hp)); q.band = r.name; });
+    // on a road's first trial an old rival is named (in the battles of Fellowships the maze does that itself)
+    if (!R.stage && !G.teams) { const old = C.rivals.map(r => ({ r, h: (F.rivals || {})[r.key || r.id] })).filter(q => q.h && q.h.met).sort((a, b) => b.h.behind - a.h.behind)[0]; if (old) announce(old.r.name + ' RETURNS!', 2.6); }
   },
   // who finished where, and whether they achieved anything at all: [yours, rival, rival, rival]
   places() {
@@ -97,7 +99,7 @@ const Champ = {
   after(p, rep, row) {
     const R = p.fw.run, C = R.champ; if (R.route[R.stage].type === 'toc') C.champion = row.place.indexOf(1); rep.champ = { mine: row.pts[0], table: Champ.table(C).map(t => Champ.short(C, t) + ' ' + Champ.total(C, t)) };
     if (typeof Standings !== 'undefined') Standings.snap(p, rep);
-    R.stage++; if (R.stage >= Expedition.long(R) && Champ.tied(R)) rep.champ.tie = true; if (R.stage >= Expedition.long(R)) { rep.champ.rank = Champ.table(C).indexOf(0) + 1; rep.champ.lord = !!C.lord; Expedition.close(false, rep); }
+    R.stage++; if (R.stage >= Expedition.long(R) && Champ.tied(R)) rep.champ.tie = true; if (R.stage >= Expedition.long(R)) { rep.champ.rank = Champ.table(C).indexOf(0) + 1; rep.champ.lord = !!C.lord; if (!rep.champ.tie) Teams.history(p.fw, C, Champ.table(C)); Expedition.close(false, rep); }
     SaveManager.save();
   },
 

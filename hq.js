@@ -402,13 +402,26 @@ function fellowshipProfile(s, p, F, H) {
   Prestige.DEEDS.forEach(([key, what, reward], i) => { const y = 176 + i * 27, on = open.includes(key), [a, b] = Prestige.progress(p, key); rectF(on ? s.gold : s.stone, 484, y, 264, 24); rectF(s.d, 486, y + 2, 260, 20); T2(on ? reward : '? ? ?', 490, y + 4, on ? s.gold : s.dim, fitK(on ? reward : '?', 252, 1), s.pal); T2(what + (on ? '' : '  ' + Math.min(a, b) + '/' + b), 490, y + 14, on ? s.l : s.dim, 1, s.pal); });
   return '< >: PAGE   X: ECHOES   B: BACK';
 }
+// the Fellowships met before, and how each road against them ended
+function rivalPage(s, F, H) {
+  const L = Teams.known(F); panel(12, 132, 744, 376, s); T2('<  RIVALS  >', VW / 2, 140, s.gold, 2, s.pal, 'c'); hit(200, 134, 368, 24, () => { H.deeds = 0; sfx('menu'); });
+  if (!L.length) wrap('NO RIVALRY YET. FINISH AN EXPEDITION AND THOSE YOU MET ARE REMEMBERED HERE.', 420).forEach((t, i) => T2(t, VW / 2, 300 + i * 20, s.dim, 2, s.pal, 'c'));
+  L.slice(0, 7).forEach(({ h, r }, i) => {
+    const y = 168 + i * 47; plate(22, y, 724, 43, s.stone, s.lo); Heraldry.mark(Heraldry.clean(h.her), 30, y + 4, 36);
+    const name = h.name.display; T2(name, 78, y + 8, s.l, fitK(name, 420, 2), s.pal);
+    T2(r.run <= -2 ? 'THEY HAVE HAD THE BETTER OF YOU ' + -r.run + ' TIMES RUNNING' : r.run >= 2 ? 'YOU HAVE PLACED ABOVE THEM ' + r.run + ' TIMES RUNNING' : 'LAST MET ON EXPEDITION ' + (r.exp || '?'), 78, y + 29, s.dim, 1, s.pal);
+    T2(r.ahead + ' - ' + r.behind, 736, y + 8, r.ahead >= r.behind ? s.gold : s.l, 2, s.pal, 'r'); T2('MET ' + r.met, 736, y + 29, s.dim, 1, s.pal, 'r');
+  });
+  return '< >: PAGE   YOUR PLACES ABOVE - THEIRS   B: BACK';
+}
 HQD.hall = {
   scene: 'hall', title: 'HALL OF LEGENDS',
-  up(H, p, F, n, lr, A) { if (Input.pressed('swap')) { H.dest = 'echoes'; H.tab = 0; sfx('menu'); return; } if (A) return openMystics('hq'); if (lr) { H.deeds = ((H.deeds || 0) + lr + 3) % 3; sfx('menu'); return; } if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
+  up(H, p, F, n, lr, A) { if (Input.pressed('swap')) { H.dest = 'echoes'; H.tab = 0; sfx('menu'); return; } if (A) return openMystics('hq'); if (lr) { H.deeds = ((H.deeds || 0) + lr + 4) % 4; sfx('menu'); return; } if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
   draw(s, p, F, H) {
     if (H.deeds === 2) return fellowshipProfile(s, p, F, H);
+    if (H.deeds === 3) return rivalPage(s, F, H);
     const T_ = F.total, ents = Object.entries(F.roster), top = ents.reduce((a, b) => b[1].level > a[1].level ? b : a, ents[0]), used = ents.reduce((a, b) => b[1].stages > a[1].stages ? b : a, ents[0]), bosses = ents.reduce((n, e) => n + (e[1].bosses || 0), 0);
-    panel(12, 132, 300, 376, s); const title = H.deeds ? '<  RECORDS  >' : '<  DEEDS  >';   // the third page is the Fellowship T2(title, 162, 142, s.gold, 2, s.pal, 'c'); hit(12, 134, 300, 28, () => { H.deeds = ((H.deeds || 0) + 1) % 3; sfx('menu'); });
+    panel(12, 132, 300, 376, s); const title = H.deeds ? '<  RECORDS  >' : '<  DEEDS  >';   // the third page is the Fellowship T2(title, 162, 142, s.gold, 2, s.pal, 'c'); hit(12, 134, 300, 28, () => { H.deeds = ((H.deeds || 0) + 1) % 4; sfx('menu'); });
     (H.deeds ? Records.lines(F) : [['EXPEDITIONS COMPLETED', T_.done], ['LIFETIME SCORE', T_.score], ['BEST EXPEDITION SCORE', T_.best], ['MONSTERS DEFEATED', T_.kills], ['BOSSES DEFEATED', bosses], ['LEGENDARY GEAR FOUND', T_.legend], ['HIGHEST LEVEL', top ? cname(+top[0]) + '  LV ' + top[1].level : '-'], ['MOST USED WARRIOR', used && used[1].stages ? cname(+used[0]) + '  ' + used[1].stages + ' STAGES' : '-'], ['WARRIORS RECRUITED', F.recruited.length + ' OF 15'], ['GREATEST RIVAL', (b => b ? b.f.name + '  ' + b.r.ahead + ' - ' + b.r.behind : '-')(Teams.greatest(F))]])
       .forEach(([k, v], i) => { const y = 164 + i * 34; T2(k, 28, y, s.dim, 1, s.pal); T2(String(v), 28, y + 12, s.l, fitK(String(v), 270, 2), s.pal); });
     panel(320, 132, 436, 376, s); T2('PAST EXPEDITIONS', 538, 142, s.gold, 2, s.pal, 'c'); const L = F.hall, vis = 6, cur = Math.min(H.c.hall || 0, Math.max(0, L.length - 1)), f = win(L.length, cur, vis);

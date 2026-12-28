@@ -77,6 +77,21 @@ const Input = (() => {
     108: 'start', 82: 'start', 66: 'start',
     109: 'select', 110: 'select'
   };
+  // your own keys, kept on this device. One key to an action; arrows, Enter and Escape stay as they are
+  const KB0 = Object.assign({}, KB), FIXED = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'];
+  let own = {};
+  const rekey = () => {
+    for (const c in KB) delete KB[c]; Object.assign(KB, KB0);
+    for (const [btn, code] of Object.entries(own)) { for (const c in KB) if (KB[c] === btn && !FIXED.includes(c)) delete KB[c]; }
+    for (const [btn, code] of Object.entries(own)) KB[code] = btn;
+  };
+  try { const o = JSON.parse(localStorage.getItem('mm_keys') || '{}'); for (const [b, c] of Object.entries(o)) if (typeof c === 'string' && !FIXED.includes(c) && Object.values(KB0).includes(b)) own[b] = c; rekey(); } catch (e) { own = {}; }
+  const keys = {
+    of: btn => Object.keys(KB).filter(c => KB[c] === btn),
+    // a key taken from another action leaves that one with its usual keys
+    set(btn, code) { if (FIXED.includes(code)) return false; for (const b in own) if (own[b] === code) delete own[b]; own[btn] = code; rekey(); src.kb.clear(); try { localStorage.setItem('mm_keys', JSON.stringify(own)); } catch (e) { } return true; },
+    reset() { own = {}; rekey(); src.kb.clear(); try { localStorage.removeItem('mm_keys'); } catch (e) { } }
+  };
   addEventListener('keydown', e => { const b = KB[e.code]; if (b) { src.kb.add(b); e.preventDefault(); Sfx.unlock(); use('kb'); } });
   addEventListener('keyup', e => { const b = KB[e.code]; if (b) { src.kb.delete(b); e.preventDefault(); } });
   addEventListener('blur', () => { src.kb.clear(); src.touch.clear(); });
@@ -182,7 +197,7 @@ const Input = (() => {
     tell('disconnected', { mine, pad: e.gamepad });
   });
   return {
-    src,
+    src, keys,
     profiles: () => profiles,
     on: f => hearers.push(f), device: () => device, use, deadZone: v => { if (v !== undefined) DZ = Math.max(.08, Math.min(.5, v)); return DZ; },
     update() {
