@@ -2,7 +2,7 @@
 // ===== World Mystic Weapons and battlefield discoveries =====
 // A Mystic Weapon is a world's own alternate weapon: rare, six uses, any warrior. A tap spends one; a long hold spends three and
 // mana and lets loose a staged attack built from the same beats as the Ultimates, inside one hard damage allowance per target.
-// Rules and numbers come from mystic-weapons.js. Only the worlds in LIVE can appear; the rest wait until the first has been played.
+// Rules and numbers come from mystic-weapons.js. Each appears only in its own world.
 const MYSTIC_ICONS = [
   ['.........0......', '.......0020.....', '.....0222220....', '.....02221220...', '.....022111220..', '.....0222100220.', '......0222001220', '......0022211120', '.....01102221220', '....011100222000', '...01110..0200..', '..01110....0....', '.01110..........', '.2220...........', '.222............', '................'],
   ['..........000000', '..........022220', '.........0022120', '.........0221220', '.........0212220', '........00212220', '.......00212220.', '......00022200..', '.....01000200...', '....01110000....', '...01110..0.....', '..01110.........', '.01110..........', '.2220...........', '.222............', '................'],
@@ -23,9 +23,9 @@ const MYSTIC_ICONS = [
   ['........2.......', '....2...22...2..', '....22..22...2..', '.2..22.2222.22.2', '.22.2222222.2222', '.222222222222222', '.222222002222222', '.222222002222222', '..2222200222222.', '..2111111111112.', '..2111111111112.', '..2222222222222.', '..2222222222222.', '......1111......', '......1111......', '................']
 ];
 const MysticArms = (() => {
-  const LIVE = [0];                        // the Hellforged Maul, Infernal Dungeon
+  const LIVE = WorldMystics.entries.map(w => w.world);   // every world has its own
   const TINT = [11, 10, 8, 6, 9, 5, 4, 11, 7, 3, 10, 14, 13, 8, 5, 14, 15];   // which element art each world's attack borrows
-  const FIGURE = ['hammer', 'crystal', 'tree', 'skull', 'cannon', 'eye', 'axe', 'phoenix', 'flask', 'knife', 'fist', 'star', 'hammer', 'knife', 'crown', 'star', 'crown'];
+  const FIGURE = ['hammer', 'icicle', 'tree', 'skull', 'cannon', 'eye', 'axe', 'phoenix', 'flask', 'knife', 'crystal', 'star', 'fist', 'arrow', 'crown', 'meteor', 'eye'];
   const flag = () => typeof location !== 'undefined' && /[?&]mystic=on/.test(location.search);
   const id = w => 'mw' + w;
   const SWING = ['hammer', 'bow', 'axe', 'axe', 'crossbow', 'staff', 'pick', 'sword', 'staff', 'sword', 'bow', 'staff', 'hammer', 'dagger', 'staff', 'staff', 'staff'];
@@ -35,7 +35,7 @@ const MysticArms = (() => {
 
   // every world's weapon is known to the HUD, the computer players and the icon painter, but none is in any ordinary pool
   for (const W of WorldMystics.entries) {
-    const k = id(W.world), ab = Object.assign(ML('eq_' + k, W.name.toUpperCase(), W.tap, W.range, { cd: W.cooldown }), { g: W.geometry, kind: W.kind, spd: 13, cat: 'normal', slot: 'equip', wid: k });
+    const k = id(W.world), ab = Object.assign(ML('eq_' + k, W.name.toUpperCase(), W.tap, W.range, { cd: W.cooldown }), { g: W.geometry, kind: W.kind, spd: 13, rad: W.geometry === 'throw' ? 1 : 0, cat: 'normal', slot: 'equip', wid: k });
     WEAPONS[k] = { name: W.name.toUpperCase(), cd: W.cooldown, dmg: 2, brk: 2 };
     EQUIP[k] = { uses: W.uses, mystic: W.world, ab, big: Object.assign({}, ab, { id: 'big_' + k, n: W.special, cat: 'magic', slot: 'mystic', r: 4, mp: W.mana, ch: W.chargeTime }) };
   }
@@ -67,7 +67,7 @@ const MysticArms = (() => {
     const U = { own: p, ab, atk, x: p.x, y: p.y, tx: tx(p), ty: ty(p), c, out: new Map(), B: cap.slice(), hard: true };
     const S = Maximum.extend(ultStage(p, U), p, aimOf(p));
     for (const [op, ...args] of W.beats) S[op](...args.map(a => a && typeof a === 'object' ? Object.assign({}, a) : a));
-    G.fx.push({ k: 'mwDark', t: 1.5, d: 1.5 }, { k: 'mwSig', x: p.x, y: p.y, w: W.world, t: last, d: last }, { k: 'ring', x: p.x, y: p.y, t: .35 });
+    G.fx.push({ k: 'mwDark', t: 1.5, d: 1.5 }, { k: 'mwSig', x: p.x, y: p.y, w: W.world, dir: aimOf(p), t: last, d: last }, { k: 'ring', x: p.x, y: p.y, t: .35 });
     announce(W.special + '!', 1.6); sfx('ult'); sfx(ULT_VOICE[c]); G.shake = Math.max(G.shake, .25); if (!p.ai) Input.rumble(400, 1, 1);
     spend(p, W.chargeUses);
   }
@@ -189,11 +189,53 @@ const MysticArms = (() => {
     const T_ = f.d - f.t, a = Math.min(1, T_ / .15) * Math.min(1, f.t / .35) * (calm() ? .2 : .32), c = ctx;
     c.globalAlpha = a; c.fillStyle = G.pal[0]; c.fillRect(-64, -64, MW * TS + 128, MH * TS + 128); c.globalAlpha = 1;
   }
-  // over the caster: the great shape of the weapon rises and comes down with the second blow
+  // ---------- the great shapes over the caster ----------
+  const twin = half => half.map(r => r + r.split('').reverse().join(''));
+  const BIG = {
+    mwdragon: twin(['#.............', '##........#...', '###.......##..', '##+#.......##.', '##++##......##', '#+#++##....###', '#+##++##..####', '+.###++####+##', '..#.##+###+o#+', '....#.##.#+++#', '..........####', '..........#ooo', '..........#o#o', '...........#oo', '............##']),
+    mwwings: twin(['##............', '+###..........', '.++###........', '..+++###......', '...#++++##....', '..........##..', '#########..##.', '++++++++###+##', '.#+#+#+#+++###', '............##', '....###++#####', '..##+++###..##', '.#++###.....##', '##+##.........', '###...........']),
+    mwdeck: ['.........#...........#..........', '........##+.........##+.........', '.......#++++.......#++++........', '......#++++++.....#++++++.......', '.....#++++++++...#++++++++......', '.........#...........#..........', '################################', '#++++++++++++++++++++++++++++++#', '#++ooo++++++++ooo+++++++++ooo++#', '#++o#o++++++++o#o+++++++++o#o++#', '.#+ooo++++++++ooo+++++++++ooo+#.', '..#++++++++++++++++++++++++++#..', '...##########################...']
+  };
+  const dot = (x, y, col, w, h) => rectF(col, Math.round(x), Math.round(y), w || 2, h || w || 2);
+  const circle = (x, y, r, col, n, sq) => { for (let i = 0; i < n; i++) { const q = i / n * 6.283; dot(x + Math.cos(q) * r, y + Math.sin(q) * r * (sq || 1), col, 3); } };
+  // a spectral dragon rears up behind the warrior and breathes down the way they face
+  function dragon(f, u, rough) {
+    const pal = G.pal, rise = Math.min(1, u / .35), y = f.y - 14 - Math.round(Math.sin(Math.min(1, u / .7) * 3.14) * 8);
+    stamp('mwdragon', f.x, y, 3, pal[2], pal[1], rise, rough);
+    if (u < .45 || u > 1.35) return;
+    const d = f.dir, ux = DX[d] * DSP[d], uy = DY[d] * DSP[d], reach = Math.min(1, (u - .45) / .3) * 96;
+    for (let i = 0; i < 70; i++) { const t = (i * .618 + G.time * 2.2) % 1, w = (Math.sin(i * 7.3) * .5) * t * 34, r = t * reach; dot(f.x + ux * r - uy * w, f.y - 20 * (1 - t) + uy * r + ux * w, pal[t < .35 ? 2 : i % 3 ? 1 : 2], 2 + Math.round(t * 4)); }
+  }
+  // a ghost gun deck across the top of the blast, its three ports flashing with each volley
+  function deck(f, u, rough) {
+    const pal = G.pal, rise = Math.min(1, u / .25), y = f.y - 30;
+    stamp('mwdeck', f.x, y, 3, pal[2], pal[1], rise, rough);
+    for (const at of [.3, .75, 1.25]) { const v = u - at; if (v < 0 || v > .18) continue; for (const px of [-36, -6, 30]) { const X = f.x + px, Y = y - 12; dot(X - 5, Y - 2, pal[2], 11, 5); dot(X - 2, Y - 5, pal[2], 5, 11); for (let k = 0; k < 4; k++) dot(X + Math.cos(k * 1.57 + .8) * (8 + v * 60), Y + Math.sin(k * 1.57 + .8) * (8 + v * 60), pal[1], 4); } }
+  }
+  // six wings unfold, a great halo hangs overhead and pours light
+  function halo(f, u, rough) {
+    const pal = G.pal, rise = Math.min(1, u / .35), y = f.y - 4;
+    stamp('mwwings', f.x, y, 3, pal[2], pal[1], rise, rough);
+    const hy = f.y - 60 - (1 - rise) * 20, R = 14 + 20 * rise; circle(f.x, hy, R, pal[2], 36, .35); circle(f.x, hy, R - 4, pal[1], 28, .35);
+    if (u > .65) for (let i = -2; i <= 2; i++) for (let k = 0; k < 8; k++) if ((k + Math.floor(G.time * 16) + i) % 3) dot(f.x + i * R * .45, hy + 6 + k * 7, pal[k % 2 ? 2 : 1], 2, 5);
+  }
+  // a black sun swallows the light, cracks run out of it, then the ring closes and bursts
+  function eclipse(f, u) {
+    const pal = G.pal, y = f.y - 34, R = Math.round(8 + 22 * Math.min(1, u / .5));
+    for (let j = -R; j <= R; j += 2) { const w = Math.floor(Math.sqrt(R * R - j * j)); rectF(pal[0], Math.round(f.x - w), Math.round(y + j), w * 2, 2); }
+    circle(f.x, y, R + 2, pal[1], 72); circle(f.x, y, R, pal[2], 72);
+    for (let i = 0; i < 40; i++) { const q = i / 40 * 6.283 + G.time * .6, spike = 3 + ((i * 5 + Math.floor(G.time * 12)) % 7); for (let k = 0; k < spike; k += 2) dot(f.x + Math.cos(q) * (R + k), y + Math.sin(q) * (R + k), pal[k < 3 ? 2 : 1], 2); }
+    if (u > .5) for (let i = 0; i < 6; i++) { let x = f.x, Y = y; for (let k = 1; k <= 7; k++) { const q = i * 1.047 + .4 + Math.sin(i * 9 + k * 3) * .5, nx = f.x + Math.cos(q) * (R + k * 9 * Math.min(1, (u - .5) / .4)), ny = y + Math.sin(q) * (R + k * 9 * Math.min(1, (u - .5) / .4)); pxLine(x, Y, nx, ny, pal[1], 2); x = nx; Y = ny; } }
+    if (u > 1.15) { const v = Math.min(1, (u - 1.15) / .35); circle(f.x, f.y, 14 + v * 80, pal[2], 56, .7); circle(f.x, f.y, 8 + v * 62, pal[1], 44, .7); }
+  }
+  const SPECIAL = { 4: deck, 7: dragon, 14: halo, 16: eclipse };
+  // over the caster: the great shape of the weapon
   function sig(f) {
-    const u = f.d - f.t, rise = Math.min(1, u / .3), drop = Math.max(0, Math.min(1, (u - .45) / .2));
-    stamp(FIGURE[f.w], f.x, f.y - 30 + drop * 30, 3, G.pal[2], G.pal[1], rise, f.t < .35 || calm());
-    const R = 12 + 30 * Math.min(1, u / .6); for (let i = 0; i < 24; i++) { const q = i / 24 * 6.283 + G.time; rectF(G.pal[i % 3 ? 1 : 2], Math.round(f.x + Math.cos(q) * R), Math.round(f.y + 4 + Math.sin(q) * R * .62), 2, 2); }
+    const u = f.d - f.t, rough = f.t < .3 || calm(), pal = G.pal; if (!AM.mwdragon) Object.assign(AM, BIG);
+    if (SPECIAL[f.w]) return SPECIAL[f.w](f, u, rough);
+    const rise = Math.min(1, u / .3), drop = Math.max(0, Math.min(1, (u - .45) / .2));
+    stamp(FIGURE[f.w], f.x, f.y - 30 + drop * 30, 3, pal[2], pal[1], rise, rough);
+    circle(f.x, f.y + 4, 12 + 30 * Math.min(1, u / .6), pal[1], 24, .62);
   }
   // gathering: motes drawn in, then a seal, so rivals can see it coming
   function gather(p) {
