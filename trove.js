@@ -1,11 +1,12 @@
 'use strict';
 // ===== Collection: everything you have met and won. Warriors and costumes, monsters, records and the jukebox =====
 const Trove = (() => {
-  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS'], ['arms', 'LEGENDARY ARMS'], ['hoard', 'MONSTER LOOT']];
+  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS'], ['arms', 'LEGENDARY ARMS'], ['hoard', 'MONSTER LOOT'], ['bossloot', 'BOSS HOARDS']];
   const T = { view: 'hub', cur: 0, war: 0, cos: 0, rec: null };
   function open() { T.view = 'hub'; T.cur = 0; U.screen = 'trove'; sfx('page'); }
   function enter(i) {
     T.cur = i; const k = TILES[i][0];
+    if (k === 'bossloot') { T.view = 'bossloot'; T.world = 0; return sfx('ok'); }
     if (k === 'hoard') { T.hoard = MonsterLoot.discovered(); T.view = 'hoard'; T.page = 0; return sfx('ok'); }
     if (k === 'rare') { T.rare = Rare.sightings(); T.view = 'rare'; T.page = 0; return sfx('ok'); }
     if (k === 'mon') return openMystics('trove');
@@ -26,10 +27,10 @@ const Trove = (() => {
     if (Input.pressed('block') || Input.pressed('select')) return back();
     if (T.view === 'hub') {
       let n = T.cur;
-      // two rows of two, then a row of three
-      if (Input.pressed('left') || Input.pressed('right')) n = T.cur >= 4 ? 4 + ((T.cur - 4 + (Input.pressed('left') ? 2 : 1)) % 3) : T.cur ^ 1;
-      if (Input.pressed('down')) n = T.cur >= 4 ? Math.min(1, T.cur - 4) : T.cur + 2;
-      if (Input.pressed('up')) n = T.cur >= 4 ? 2 + Math.min(1, T.cur - 4) : T.cur < 2 ? T.cur + 4 : T.cur - 2;
+      // two rows of two, then a row of four
+      if (Input.pressed('left') || Input.pressed('right')) n = T.cur >= 4 ? 4 + ((T.cur - 4 + (Input.pressed('left') ? 3 : 1)) % 4) : T.cur ^ 1;
+      if (Input.pressed('down')) n = T.cur >= 4 ? Math.floor((T.cur - 4) / 2) : T.cur >= 2 ? 4 + (T.cur - 2) * 2 : T.cur + 2;
+      if (Input.pressed('up')) n = T.cur >= 4 ? 2 + Math.floor((T.cur - 4) / 2) : T.cur < 2 ? 4 + T.cur * 2 : T.cur - 2;
       if (n !== T.cur) { T.cur = n; sfx('menu'); }
       else if (Input.pressed('attack') || Input.pressed('start')) enter(T.cur);
     } else if (T.view === 'war' || T.view === 'arms') {
@@ -39,7 +40,8 @@ const Trove = (() => {
       if (Input.pressed('up') || Input.pressed('down')) n = n ^ 8;
       if (n !== T.war) { T.war = n; sfx('menu'); }
       if (T.view === 'war' && (Input.pressed('swap') || Input.pressed('attack'))) dress((T.cos + 1) % 4);
-    } else if (T.view === 'hoard' && (Input.pressed('left') || Input.pressed('right'))) hoardTurn(Input.pressed('left') ? -1 : 1);
+    } else if (T.view === 'bossloot' && (Input.pressed('left') || Input.pressed('right'))) bossTurn(Input.pressed('left') ? -1 : 1);
+    else if (T.view === 'hoard' && (Input.pressed('left') || Input.pressed('right'))) hoardTurn(Input.pressed('left') ? -1 : 1);
     else if (T.view === 'rare' && (Input.pressed('left') || Input.pressed('right'))) turn(Input.pressed('left') ? -1 : 1);
     else if (Input.pressed('attack') || Input.pressed('start')) back();
   }
@@ -71,8 +73,8 @@ const Trove = (() => {
       fit(sub[k], x + 184, y + 156, on ? s.gold : s.dim, 2, 344, s.pal);
       hit(x, y, 368, 176, () => enter(i));
     });
-    [[4, 'HIDDEN CREATURES'], [5, 'CLASS WEAPONS'], [6, 'EXCLUSIVE DROPS']].forEach(([n, line]) => {
-      const x = 12 + (n - 4) * 250, on = T.cur === n; button(x, 434, 244, 76, s, on, ''); fit(TILES[n][1], x + 122, 450, on ? s.l : s.dim, 2, 226, s.pal); fit(line, x + 122, 486, on ? s.gold : s.dim, 2, 226, s.pal); hit(x, 434, 244, 76, () => enter(n));
+    [[4, 'HIDDEN CREATURES'], [5, 'CLASS WEAPONS'], [6, 'MONSTER DROPS'], [7, 'WORLD LORDS']].forEach(([n, line]) => {
+      const x = 12 + (n - 4) * 187, on = T.cur === n; button(x, 434, 183, 76, s, on, ''); fit(TILES[n][1], x + 92, 450, on ? s.l : s.dim, 2, 176, s.pal); fit(line, x + 92, 486, on ? s.gold : s.dim, 1, 170, s.pal); hit(x, 434, 183, 76, () => enter(n));
     });
     hints('A: OPEN   B: MAIN MENU', s, 522);
   }
@@ -181,10 +183,27 @@ const Trove = (() => {
     if (hoardPages() > 1) { hit(0, 514, VW / 2, 30, () => hoardTurn(-1)); hit(VW / 2, 514, VW / 2, 30, () => hoardTurn(1)); }
     hints(hoardPages() > 1 ? '< >: PAGE ' + (T.page + 1) + ' OF ' + hoardPages() + '   B: BACK' : 'B: BACK', s, 522);
   }
+  function bossTurn(d) { T.world = (T.world + d + WORLDS.length) % WORLDS.length; sfx('menu'); }
+  function bossHoards(s) {
+    const w = T.world || 0, Q = BossGear.worlds[w], B = BOSSES[w], found = {}, totals = { kills: 0, material: 0 };
+    for (const p of SaveManager.data.slots) if (p && p.fw && p.fw.bossHoard) { const h = p.fw.bossHoard; totals.kills += h.kills[w] || 0; totals.material += h.materials[w] || 0; for (const q of Q.items) found[q.id] = (found[q.id] || 0) + (h.finds[q.id] || 0); }
+    banner('BOSS HOARDS', 8, s, 3);
+    fit(WORLDS[w].name + '   ' + (w + 1) + '/' + WORLDS.length, VW / 2, 51, s.gold, 2, 700, s.pal);
+    plate(12, 75, 744, 98, s.gold, s.bg); ctx.drawImage(bossSprite(w, s.pal), 30, 83, 80, 80);
+    fit(B.name, 132, 85, s.l, 2, 610, s.pal, 'l');
+    fit('BOSSES DEFEATED: ' + totals.kills, 132, 112, s.dim, 1, 610, s.pal, 'l');
+    fit((totals.material ? Q.material.toUpperCase() : 'UNDISCOVERED MATERIAL') + '  X' + totals.material, 132, 139, s.gold, 1, 610, s.pal, 'l');
+    for (let i = 0; i < 5; i++) {
+      const q = Q.items[i], R = GEARRANK[q.rar], n = found[q.id] || 0, y = 181 + i * 64; plate(12, y, 744, 59, R.c, s.bg);
+      fit(n ? q.n : 'UNDISCOVERED', 28, y + 9, n ? R.c : s.dim, 2, 530, s.pal, 'l'); fit(R.n, 740, y + 9, R.c, 1, 150, s.pal, 'r');
+      const g = n ? gearById('u.' + q.id + '.1.1') : null; fit(n ? (Equip.lines(g)[0] || '') + '   FOUND ' + n : 'DEFEAT THIS BOSS IN QUEST', 28, y + 34, s.dim, 1, 700, s.pal, 'l');
+    }
+    hit(0, 514, VW / 2, 30, () => bossTurn(-1)); hit(VW / 2, 514, VW / 2, 30, () => bossTurn(1)); hints('< >: WORLD   B: BACK', s, 522);
+  }
   function draw() {
     const s = shades(U.world);
     ctx.drawImage(backdrop(U.world), 0, 0);
-    ({ hub, war: warriors, rec: records, rare: sights, arms: armory, hoard: hoards })[T.view](s);
+    ({ hub, war: warriors, rec: records, rare: sights, arms: armory, hoard: hoards, bossloot: bossHoards })[T.view](s);
     hit(0, 0, 130, 40, back); T2('< BACK', 10, 14, s.l, 2, s.pal);
   }
   return { open, update, draw, ratings: () => Showcase.ratings(), state: () => T };

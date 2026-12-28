@@ -157,7 +157,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   if (oc && oc.undead && UNDEAD[e.id] && !(opt && opt.cap)) dmg = Math.round(dmg * 1.25);
   if (dmg <= 0) { sfx('block'); return false; } if (e.my !== undefined) dmg = Hunter.soften(e, dmg);
   if (stunT) e.stun = Math.max(e.stun, stunT);
-  if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }
+  if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (typeof BossLoot !== 'undefined') BossLoot.hit(e, owner, got); if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }
   G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); if (dmg >= 24 || e.hp <= dmg) { G.stop = e.hp <= dmg ? .06 : .035; }
   e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx(kind === 'heavy' ? 'hammer' : kind === 'melee' && owner && owner.isPlayer ? 'sword_hit' : 'hit');
   if (freeze && !B.freezeImm && !B.slowImm) e.frz = Math.max(e.frz, freeze);
@@ -177,6 +177,7 @@ function killEnemy(e, owner) {
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
   if (e.decoy) return;
   if (e.boss) { announce(B.name + ' HAS FALLEN!', 3); G.bossDown = e.boss; for (const m of G.enemies) if (m.decoy) m.hp = 0; G.enemies = G.enemies.filter(m => !m.decoy); if (canStone()) placeStone(e.x, e.y); }
+  if (typeof BossLoot !== 'undefined') BossLoot.fallen(e);
   if (typeof MonsterLoot !== 'undefined') MonsterLoot.fallen(e, owner);
   Hour.slain(e); if (G.stageKill) G.stageKill(e, owner); if (e.vg !== undefined) return;   // the guards of a vault carry nothing of their own
   for (const it of e.loot) spawnItem(it, e.x + (Math.random() - .5) * 8, e.y + (Math.random() - .5) * 8);
