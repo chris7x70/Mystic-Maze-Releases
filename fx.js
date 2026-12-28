@@ -210,7 +210,7 @@ const FX = (() => {
     for (const c of G.W.chests) if (c.state === 0 && (!G.seen || G.seen[idx(c.x, c.y)]) && inView(c.x * TS, c.y * TS, 30)) addL(c.x * TS + 8, c.y * TS + 8, 28, pal[2], .38 + .14 * Math.sin(tm * 3 + c.x));
     for (const it of G.items) if (inView(it.x, it.y, 40)) {
       if (it.type === 'stone') addL(it.x, it.y, 38, pal[2], .55 + .3 * Math.sin(tm * 5 + it.x));
-      else if (it.type === 'key' || it.type === 'artifact' || it.type === 'hourglass' || it.type === 'mcrystal') addL(it.x, it.y, 32, pal[2], .6);
+      else if (it.type === 'mw' || it.type === 'key' || it.type === 'artifact' || it.type === 'hourglass' || it.type === 'mcrystal') addL(it.x, it.y, 32, pal[2], .6);
       else if (it.type === 'gold' || it.type === 'gem' || it.type === 'pile' || it.type === 'bag') addL(it.x, it.y, 18, pal[2], .3 + .1 * Math.sin(tm * 6 + it.y));
     }
     if (G.rush) { for (const [x, y] of G.rush.banks) if (inView(x * TS, y * TS, 70)) addL(x * TS + 8, y * TS + 8, 52, pal[2], .6); for (const v of G.rush.vaults) if (v.open && inView(v.cx * TS, v.cy * TS, 70)) addL(v.cx * TS + 8, v.cy * TS + 4, v.ready && !v.looted ? 62 : 40, pal[2], v.ready && !v.looted ? .85 : .4); }

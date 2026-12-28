@@ -154,6 +154,7 @@ function killPlayer(p, owner, kind) {
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (G.rush) Vaults.fallen(p); if (G.hunt) Hunter.fallen(p); if (G.jail) Jail.fallen(p);
   p.gateT = 0; if (p.key) { if (G.seals && p.key === 'mystic') Seals.drop(p.x, p.y); else if (p.key === 'jail') Vaults.drop('key', p.x, p.y, { k: 'jail' }); else spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
+  if (typeof MysticArms !== 'undefined') MysticArms.fall(p);
   if (p.weapons.length > 1) { if (mrand.chance(.7) && !(EQUIP[p.weapons[1]] || {}).rare) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }   // a Legendary find is not handed back
   if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
@@ -245,6 +246,9 @@ function collect(p, it) {
   if (t === 'hourglass') { if (G.mode === 'last' || G.lms) { addScore(p, 20); return true; } Hour.taken(p, it); return true; }
   if (t === 'key') { if (it.lockT > G.time) return false; if (G.brk && it.k === 'jail') return Breakout.take(p); if (p.key === 'gold' && it.k === 'mystic' && G.seals) { tileItem('key', tx(p), ty(p)).k = 'gold'; p.key = null; } if (p.key) return false; p.key = it.k; sfx('key'); if (it.k === 'mystic' && G.seals) Seals.taken(p); floatText(p.x, p.y - 14, (it.k === 'mystic' ? 'MYSTIC KEY' : it.k === 'jail' ? 'PRISON KEY' : 'GOLDEN KEY'), 2); return true; }
   if (t === 'cursed') { sfx('warn'); announce('IT WAS CURSED!', 2); for (let i = 0; i < 3; i++) spawnEnemy(mrand.pick(worldPop().p), tx(p) + mrand.int(-1, 1), ty(p) + mrand.int(-1, 1), false); p.slow = 4; return true; }
+  if (t === 'mw') return false;   // taken up by standing on it, in Mystics
+  if (t === 'pu') return MysticArms.take(p, it);
+  if (t.startsWith('w:') && typeof MysticArms !== 'undefined' && MysticArms.held(p)) return false;
   if (t.startsWith('w:')) { const w = t.slice(2); sfx('pick'); giveEquip(p, w); floatText(p.x, p.y - 14, WEAPONS[w].name, 2); return true; }
   return false;
 }
@@ -254,7 +258,8 @@ function openChest(p, c) {
   if (G.adv) return Adventure.openChest(p, c);
   if (p.rg) Rare.chest(p);
   c.state = 2; addScore(p, G.royale ? 25 : 250, !G.rush); p.stats.chests++; sfx('chest'); G.haul += 4; if (G.rush) Vaults.chest(p, c); Hour.chest(c); if (G.jail) Jail.chance(c.x * TS + 8, c.y * TS + 8, JAIL.keyChest); if (G.brk) Breakout.chance(c.x * TS + 8, c.y * TS + 8, BRK.chest); if (G.hunt) Hunter.spill(c.x * TS + 8, c.y * TS + 8, HUNT.chest); if (Royale.opened(c)) return;
-  const cx = c.x, cy = c.y; if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
+  const cx = c.x, cy = c.y; if (c.kind !== 'royal' && c.kind !== 'secret' && typeof MysticArms !== 'undefined') MysticArms.chance(cx * TS + 8, cy * TS + 8);
+  if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
   const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
   if (c.kind === 'royal') { put('w:' + mrand.pick(['lightning', 'orb', 'crossbow', 'fire']), 1); put('power'); put(G.runes ? 'crystal' : 'range'); put('gem', 2); put('heart'); }
   else if (c.kind === 'secret') { put('gem', 3); put('w:' + relicPick(mrand.pick(WPICKS))); put('gold', 2); }
@@ -646,7 +651,8 @@ function aiThink(p) {
     else if (t === 'stone') v = (p.aw || p.stones >= 3 || (it.from === p && it.lockT > 0)) ? 0 : 120 + p.stones * 90; else if (t === 'arrows') v = p.weapons[1] && EQUIP[p.weapons[1]].ammo ? 20 : 0; else if (t === 'crystal') v = p.mana < 50 ? 25 : 4;
     else if (t === 'boots') v = 22; else if (t === 'power' || t === 'range') v = !G.runes ? 22 : wantsRune(p, it) ? 70 : 0; else if (t === 'shieldrune') v = 15; else if (t === 'divine') v = 45; else if (t === 'hourglass') v = Hour.on() ? (G.dur + G.bonusTime - G.time < 60 ? 160 : 50) : 8; else if (t === 'haste' || t === 'frenzy' || t === 'magnet') v = 20;
     else if (t === 'key') v = it.k === 'mystic' ? 60 : p.key ? 0 : 80; else if (t === 'cursed') v = 6;
-    else if (t.startsWith('w:')) v = hasWeapon(p, t.slice(2)) >= 0 ? 6 : 38;
+    else if (t === 'mw') v = p.aw || MysticArms.held(p) ? 0 : 130; else if (t === 'pu') v = it.k === 'reserve' && p.mana >= 100 ? 0 : 30;
+    else if (t.startsWith('w:')) v = typeof MysticArms !== 'undefined' && MysticArms.held(p) ? 0 : hasWeapon(p, t.slice(2)) >= 0 ? 6 : 38;
     if (v) consider(gx, gy, v, 'item');
   }
   for (const c of G.W.chests) if (c.state === 0) consider(c.x, c.y, 70, 'chest');
@@ -793,6 +799,7 @@ function updateGame(dt) {
   if (G.over) { G.endT += dt; return; }
   if (G.stop > 0) { G.stop -= dt; return; }
   G.time += dt;
+  if (typeof MysticArms !== 'undefined') { if (G.mystic === undefined) MysticArms.init(); MysticArms.tick(dt); }
   if (G.surprise && typeof Surprise !== 'undefined') Surprise.tick(dt);
   if (G.secret && typeof Secrets !== 'undefined') Secrets.tick(dt);
   if (G.echo && typeof Echoes !== 'undefined') Echoes.tick(dt);

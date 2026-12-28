@@ -127,7 +127,7 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   for (const e of G.enemies) if ((e.guardian || e.quarry || e.portal && !e.altar) && !G.adv && !G.seals) targets.push([e.x, e.y, pal[2], fl]);
   if (G.royale) for (const q of Royale.marks(me)) targets.push([q[0], q[1], q[2], fl]);
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
-  if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact') targets.push([it.x, it.y, pal[2], fl]);
+  if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact' || it.type === 'mw') targets.push([it.x, it.y, pal[2], fl]);
   if (me.cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - me.x, ch.y * TS + 8 - me.y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
   const m = 10;
   for (const [wx, wy, col, blink] of targets) {
@@ -146,6 +146,7 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
 function wpIcon(c, w) { return Spr.get('wicon', G.pal, { w }); }
 function itemSprite(it) {
   const pal = G.pal, t = it.type;
+  if (t === 'mw' || t === 'pu') return MysticArms.sprite(it);
   if (t === 'stone') return Spr.get('mstone', pal, { f: Math.floor(G.time * 7) % 4 });
   if (t.startsWith('w:')) return Spr.get('wicon', pal, { w: t.slice(2) });
   if (G.runes && t === 'power') return Spr.get('prune', pal, { f: Math.floor(G.time * 3) % 2 });
@@ -157,7 +158,7 @@ function itemSprite(it) {
   if (t === 'cursed') return Spr.get('gem', pal);
   return Spr.get(t, pal);
 }
-function drawItem(it) { const pal = G.pal, c = ctx; const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:') && EQUIP[it.type.slice(2)].rare) { const q = Math.floor(G.time * 6) % 2 ? pal[2] : pal[1], X = Math.round(it.x), Y = Math.round(it.y + bob); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rectF(q, X + sx * 10 - (sx > 0 ? 4 : 0), Y + sy * 10, 5, 2); rectF(q, X + sx * 10, Y + sy * 10 - (sy > 0 ? 3 : 0), 2, 5); } } if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
+function drawItem(it) { if (it.type === 'mw') MysticArms.mark(it); const pal = G.pal, c = ctx; const bob = Math.round(Math.sin(G.time * 5 + it.bob) * 1); const sp = itemSprite(it); c.drawImage(sp, Math.round(it.x - 8), Math.round(it.y - 8 + bob)); if (it.type.startsWith('w:') && EQUIP[it.type.slice(2)].rare) { const q = Math.floor(G.time * 6) % 2 ? pal[2] : pal[1], X = Math.round(it.x), Y = Math.round(it.y + bob); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rectF(q, X + sx * 10 - (sx > 0 ? 4 : 0), Y + sy * 10, 5, 2); rectF(q, X + sx * 10, Y + sy * 10 - (sy > 0 ? 3 : 0), 2, 5); } } if (it.type.startsWith('w:')) rectF(pal[1], Math.round(it.x - 5), Math.round(it.y + 6), 10, 1); }
 function drawFixtures(see) {
   const pal = G.pal, c = ctx, fl = Math.floor(G.time * 8) % 2, S = (n, o) => Spr.get(n, pal, o);
   // torches & dynamic wall objects
@@ -282,7 +283,7 @@ const wbase = w => RARE_ARMS[w] ? RARE_ARMS[w][0] : w === 'sunsteel' ? 'sword' :
 const ease = u => u * u * (3 - 2 * u);
 function pxLine(x0, y0, x1, y1, col, th) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); let X = Math.round(x0), Y = Math.round(y0), a = X, b = Y; const put = () => rectF(col, Math.min(a, X), Math.min(b, Y), Math.abs(X - a) + th, Math.abs(Y - b) + th); for (let i = 1; i <= n; i++) { const p = Math.round(x0 + (x1 - x0) * i / n), q = Math.round(y0 + (y1 - y0) * i / n); if (p !== a && q !== b) { put(); a = p; b = q; } X = p; Y = q; } put(); }   // a straight stretch goes down as one stroke
 function drawHeld(p) {
-  const pal = G.pal, raw = p.weapons[p.wi], wid = wbase(raw), st = WSTYLE[wid]; if (!st) return;
+  const pal = G.pal, raw = p.weapons[p.wi], wid = EQUIP[raw] && EQUIP[raw].mystic !== undefined ? MysticArms.swing(EQUIP[raw].mystic) : wbase(raw), st = WSTYLE[wid]; if (!st) return;
   const pw = powerOf(p), z = CFG.power.size[pw], Z = n => Math.round(n * z), wide = pw >= 2 ? 1 : 0;   // the hand stays put, the weapon grows out of it
   const ad = p.atkT > 0 || p.aimLock ? aimOf(p) : p.dir, d = faceOf(ad), ux = DX[ad] * DSP[ad], uy = DY[ad] * DSP[ad], th0 = Math.atan2(uy, ux), fs = p.flip ? 1 : -1;
   const atk = p.atkT > 0 && p.atkW === raw, u = atk ? 1 - p.atkT / p.atkDur : 0;
@@ -343,6 +344,7 @@ function drawPlayer(p) {
   if (p.dir !== 0) held();
   if (p.aw) { drawAwakenFront(p); drawAwakenTimer(p); }
   if (G.runes) { drawAscAura(p, true); drawGuard(p, true); drawUltPose(p); }
+  if (typeof MysticArms !== 'undefined') MysticArms.gather(p);
   if (p.frozen > 0) { c.fillStyle = G.pal[2]; c.fillRect(X + 2, Y + 2, 12, 1); c.fillRect(X + 2, Y + 14, 12, 1); c.fillRect(X + 2, Y + 2, 1, 13); c.fillRect(X + 13, Y + 2, 1, 13); }
   { const ad = aimOf(p); if (!p.ai && !p.blocking && (p.aimLock || ad >= 4 || p.charge > .05 || p.sCharge > .05)) for (let k = 1; k <= 2; k++) { const r = (10 + k * 4) * DSP[ad]; rectF(G.pal[0], Math.round(p.x + DX[ad] * r) - 1, Math.round(p.y + DY[ad] * r) - 1, 3, 3); rectF(G.pal[2], Math.round(p.x + DX[ad] * r), Math.round(p.y + DY[ad] * r), 1, 1); } }
   if (p.parryW > 0) { c.fillStyle = '#fff'; c.fillRect(Math.round(p.x + DX[aimOf(p)] * DSP[aimOf(p)] * 11 - 1), Math.round(p.y + DY[aimOf(p)] * DSP[aimOf(p)] * 11 - 1), 3, 3); }
@@ -352,6 +354,7 @@ function drawPlayer(p) {
     if (full) { if (magic) { for (let k = 0; k < 4; k++) { const a = G.time * 5 + k * 1.57; rectF(G.pal[2], Math.round(p.x + Math.cos(a) * 9), Math.round(p.y + 4 + Math.sin(a) * 4), 2, 2); } } else { rectF(G.pal[2], Math.round(p.x + DX[p.dir] * 11 - 2), Math.round(p.y + DY[p.dir] * 11), 5, 1); rectF(G.pal[2], Math.round(p.x + DX[p.dir] * 11), Math.round(p.y + DY[p.dir] * 11 - 2), 1, 5); } }
   }
   if (G.runes) Maximum.draw(p);
+  if (typeof MysticArms !== 'undefined') MysticArms.pips(p);
   if (p.armor > 0 || p.bark > 0) { const col = G.pal[2]; for (let k = -1; k <= 1; k += 2) { rectF(col, Math.round(p.x + k * 8), Math.round(p.y - 6), 1, 12); rectF(col, Math.round(p.x + k * 6), Math.round(p.y - 8), 2, 1); rectF(col, Math.round(p.x + k * 6), Math.round(p.y + 7), 2, 1); } }
   if (!G.runes && p.blocking && kitOf(p).def.t === 'barrier') { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; rectF(G.pal[k % 2 ? 2 : 1], Math.round(p.x + Math.cos(a) * 11), Math.round(p.y - 2 + Math.sin(a) * 11), 2, 2); } }
   for (let k = 0; k < p.stones; k++) drawDiamond(Math.round(p.x - (p.stones - 1) * 3 + k * 6), Math.round(p.y - 21), G.pal[2], G.pal[0]);
@@ -444,7 +447,8 @@ function drawFx(f) {
   else if (f.k === 'zone') { if (Math.floor(G.time * 30) % 2) for (const [a, b] of f.tiles) { rectF(pal[2], a * TS + 2, b * TS + 2, 3, 3); rectF(pal[2], a * TS + 11, b * TS + 11, 3, 3); rectF(pal[1], a * TS + 6, b * TS + 6, 4, 4); } }
   else if (f.k === 'arc') { let px_ = f.x0, py_ = f.y0; for (let i = 1; i <= 4; i++) { const x = f.x0 + (f.x1 - f.x0) * i / 4 + (i < 4 ? (i % 2 ? 4 : -4) : 0), y = f.y0 + (f.y1 - f.y0) * i / 4; pxLine(px_, py_, x, y, pal[2], 1); px_ = x; py_ = y; } }
   else if (f.k === 'spark') { rectF(pal[2], f.x - 3, f.y, 7, 1); rectF(pal[2], f.x, f.y - 3, 1, 7); }
-  else drawAscFx(f);
+  else if (f.k === 'mwSig') MysticArms.sig(f);
+  else if (f.k !== 'mwDark') drawAscFx(f);
 }
 function drawHUD() {
   if (hudTab()) return drawTabletHUD();

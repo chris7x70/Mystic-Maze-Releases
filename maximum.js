@@ -163,5 +163,5 @@ const Maximum = (() => {
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rectF(col, X + sx * R - (sx > 0 ? 4 : 0), Y - 2 + sy * R, 5, 2); rectF(col, X + sx * R, Y - 2 + sy * R - (sy > 0 ? 4 : 0), 2, 5); }
     const t = textCanvas('MAX', pal[2], 1), w = textW('MAX', 1); rectF(pal[0], X - w / 2 - 1, Y - 33, w + 2, 9); ctx.drawImage(t, Math.round(X - w / 2), Y - 32);
   }
-  return { move, fits, can, need, allowance, unleash, spare, draw, survival, full, hidden, glow, reached };
+  return { move, fits, can, need, allowance, unleash, spare, draw, survival, full, hidden, glow, reached, extend };
 })();

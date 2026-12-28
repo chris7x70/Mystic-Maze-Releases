@@ -58,8 +58,9 @@ function plainAbility(p, slot) {
   return k[slot];
 }
 function chargeTime(p, btn) {
-  if (btn === 'attack') { if (!p.aw && equipOf(p)) return 1; return abilityFor(p, 'charged').ch * (p.rg ? Rare.charge(p) : 1); }
-  return abilityFor(p, 'cmagic').ch;
+  const quick = typeof MysticArms !== 'undefined' ? MysticArms.quicken(p) : 1;
+  if (btn === 'attack') { if (!p.aw && equipOf(p)) return equipOf(p).mystic !== undefined ? equipOf(p).big.ch : quick; return abilityFor(p, 'charged').ch * (p.rg ? Rare.charge(p) : 1) * quick; }
+  return abilityFor(p, 'cmagic').ch * quick;
 }
 
 // ---------- targets: monsters, rival warriors, rival summons ----------
@@ -112,15 +113,16 @@ function strike(atk, e, sx, sy, amount) {
   if (e === own || atk.hit.has(e)) return false;
   atk.hit.add(e);
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
+  const hard = !!(atk.U && atk.U.hard), hpWas = e.hp;
   if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
   const charged = ab.cat === 'charged', base = charged ? ab.pay || CHARGE.weapon : ab.slot === 'cmagic' && ab.pay || 1;   // and each Power Rune makes a charge count for a little more
   const pay = atk.U || !charged && base === 1 ? 1 : e.isPlayer ? (charged ? CHARGE.rival : 1) : base > 1 ? base * (1 + CHARGE.rank * powerOf(own)) : 1; if (pay !== 1) d = Math.round(d * pay);
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
   const wasAlive = e.isPlayer ? e.alive : true, st = ab.st || {}, k = (own && G.legend && (left === undefined || atk.full) ? Legends.power(own, atk, e) : 1) + (own && own.rg ? Rare.power(own, atk, e) : 0); if (k > 1 && atk.full && left !== undefined) left = Math.round(left * k); if (k > 1 && !ab.cap) d = Math.round(d * k);
-  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k * pay) : left, many: !!atk.U } : { hp: true, cat: ab.cat, ab });
+  const ok = hurt(e, d, sx, sy, own, ab.fire ? 'fire' : ab.kind || ((ab.brk || 1) >= 2 ? 'heavy' : 'melee'), 0, ab.cap ? { hp: true, cat: ab.cat, ab, mul: (atk.mul || 1) * k, cap: left === undefined ? Math.round(ab.cap[e.isPlayer ? 1 : 0] * k * pay) : left, many: !!atk.U, hard: hard ? left : undefined } : { hp: true, cat: ab.cat, ab });
   if (!ok) return false;
-  G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl) Legends.landed(own, atk, e); if (own && own.rg) Rare.main(own, atk, e);
-  if (atk.U) atk.U.out.set(e, (atk.U.out.get(e) || 0) + Math.min(left, Math.max(1, Math.round(d * (atk.mul || 1)))));
+  G.lastHit = { dmg: d, id: ab.id, t: G.time }; if (own && own.tl && !hard) Legends.landed(own, atk, e); if (own && own.rg && !hard) Rare.main(own, atk, e);
+  if (atk.U) atk.U.out.set(e, (atk.U.out.get(e) || 0) + (hard ? Math.max(1, Math.min(left, hpWas - Math.max(0, e.hp))) : Math.min(left, Math.max(1, Math.round(d * (atk.mul || 1))))));
   if (ab.rank >= 3 && ab.kit !== undefined && !atk.U) G.fx.push({ k: 'el', x: e.x, y: e.y, c: ab.kit, r: ab.rank, t: .35, d: .35 });   // its element, from rank 3
   if ((typeof DISP === 'undefined' || DISP.dnum !== 0) && d >= 1) G.fx.push({ k: 'text', x: e.x + (Math.random() - .5) * 8, y: e.y - 16, str: String(Math.round(d)), col: 2, t: .7 });   // damage numbers
   const dead = e.isPlayer ? (wasAlive && !e.alive) : G.enemies.indexOf(e) < 0;
@@ -399,6 +401,7 @@ const COMP = {
 // ---------- execute one ability: resources are spent only here ----------
 function useAbility(p, slot) {
   if (p.cd > 0 || p.frozen > 0 || !p.alive) return undefined;   // busy: keep it buffered
+  if ((slot === 'normal' || slot === 'charged') && typeof MysticArms !== 'undefined' && MysticArms.inHand(p)) return MysticArms.use(p, slot);
   const ab = abilityFor(p, slot), eq = !p.aw && equipOf(p) && ab.slot === 'equip', relic = eq && equipOf(p).rare;
   const toll = ab.mp && p.rg ? Rare.tax(p, ab) : 0; if (ab.mp && p.mana < ab.mp + toll) return reject(p, 'NEED ' + (ab.mp + toll) + ' MANA');
   if (ab.cat === 'ult') {
@@ -431,7 +434,7 @@ function dropEquip(p, spent) {
   if (p.weapons.length > 1) { const w = p.weapons.pop(); p.wi = 0; p.uses = 0; if (spent && !p.ai) floatText(p.x, p.y - 14, WEAPONS[w].name + ' SPENT', 2); }
 }
 function giveEquip(p, w) {
-  const e = EQUIP[w]; if (!e) return;
+  const e = EQUIP[w]; if (!e || typeof MysticArms !== 'undefined' && MysticArms.held(p)) return;   // a Mystic Weapon is never pushed out of the hand by an ordinary one
   p.weapons[1] = w; p.wi = 1; p.uses = e.uses + (p.useBonus || 0);
 }
 
