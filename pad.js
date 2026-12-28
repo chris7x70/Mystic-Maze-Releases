@@ -125,8 +125,8 @@
     paint('swap', pal, { cls, q: sq, level: sq > 0 ? undefined : p.mana / CFG.mana, dim: !!(magic.mp && p.mana < magic.mp) }, rc('swap'));
     set('block', p.shieldBreak > 0 ? 'BROKEN' : defOf(p).n, true);
     paint('block', pal, { cls, level: p.shieldBreak > 0 ? 0 : p.shieldE / p.shieldMax, broken: p.shieldBreak > 0 }, rc('block'));
-    const vk = G.hunt ? Hunter.chip(p) : G.jail ? Jail.chip(p) : G.brk ? Breakout.chip(p) : Vaults.chip(p); set('interact', vk ? vk.text : near ? 'OPEN' : door ? 'SEAL' : G.seals && G.seals.act === 2 && Seals.near(p) >= 0 ? 'TURN' : 'USE', true);
-    paint('interact', pal, { cls, q: vk ? +vk.ok : near || door || G.seals && p.key === 'mystic' && Seals.near(p) >= 0 ? 1 : 0 }, rc('interact'));
+    const vk = G.hunt ? Hunter.chip(p) : G.jail ? Jail.chip(p) : G.brk ? Breakout.chip(p) : Vaults.chip(p); const take = typeof MysticArms !== 'undefined' && !!MysticArms.near(p); set('interact', take ? 'TAKE' : vk ? vk.text : near ? 'OPEN' : door ? 'SEAL' : G.seals && G.seals.act === 2 && Seals.near(p) >= 0 ? 'TURN' : 'USE', true);
+    paint('interact', pal, { cls, q: take || (vk ? +vk.ok : near || door || G.seals && p.key === 'mystic' && Seals.near(p) >= 0 ? 1 : 0) }, rc('interact'));
   }
   setInterval(() => { try { refresh(); } catch (e) { } }, 50);
 })();

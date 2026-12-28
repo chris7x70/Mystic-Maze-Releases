@@ -1,11 +1,12 @@
 'use strict';
 // ===== Collection: everything you have met and won. Warriors and costumes, monsters, records and the jukebox =====
 const Trove = (() => {
-  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS'], ['arms', 'LEGENDARY ARMS'], ['hoard', 'MONSTER LOOT'], ['bossloot', 'BOSS HOARDS']];
+  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS'], ['arms', 'LEGENDARY ARMS'], ['hoard', 'MONSTER LOOT'], ['bossloot', 'BOSS HOARDS'], ['arsenal', 'MYSTIC ARSENAL']];
   const T = { view: 'hub', cur: 0, war: 0, cos: 0, rec: null };
   function open() { T.view = 'hub'; T.cur = 0; U.screen = 'trove'; sfx('page'); }
   function enter(i) {
     T.cur = i; const k = TILES[i][0];
+    if (k === 'arsenal') { T.view = 'arsenal'; T.arm = U.world % 17; return sfx('ok'); }
     if (k === 'bossloot') { T.view = 'bossloot'; T.world = 0; return sfx('ok'); }
     if (k === 'hoard') { T.hoard = MonsterLoot.discovered(); T.view = 'hoard'; T.page = 0; return sfx('ok'); }
     if (k === 'rare') { T.rare = Rare.sightings(); T.view = 'rare'; T.page = 0; return sfx('ok'); }
@@ -27,10 +28,11 @@ const Trove = (() => {
     if (Input.pressed('block') || Input.pressed('select')) return back();
     if (T.view === 'hub') {
       let n = T.cur;
-      // two rows of two, then a row of four
-      if (Input.pressed('left') || Input.pressed('right')) n = T.cur >= 4 ? 4 + ((T.cur - 4 + (Input.pressed('left') ? 3 : 1)) % 4) : T.cur ^ 1;
-      if (Input.pressed('down')) n = T.cur >= 4 ? Math.floor((T.cur - 4) / 2) : T.cur >= 2 ? 4 + (T.cur - 2) * 2 : T.cur + 2;
-      if (Input.pressed('up')) n = T.cur >= 4 ? 2 + Math.floor((T.cur - 4) / 2) : T.cur < 2 ? 4 + T.cur * 2 : T.cur - 2;
+      // two rows of two, then a row of five
+      const low = T.cur >= 4;
+      if (Input.pressed('left') || Input.pressed('right')) n = low ? 4 + ((T.cur - 4 + (Input.pressed('left') ? 4 : 1)) % 5) : T.cur ^ 1;
+      if (Input.pressed('down')) n = low ? (T.cur < 7 ? 0 : 1) : T.cur >= 2 ? (T.cur === 2 ? 4 : 7) : T.cur + 2;
+      if (Input.pressed('up')) n = low ? (T.cur < 7 ? 2 : 3) : T.cur < 2 ? (T.cur === 0 ? 4 : 7) : T.cur - 2;
       if (n !== T.cur) { T.cur = n; sfx('menu'); }
       else if (Input.pressed('attack') || Input.pressed('start')) enter(T.cur);
     } else if (T.view === 'war' || T.view === 'arms') {
@@ -40,6 +42,13 @@ const Trove = (() => {
       if (Input.pressed('up') || Input.pressed('down')) n = n ^ 8;
       if (n !== T.war) { T.war = n; sfx('menu'); }
       if (T.view === 'war' && (Input.pressed('swap') || Input.pressed('attack'))) dress((T.cos + 1) % 4);
+    } else if (T.view === 'arsenal') {
+      let n = T.arm;
+      if (Input.pressed('left')) n = (n + 16) % 17;
+      if (Input.pressed('right')) n = (n + 1) % 17;
+      if (Input.pressed('down')) n = n + 6 < 17 ? n + 6 : n % 6;
+      if (Input.pressed('up')) n = n >= 6 ? n - 6 : n + 12 < 17 ? n + 12 : n + 6;
+      if (n !== T.arm) { T.arm = n; sfx('menu'); }
     } else if (T.view === 'bossloot' && (Input.pressed('left') || Input.pressed('right'))) bossTurn(Input.pressed('left') ? -1 : 1);
     else if (T.view === 'hoard' && (Input.pressed('left') || Input.pressed('right'))) hoardTurn(Input.pressed('left') ? -1 : 1);
     else if (T.view === 'rare' && (Input.pressed('left') || Input.pressed('right'))) turn(Input.pressed('left') ? -1 : 1);
@@ -73,8 +82,10 @@ const Trove = (() => {
       fit(sub[k], x + 184, y + 156, on ? s.gold : s.dim, 2, 344, s.pal);
       hit(x, y, 368, 176, () => enter(i));
     });
-    [[4, 'HIDDEN CREATURES'], [5, 'CLASS WEAPONS'], [6, 'MONSTER DROPS'], [7, 'WORLD LORDS']].forEach(([n, line]) => {
-      const x = 12 + (n - 4) * 187, on = T.cur === n; button(x, 434, 183, 76, s, on, ''); fit(TILES[n][1], x + 92, 450, on ? s.l : s.dim, 2, 176, s.pal); fit(line, x + 92, 486, on ? s.gold : s.dim, 1, 170, s.pal); hit(x, 434, 183, 76, () => enter(n));
+    TILES.slice(4).forEach(([, label], i) => {
+      const n = i + 4, x = 12 + i * 150, on = T.cur === n; button(x, 434, 144, 76, s, on, '');
+      label.split(' ').forEach((w, j) => fit(w, x + 72, 450 + j * 28, on ? s.l : s.dim, 2, 132, s.pal));
+      hit(x, 434, 144, 76, () => enter(n));
     });
     hints('A: OPEN   B: MAIN MENU', s, 522);
   }
@@ -200,10 +211,32 @@ const Trove = (() => {
     }
     hit(0, 514, VW / 2, 30, () => bossTurn(-1)); hit(VW / 2, 514, VW / 2, 30, () => bossTurn(1)); hints('< >: WORLD   B: BACK', s, 522);
   }
+  // the seventeen Mystic Weapons: a shadow until one has been in your hands
+  const finds = w => (SaveManager.data.meta.mystics || {})[w];
+  function arsenal(s) {
+    const n = T.arm || 0, W = WorldMystics.entries[n], got = finds(n), count = WorldMystics.entries.filter(q => finds(q.world)).length;
+    banner('MYSTIC ARSENAL', 8, s, 3);
+    fit(count + ' OF 17 DISCOVERED', VW / 2, 51, s.gold, 2, 700, s.pal);
+    WorldMystics.entries.forEach((q, i) => {
+      const x = 14 + (i % 6) * 124, y = 72 + Math.floor(i / 6) * 104, on = i === n, has = finds(i), pal = WORLDS[i].pal;
+      plate(x, y, 120, 100, on ? s.l : has ? pal[1] : s.dim, has ? pal[0] : s.bg);
+      // found: in its world's own colours. Not yet: only its shape
+      const ic = Spr.get('wicon', has ? pal : [s.dim, s.dim, s.dim], { w: 'mw' + i });
+      ctx.save(); if (!has) ctx.globalAlpha = .4; ctx.drawImage(ic, x + 28, y + 10, 64, 64); ctx.restore();
+      fit(has ? 'FOUND' : '?', x + 60, y + 80, has ? pal[2] : s.dim, has ? 1 : 2, 110, s.pal);
+      if (on) for (const [a, b, w, h] of [[x - 3, y - 3, 126, 4], [x - 3, y + 99, 126, 4], [x - 3, y - 3, 4, 106], [x + 119, y - 3, 4, 106]]) rectF(s.l, a, b, w, h);
+      hit(x, y, 120, 100, () => { T.arm = i; sfx('menu'); });
+    });
+    plate(14, 390, 740, 116, got ? WORLDS[n].pal[1] : s.gold, s.bg);
+    fit(got ? W.name.toUpperCase() : 'UNDISCOVERED', VW / 2, 402, got ? s.l : s.dim, 3, 712, s.pal);
+    fit(got ? W.special : 'HIDDEN IN ' + WORLDS[n].name, VW / 2, 438, s.gold, 2, 712, s.pal);
+    fit(got ? WORLDS[n].name + '     FOUND ' + got.claims + '     UNLEASHED ' + got.releases : 'IT APPEARS IN SOME ROUNDS. HOLD USE TO TAKE IT', VW / 2, 472, s.dim, 2, 712, s.pal);
+    hints('B: BACK', s, 522);
+  }
   function draw() {
     const s = shades(U.world);
     ctx.drawImage(backdrop(U.world), 0, 0);
-    ({ hub, war: warriors, rec: records, rare: sights, arms: armory, hoard: hoards, bossloot: bossHoards })[T.view](s);
+    ({ hub, war: warriors, rec: records, rare: sights, arms: armory, hoard: hoards, bossloot: bossHoards, arsenal })[T.view](s);
     hit(0, 0, 130, 40, back); T2('< BACK', 10, 14, s.l, 2, s.pal);
   }
   return { open, update, draw, ratings: () => Showcase.ratings(), state: () => T };

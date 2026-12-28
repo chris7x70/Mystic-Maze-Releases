@@ -46,7 +46,8 @@ const MysticArms = (() => {
   const rank = p => Math.max(0, Math.min(5, powerOf(p) | 0));
   function face(p, slot) { if (unseen(p)) { p.gd = null; if (p.tl) Legends.unveiled(p); floatText(p.x, p.y - 14, 'SEEN', 2); } if (p.ai) { const a = lockOf(p).at; lockOf(p).at = null; if (a && standing(a.e)) setAim(p, turnDir(dirTo360(a.e.x - p.x, a.e.y - p.y), a.off || 0)); } else if (lockOn(p)) takeAim(p, lockReach(p, [slot])); }
   function spend(p, n) { p.uses -= n; if (p.uses <= 0) dropEquip(p, true); }
-  function note(p, what) { if (p.ai || G.auto || G.lab) return; const M = SaveManager.data.meta, B = M.mystics || (M.mystics = {}), w = held(p).world, r = B[w] || (B[w] = { claims: 0, releases: 0 }); r[what]++; SaveManager.save(); }
+  function note(p, what) { if (p.ai || G.auto || G.lab || flag()) return;   // (a find made with the test flag does not count)
+    const M = SaveManager.data.meta, B = M.mystics || (M.mystics = {}), w = held(p).world, r = B[w] || (B[w] = { claims: 0, releases: 0 }); r[what]++; SaveManager.save(); }
 
   function tap(p, W) {
     face(p, 'normal');
@@ -104,7 +105,12 @@ const MysticArms = (() => {
     const reach = bfs(tx(who[0]), ty(who[0]), openT), far = (x, y) => Math.min(...who.map(q => Math.abs(tx(q) - x) + Math.abs(ty(q) - y)));
     let pool = dropPool(false).filter(([x, y]) => !solidT(x, y) && reach.dist[idx(x, y)] >= 0 && !taken.has(idx(x, y)) && !(G.haz[idx(x, y)] > 0) && !G.W.traps.some(t => t.x === x && t.y === y) && !G.enemies.some(e => Math.abs(tx(e) - x) + Math.abs(ty(e) - y) < 3));
     if (near) pool = pool.map(q => [Math.abs(q[0] - near[0]) + Math.abs(q[1] - near[1]), q]).sort((a, b) => a[0] - b[0]).slice(0, 1).map(a => a[1]);
-    else { const good = pool.filter(([x, y]) => far(x, y) >= 6); if (good.length) pool = good; }
+    else {
+      const away = pool.filter(([x, y]) => far(x, y) >= 4); if (away.length) pool = away;
+      const walk = who.map(q => bfs(tx(q), ty(q), (x, y) => !solidT(x, y) || BREAKABLE(tileAt(x, y))).dist);
+      const gap = ([x, y]) => { const d = walk.map(w => w[idx(x, y)]); return d.some(v => v < 0) ? 1e9 : Math.max(...d) - Math.min(...d); };
+      pool = pool.map(q => [gap(q), q]).sort((a, b) => a[0] - b[0]).slice(0, Math.max(1, pool.length >> 2)).map(a => a[1]);
+    }
     return pool.length ? pool[dice(':spot' + Math.floor(G.time)).int(0, pool.length - 1)] : null;
   }
   function place(x, y, uses, life, inst, world) {
@@ -126,6 +132,11 @@ const MysticArms = (() => {
     const q = spot([tx(p), ty(p)]), life = Math.min(20, time() - G.time);
     if (q && left > 0 && life > 0) place(q[0], q[1], left, life, inst, W.world);
   }
+  const mayTake = (p, it) => p.alive && !p.escaped && !p.aw && !(p.frozen > 0) && !p.blocking && !held(p)
+    // a computer companion leaves it for a player of their own side who is close by
+    && !(p.ai && G.players.some(q => !q.ai && q.alive && !q.escaped && allied(p, q) && !held(q) && Math.hypot(q.x - it.x, q.y - it.y) < 6 * TS));
+  // the weapon within reach, if this warrior could take it: Use then belongs to it, not to a chest or a door
+  const near = p => G.items.find(it => it.type === 'mw' && mayTake(p, it) && Math.hypot(p.x - it.x, p.y - it.y) < 12) || null;
   function weapons(dt) {
     const M = G.mystic;
     if (M && M.state === 'waiting' && G.time >= M.next) {
@@ -139,8 +150,8 @@ const MysticArms = (() => {
     for (let i = G.items.length - 1; i >= 0; i--) {
       const it = G.items[i]; if (it.type !== 'mw') continue;
       it.life -= dt; if (it.life <= 0) { G.items.splice(i, 1); G.fx.push({ k: 'dust', x: it.x, y: it.y, t: .5 }); continue; }
-      // stand on it a moment to take it up; one already holding a Mystic Weapon leaves it lying
-      let who = null, bd = 11; for (const p of G.players) if (p.alive && !p.escaped && !p.aw && !held(p)) { const d = Math.hypot(p.x - it.x, p.y - it.y); if (d < bd) { bd = d; who = p; } }
+      // hold Use beside it a moment to take it up (the computer's warriors need only stand there); one Mystic Weapon to a warrior
+      let who = null, bd = 12; for (const p of G.players) if (mayTake(p, it) && (p.ai || p.useHeld)) { const d = Math.hypot(p.x - it.x, p.y - it.y); if (d < bd) { bd = d; who = p; } }
       if (!who) { it.dwell = 0; it.by = null; continue; }
       if (it.by !== who.id) { it.by = who.id; it.dwell = 0; }
       it.dwell += dt; if (it.dwell >= .3) { G.items.splice(i, 1); claim(who, it); }
@@ -181,6 +192,7 @@ const MysticArms = (() => {
     const pal = G.pal, x = Math.round(it.x), y = Math.round(it.y), beat = Math.floor(G.time * 8) % 2;
     for (let k = 0; k < 7; k++) rectF(pal[(k + beat) % 2 ? 1 : 2], x - 2, y - 14 - k * 7, 4, 5);
     for (let k = 0; k < 10; k++) { const a = k * .628 + G.time * 2; rectF(pal[k % 2 ? 2 : 1], Math.round(x + Math.cos(a) * 12) - 1, Math.round(y + 4 + Math.sin(a) * 5), 2, 2); }
+    if (G.players.some(p => !p.ai && near(p) === it)) { const t = textCanvas('HOLD USE', pal[2], 1), w = textW('HOLD USE', 1); rectF(pal[0], x - w / 2 - 1, y - 20, w + 2, 9); ctx.drawImage(t, Math.round(x - w / 2), y - 19); }
     if (it.dwell > 0) rectF(pal[2], x - 8, y + 11, Math.round(16 * Math.min(1, it.dwell / .3)), 2);
   }
   // under everyone's feet: a short dimming, never over the warnings
@@ -250,5 +262,5 @@ const MysticArms = (() => {
     const W = inHand(p); if (!W) return; const pal = G.pal, X = Math.round(p.x) - 11, Y = Math.round(p.y) - 24, three = p.charge >= W.chargeTime && p.uses >= 3;
     for (let k = 0; k < W.uses; k++) rectF(k < p.uses ? pal[three && k >= p.uses - 3 && Math.floor(G.time * 10) % 2 ? 1 : 2] : pal[0], X + k * 4, Y, 3, 3);
   }
-  return { LIVE, swing, held, inHand, use, init, tick, spot, place, claim, fall, chance, take, quicken, sprite, mark, ground, sig, gather, pips, EXTRA };
+  return { LIVE, near, swing, held, inHand, use, init, tick, spot, place, claim, fall, chance, take, quicken, sprite, mark, ground, sig, gather, pips, EXTRA };
 })();

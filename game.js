@@ -381,7 +381,8 @@ function updatePlayer(p, dt) {
   } else p.anim = 0;
   combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap && !(G.coop && !p.ai)) cycleWeapon(p, ctl.swap);
-  if (G.hunt) Hunter.hand(p, ctl, canAct, dt); else if (canAct && ctl.interact) { if (!(G.surprise && typeof Surprise !== 'undefined' && Surprise.use(p)) && !(G.secret && Secrets.use(p)) && !(G.echo && Echoes.use(p))) interact(p); }
+  p.useHeld = canAct && !!ctl.interact;
+  if (G.hunt) Hunter.hand(p, ctl, canAct, dt); else if (canAct && ctl.interact && !(typeof MysticArms !== 'undefined' && MysticArms.near(p))) { if (!(G.surprise && typeof Surprise !== 'undefined' && Surprise.use(p)) && !(G.secret && Secrets.use(p)) && !(G.echo && Echoes.use(p))) interact(p); }
   if (p.opening && p.opening.c.seal !== undefined) Seals.turning(p); if (p.opening && p.opening.c.cell !== undefined) Jail.turning(p); if (p.opening && p.opening.c.brk !== undefined) Breakout.turning(p);
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { const c = p.opening.c; p.opening = null; if (c.seal !== undefined) Seals.turned(p, c.seal); else if (c.cell !== undefined) Jail.turned(p, c.cell); else if (c.brk !== undefined) Breakout.turned(p, c.brk); else openChest(p, c); } }
   // tile interactions

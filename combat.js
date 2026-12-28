@@ -114,7 +114,7 @@ function strike(atk, e, sx, sy, amount) {
   atk.hit.add(e);
   let d = amount === undefined ? damageTo(atk, e) : amount, left = atk.left;
   const hard = !!(atk.U && atk.U.hard), hpWas = e.hp;
-  if (atk.U) { left = ultLeft(atk.U, e); if (left <= 0) return false; d = Math.min(d, left); }   // an Ultimate's many blows share one allowance
+  if (atk.U) { left = ultLeft(atk.U, e); if (hard && (e.altar || e.portal)) left = Math.min(left, 110 - (atk.U.out.get(e) || 0)); if (left <= 0) return false; d = Math.min(d, left); }   // a Mystic Weapon takes an altar or a portal only so far   // an Ultimate's many blows share one allowance
   const charged = ab.cat === 'charged', base = charged ? ab.pay || CHARGE.weapon : ab.slot === 'cmagic' && ab.pay || 1;   // and each Power Rune makes a charge count for a little more
   const pay = atk.U || !charged && base === 1 ? 1 : e.isPlayer ? (charged ? CHARGE.rival : 1) : base > 1 ? base * (1 + CHARGE.rank * powerOf(own)) : 1; if (pay !== 1) d = Math.round(d * pay);
   if (e.minion) { hitMinion(e, d); G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); return true; }
