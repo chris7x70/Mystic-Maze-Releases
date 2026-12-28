@@ -162,7 +162,7 @@ function drawKeep() {
   T2(cname(p.cls), 143, 160, s.l, fitK(cname(p.cls), 244, 3), s.pal, 'c'); T2('LEVEL ' + p.level + (p.level >= QCFG.maxLevel ? '  MAX' : ''), 143, 190, s.gold, 2, s.pal, 'c');
   rectF(s.stone, 34, 208, 218, 10); rectF(s.d, 35, 209, 216, 8); rectF(s.gold, 35, 209, isFinite(need) ? Math.round(216 * Math.min(1, p.xp / need)) : 216, 8);
   T2((isFinite(need) ? 'XP ' + p.xp + ' / ' + need : 'XP MAX') + '   ' + Fellow.maxhp(p, p.cls) / 20 + ' HEARTS' + (p.sp ? '   ' + p.sp + ' SKILL POINTS' : ''), 143, 223, s.dim, 1, s.pal, 'c');
-  T2(F.name, 143, 238, s.l, fitK(F.name, 244, 2), s.pal, 'c');
+  Heraldry.draw(ForgeStore.arms(F), 24, 56, 1); T2(F.name, 143, 238, s.l, fitK(F.name, 244, 2), s.pal, 'c');
   party.forEach((cl, i) => { const x = 20 + i * 84; plate(x, 254, 78, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 22, 260, 36, PCOL[0]); T2('LV ' + Fellow.entry(p, cl).level, x + 58, 274, s.gold, 1, s.pal, 'c'); hit(x, 254, 78, 48, () => { H.f.slot = i; openHQ('fellowship'); }); });
   // the journey
   panel(282, 44, 474, 264, s); T2('YOUR JOURNEY', 519, 52, s.gold, 2, s.pal, 'c'); T2('EXPEDITION ' + F.exp + ': ' + rankOf(F.exp), 519, 72, s.l, 1, s.pal, 'c');
@@ -226,11 +226,11 @@ HQD.fellowship = {
     rectF(s.stone, 536, 380, 200, 12); rectF(s.d, 538, 382, 196, 8); rectF(s.gold, 538, 382, Math.round(196 * have / g[3]), 8); T2(m.goal ? 'COMPLETE' : have + ' OF ' + g[3], 636, 398, s.l, 1, s.pal, 'c');
     T2('REWARD', 636, 424, s.dim, 1, s.pal, 'c'); T2(g[4], 636, 438, s.gold, fitK(g[4], 216, 2), s.pal, 'c');
     const sl = f.zone === 'grid' && f.slot > 0 ? 'A: PUT ' + cname(focus).slice(0, 10) + ' IN SLOT ' + f.slot : f.zone === 'grid' ? 'THE HERO NEVER CHANGES' : 'A: PICK A WARRIOR'; T2(sl, 636, 480, s.dim, 1, s.pal, 'c');
-    plate(150, 108, 468, 19, s.gold, s.d); T2('X: RENAME YOUR FELLOWSHIP', 384, 114, s.gold, 1, s.pal, 'c'); hit(150, 108, 468, 19, () => renameFellowship(p));
-    return 'ARROWS: MOVE   A: CHOOSE   X: RENAME   B: BACK';
+    plate(150, 108, 468, 19, s.gold, s.d); T2('X: THE FELLOWSHIP FORGE', 384, 114, s.gold, 1, s.pal, 'c'); hit(150, 108, 468, 19, () => renameFellowship(p));
+    return 'ARROWS: MOVE   A: CHOOSE   X: FORGE   B: BACK';
   }
 };
-const renameFellowship = p => Naming.open(p.fw.name, n => { p.fw.name = n; SaveManager.save(); });
+const renameFellowship = p => FellowForge.open({ p, mode: 'edit', done: () => openHQ('fellowship') });
 // ARMORY: eight places; choose one to see what fits there
 HQD.armory = {
   scene: 'armory', title: 'ARMORY',
@@ -383,12 +383,29 @@ HQD.vault = {
   }
 };
 // HALL OF LEGENDS: the permanent record
+// the Fellowship's standing: arms, founding, what it has done and what it has earned
+function fellowshipProfile(s, p, F, H) {
+  const id = ForgeStore.check(F), her = ForgeStore.arms(F), r = Prestige.rec(F), open = Prestige.open(p), date = t => t ? new Date(t).toISOString().slice(0, 10) : 'BEFORE RECORDS';
+  panel(12, 132, 744, 376, s); T2('<  THE FELLOWSHIP  >', VW / 2, 140, s.gold, 2, s.pal, 'c'); hit(200, 134, 368, 24, () => { H.deeds = 0; sfx('menu'); });
+  Heraldry.draw(her, 26, 164, 2); Heraldry.draw(her, 138, 164, her.banner === 5 || her.banner === 6 ? 1 : 2, 'banner');
+  forgeLines(F.name, 20).forEach((t, i) => T2(t, 142, 374 + i * 18, s.l, fitK(t, 260, 2), s.pal, 'c'));
+  T2('FOUNDED ' + date(id && id.foundedAt), 142, 414, s.dim, 1, s.pal, 'c'); T2('HERO: ' + cname(p.cls) + '   RECRUITED ' + F.recruited.length + ' OF 15', 142, 428, s.dim, 1, s.pal, 'c');
+  Fellow.party(p).forEach((c, i) => warrior(KEEPPAL, c, i ? 0 : p.cos, 80 + i * 62, 440, 44, PCOL[0]));
+  const T_ = F.total, rows = [['EXPEDITION', F.exp], ['ATTEMPTED', T_.tries === undefined ? T_.done : T_.tries], ['WON', T_.done], ['BEST SCORE', T_.best], ['LIFETIME SCORE', T_.score], ['MONSTERS', T_.kills],
+    ['RARE MONSTERS', Prestige.count.rares(F)], ['PURE CRYSTALS', Prestige.count.crystals()], ['MYSTIC WEAPONS', Prestige.count.weapons()], ['LEGENDARY GEAR', T_.legend]].concat(r ? [['STAGES WON *', r.stagesWon], ['GOLD EARNED *', r.gold], ['WORLD BOSSES *', Object.keys(r.bossWorlds).length], ['HOURS FOUGHT *', (r.seconds / 3600).toFixed(1)]] : []);
+  rows.forEach(([k, v], i) => { const y = 164 + i * 22; T2(k, 276, y, s.dim, 1, s.pal); T2(String(v), 468, y - 3, s.l, 2, s.pal, 'r'); });
+  if (r) T2('* COUNTED SINCE ' + date(r.since), 276, 480, s.dim, 1, s.pal);
+  T2('PRESTIGE ' + open.length + ' OF ' + Prestige.DEEDS.length, 616, 162, s.gold, 1, s.pal, 'c');
+  Prestige.DEEDS.forEach(([key, what, reward], i) => { const y = 176 + i * 27, on = open.includes(key), [a, b] = Prestige.progress(p, key); rectF(on ? s.gold : s.stone, 484, y, 264, 24); rectF(s.d, 486, y + 2, 260, 20); T2(on ? reward : '? ? ?', 490, y + 4, on ? s.gold : s.dim, fitK(on ? reward : '?', 252, 1), s.pal); T2(what + (on ? '' : '  ' + Math.min(a, b) + '/' + b), 490, y + 14, on ? s.l : s.dim, 1, s.pal); });
+  return '< >: PAGE   X: ECHOES   B: BACK';
+}
 HQD.hall = {
   scene: 'hall', title: 'HALL OF LEGENDS',
-  up(H, p, F, n, lr, A) { if (Input.pressed('swap')) { H.dest = 'echoes'; H.tab = 0; sfx('menu'); return; } if (A) return openMystics('hq'); if (lr) { H.deeds = H.deeds ? 0 : 1; sfx('menu'); return; } if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
+  up(H, p, F, n, lr, A) { if (Input.pressed('swap')) { H.dest = 'echoes'; H.tab = 0; sfx('menu'); return; } if (A) return openMystics('hq'); if (lr) { H.deeds = ((H.deeds || 0) + lr + 3) % 3; sfx('menu'); return; } if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
   draw(s, p, F, H) {
+    if (H.deeds === 2) return fellowshipProfile(s, p, F, H);
     const T_ = F.total, ents = Object.entries(F.roster), top = ents.reduce((a, b) => b[1].level > a[1].level ? b : a, ents[0]), used = ents.reduce((a, b) => b[1].stages > a[1].stages ? b : a, ents[0]), bosses = ents.reduce((n, e) => n + (e[1].bosses || 0), 0);
-    panel(12, 132, 300, 376, s); const title = H.deeds ? '<  RECORDS  >' : '<  DEEDS  >'; T2(title, 162, 142, s.gold, 2, s.pal, 'c'); hit(12, 134, 300, 28, () => { H.deeds = H.deeds ? 0 : 1; sfx('menu'); });
+    panel(12, 132, 300, 376, s); const title = H.deeds ? '<  RECORDS  >' : '<  DEEDS  >';   // the third page is the Fellowship T2(title, 162, 142, s.gold, 2, s.pal, 'c'); hit(12, 134, 300, 28, () => { H.deeds = ((H.deeds || 0) + 1) % 3; sfx('menu'); });
     (H.deeds ? Records.lines(F) : [['EXPEDITIONS COMPLETED', T_.done], ['LIFETIME SCORE', T_.score], ['BEST EXPEDITION SCORE', T_.best], ['MONSTERS DEFEATED', T_.kills], ['BOSSES DEFEATED', bosses], ['LEGENDARY GEAR FOUND', T_.legend], ['HIGHEST LEVEL', top ? cname(+top[0]) + '  LV ' + top[1].level : '-'], ['MOST USED WARRIOR', used && used[1].stages ? cname(+used[0]) + '  ' + used[1].stages + ' STAGES' : '-'], ['WARRIORS RECRUITED', F.recruited.length + ' OF 15'], ['GREATEST RIVAL', (b => b ? b.f.name + '  ' + b.r.ahead + ' - ' + b.r.behind : '-')(Teams.greatest(F))]])
       .forEach(([k, v], i) => { const y = 164 + i * 34; T2(k, 28, y, s.dim, 1, s.pal); T2(String(v), 28, y + 12, s.l, fitK(String(v), 270, 2), s.pal); });
     panel(320, 132, 436, 376, s); T2('PAST EXPEDITIONS', 538, 142, s.gold, 2, s.pal, 'c'); const L = F.hall, vis = 6, cur = Math.min(H.c.hall || 0, Math.max(0, L.length - 1)), f = win(L.length, cur, vis);
@@ -502,6 +519,7 @@ HQD.report = {
     const onward = label => { button(264, 462, 240, 46, { ...s, pal, l: pal[2], gold: pal[1], d: pal[0], dim: pal[1], stone: pal[0], lo: pal[1], hi: pal[2], red: pal[1] }, true, label, '', 3); hit(264, 462, 240, 46, () => HQD.report.go()); T2(next, VW / 2, 520, 1, 1, pal, 'c'); return ''; };
     if (r.page) { Standings.draw(s, pal, r, U.menuT - r.at); return onward('CONTINUE'); }
     Verdict.back(kind, t); Verdict.word({ kind, word }, t, 14, 9);
+    if (ch && r.done) { Heraldry.draw(ForgeStore.arms(F), 28, 96, 2); Heraldry.draw(ForgeStore.arms(F), VW - 124, 96, 2); }
     Verdict.line(WORLDS[r.world].name + (ch ? (r.type === 'toc' ? '  -  ' + (r.place === 1 ? 'YOUR WARRIOR STOOD LAST' : 'YOUR WARRIOR FELL') : '  -  ' + (ch.mine ? '+' + ch.mine : 'NO') + ' POINTS') : r.win ? r.done ? '' : '  -  STAGE CLEARED' : '  -  ' + (G.why || 'STAGE LOST')), VW / 2, 90, 720, 2, 2, pal, 'c');
     partyOf(p).forEach((cl, i) => Verdict.warrior({ cls: cl, cos: i ? 0 : p.cos, id: i, col: PCOL[0] }, VW / 2 + (i === 1 ? -130 : i === 2 ? 130 : 0), i ? 140 : 128, i ? 56 : 72, kind, t + i * .7, !i && kind === 'win'));
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; rectF(pal[1], x, 218, 168, 58); rectF(pal[0], x + 3, 221, 162, 52); T2(k, x + 84, 225, 1, 1, pal, 'c'); T2(String(v), x + 84, 243, 2, 3, pal, 'c'); });
@@ -529,8 +547,8 @@ function qqDone(Q) { return Q.pick.every(v => v !== null); }
 function qqConfirm(Q) {
   if (!qqDone(Q)) return sfx('hurt');
   const slot = U.qNew; Characters.create(slot, Q.pick[0], 0); U.qSlot = slot; const p = Characters.get(slot);
-  Fellow.create(p, Q.own || FNAMES[Q.name], [Q.pick[1], Q.pick[2]]);
-  U.qNew = null; U.qq = null; U.stage = 0; sfx('win'); openKeep(slot);
+  Fellow.create(p, FNAMES[Q.name], [Q.pick[1], Q.pick[2]]);
+  U.qNew = null; U.qq = null; U.stage = 0; FellowForge.open({ p, mode: 'found', done: () => openKeep(slot) });
 }
 function drawSelectQuest() {
   const w = U.world, s = scene(w), Q = qqInit(), X = 482, cl = CLASSES[Q.cur], kit = KITS[Q.cur];
@@ -557,9 +575,8 @@ function drawSelectQuest() {
   T2(cl.name, X + 118, 168, s.l, textW(cl.name, 3) > 216 ? 2 : 3, s.pal, 'c');
   [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', DISP.runes !== 0 ? DEFENSES[KITS.indexOf(kit)].n : kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 198 + i * 38; T2(k, X + 118, y, s.gold, 1, s.pal, 'c'); T2(v, X + 118, y + 14, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
   Belt.preview(ctx, Q.cur, X + 176, 52, s.pal);
-  const nm = Q.focus === 'name'; plate(X + 14, 356, 208, 44, nm ? s.l : s.stone, nm ? s.red : s.lo);
-  T2('A: ANOTHER   X: WRITE YOUR OWN', X + 118, 362, s.gold, 1, s.pal, 'c'); T2(Q.own || FNAMES[Q.name], X + 118, 380, s.l, textW(Q.own || FNAMES[Q.name], 2) > 196 ? 1 : 2, s.pal, 'c');
-  hit(X + 14, 356, 208, 18, () => { Q.focus = 'name'; Naming.open(Q.own || FNAMES[Q.name], n => { Q.own = n; }); }); hit(X + 14, 374, 208, 26, () => { Q.own = null; Q.name = (Q.name + 1) % FNAMES.length; Q.focus = 'name'; sfx('menu'); });
+  plate(X + 14, 356, 208, 44, s.stone, s.lo);
+  T2('NEXT: THE FELLOWSHIP FORGE', X + 118, 364, s.gold, 1, s.pal, 'c'); T2('NAME IT AND GIVE IT ARMS', X + 118, 382, s.l, 1, s.pal, 'c');
   const ok = qqDone(Q); button(X + 14, 412, 208, 48, s, ok && Q.focus === 'ok', ok ? 'SWEAR THE OATH' : 'PICK ALL THREE', '', 2); hit(X + 14, 412, 208, 48, () => qqConfirm(Q));
   T2(ok ? 'BEGIN THE CAMPAIGN' : 'HERO AND TWO COMPANIONS', X + 118, 470, s.dim, 1, s.pal, 'c');
   hints('A: CHOOSE  Y: NEXT SEAT  START: GO  B: BACK', s);
@@ -572,17 +589,12 @@ function updateSelectQuest() {
   if (Q.focus === 'grid') {
     let n = Q.cur; if (Input.pressed('left')) n = (n % 4 + 3) % 4 + Math.floor(n / 4) * 4; if (Input.pressed('right')) n = (n % 4 + 1) % 4 + Math.floor(n / 4) * 4;
     if (Input.pressed('up')) n = (n + 12) % 16;
-    if (Input.pressed('down')) { if (Q.cur >= 12) { Q.focus = 'name'; sfx('menu'); } else n = (n + 4) % 16; }
+    if (Input.pressed('down')) { if (Q.cur >= 12) { Q.focus = 'ok'; sfx('menu'); } else n = (n + 4) % 16; }
     if (n !== Q.cur) { Q.cur = n; sfx('menu'); }
     if (Input.pressed('attack')) qqAssign(Q, Q.cur);
     if (Input.pressed('start')) qqConfirm(Q);
-  } else if (Q.focus === 'name') {
-    if (Input.pressed('up')) { Q.focus = 'grid'; sfx('menu'); } else if (Input.pressed('down')) { Q.focus = 'ok'; sfx('menu'); }
-    if (Input.pressed('swap')) Naming.open(Q.own || FNAMES[Q.name], n => { Q.own = n; });
-    if (Input.pressed('attack') || Input.pressed('right') || Input.pressed('left')) { Q.own = null; Q.name = (Q.name + (Input.pressed('left') ? FNAMES.length - 1 : 1)) % FNAMES.length; sfx('menu'); }
-    if (Input.pressed('start')) qqConfirm(Q);
   } else {
-    if (Input.pressed('up')) { Q.focus = 'name'; sfx('menu'); }
+    if (Input.pressed('up')) { Q.focus = 'grid'; sfx('menu'); }
     if (Input.pressed('attack') || Input.pressed('start')) qqConfirm(Q);
   }
 }

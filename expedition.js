@@ -120,7 +120,7 @@ const Expedition = {
   },
   // three rival Fellowships take the other corners. They grow with your own, and with every stage and expedition
   war(party, n, exp) {
-    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; const R = Expedition.hero.fw.run; G.championship = !!R.champ; Teams.form([{ name: Expedition.hero.fw.name || 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...(R.champ ? Champ.lineup() : Teams.rivals(party, 3, Expedition.hero.fw.rivals))]);
+    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; const R = Expedition.hero.fw.run; G.championship = !!R.champ; Teams.form([{ name: Expedition.hero.fw.name || 'YOUR FELLOWSHIP', her: typeof ForgeStore !== 'undefined' ? ForgeStore.arms(Expedition.hero.fw) : undefined, style: 'share', who: mine }, ...(R.champ ? Champ.lineup() : Teams.rivals(party, 3, Expedition.hero.fw.rivals))]);
     for (const q of G.players) if (q.team) { Expedition.arm(q, avg, n, exp, (G.teams[q.team].rec || {}).met); if (R.champ) q.hp = Math.max(1, Math.round(q.maxhp * R.champ.rivals[q.team - 1].who[q.no].hp)); }   // in a championship they carry their wounds too
   },
   // how strong a rival warrior is at this point of the road, from the average health of your three
@@ -190,6 +190,7 @@ const Expedition = {
     if (typeof Echoes !== 'undefined') Echoes.stageOver();
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
     if (typeof Records !== 'undefined') { if (R.secs === undefined && R.stage > 0) R.untimed = true; Records.stage(F, R); }
+    if (typeof Prestige !== 'undefined') Prestige.stage(p, win, G.stageGold);
     const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : win && G.teams && G.place === 1 ? Math.round(plain * TEAMS.crown[0]) : 0), xp = Math.round(((G.stageXp || 0) + (win ? 40 + 15 * n : 0)) * (win && G.teams && G.place === 1 ? TEAMS.crown[1] : 1));
     const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) { rep.place = G.place; Teams.remember(F); }
     const row = R.champ && Champ.record(R.champ, S.type, Champ.places()); if (row) R.champ.rivals.forEach((r, k) => r.who.forEach((m, i) => { m.hp = Champ.mend(m.hp, G.players.find(q => q.team === k + 1 && q.no === i && !q.benched)); }));
@@ -232,6 +233,7 @@ const Expedition = {
     const saved = !win && last ? R.loot.map(gearById).sort((a, b) => b.tier - a.tier).slice(0, last.items).map(g => g.id) : []; F.inv.push(...saved);   // a fair finish keeps the best of what was found
     if (typeof Echoes !== 'undefined') for (const n of Echoes.close(p, R, win)) if (rep.loot) rep.loot.push(n);
     if (typeof Records !== 'undefined') { Records.close(F, R, win); Records.arms(F); }
+    if (typeof Prestige !== 'undefined') for (const n of Prestige.close(p, R, win)) if (rep.loot) rep.loot.push(n);
     F.total.score += R.score; F.total.best = Math.max(F.total.best, R.score);
     F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world), place: last ? last.rank : 0 }); F.hall.length = Math.min(F.hall.length, 20);
     rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : saved.length;

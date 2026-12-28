@@ -10,6 +10,7 @@ function openKeep(slot) {
   U.qSlot = slot; const p = hero(); if (!p) return; Expedition.hero = p;
   if (!p.fw) return openPage(foundPage, () => { U.screen = 'quest'; });
   if (p.fw.adv) return openPage(cryptClosed, () => openKeep(slot));   // a save from before 8.6 that was resting inside the large Haunted Crypt
+  if (ForgeStore.offer(p, slot)) return;
   if (p.fw.run) return openRoad();   // mid-expedition: no shopping, no rearranging
   U.screen = 'keep'; sfx('ok');
 }
@@ -113,11 +114,9 @@ function foundPage() {
   const p = hero(), s = U.found || (U.found = { n: 0, c: [(p.cls + 2) % 16, (p.cls + 4) % 16] });
   const next = i => { do s.c[i] = (s.c[i] + 1) % 16; while (s.c[i] === p.cls || s.c[i] === s.c[1 - i]); sfx('menu'); };
   return { title: 'FOUND YOUR FELLOWSHIP', info: [cname(p.cls) + ' IS YOUR HERO FOR GOOD. COMPANIONS MAY CHANGE BETWEEN EXPEDITIONS.', 'SIX STAGES MAKE AN EXPEDITION. BRING COMPANIONS HOME TO RECRUIT THEM.'], rows: [
-    ['NAME: ' + (s.own || FNAMES[s.n]), 'PRESS A FOR ANOTHER', () => { s.own = null; s.n = (s.n + 1) % FNAMES.length; sfx('menu'); }],
-    ['WRITE YOUR OWN NAME', 'ANY NAME YOU LIKE', () => Naming.open(s.own || FNAMES[s.n], n => { s.own = n; })],
     ['COMPANION: ' + cname(s.c[0]), CLASSES[s.c[0]].hint || '', () => next(0)],
     ['COMPANION: ' + cname(s.c[1]), CLASSES[s.c[1]].hint || '', () => next(1)],
-    ['SWEAR THE OATH', 'BEGIN THE CAMPAIGN', () => { Fellow.create(p, s.own || FNAMES[s.n], s.c); U.found = null; sfx('win'); openKeep(U.qSlot); }], backRow()] };
+    ['SWEAR THE OATH', 'BEGIN THE CAMPAIGN', () => { Fellow.create(p, FNAMES[s.n], s.c); U.found = null; FellowForge.open({ p, mode: 'found', done: () => openKeep(U.qSlot) }); }], backRow()] };
 }
 function guildPage() {
   const p = hero(), F = p.fw, pick = i => { let c = F.comps[i]; do c = (c + 1) % 16; while (c === p.cls || c === F.comps[1 - i]); F.comps[i] = c; Fellow.entry(p, c); SaveManager.save(); sfx('menu'); };

@@ -19,7 +19,7 @@ const FELLOWSHIPS = [
   { id: 'watch', name: 'THE LAST WATCH', seat: 3, style: ['defend', 'warlord'], want: [5, 1, 13, 0, 10], crest: '010101010011111110001111100001101100001101100001111100001111100011111110111111111' },
   { id: 'ash', name: 'THE ASHEN ORDER', seat: 3, style: ['conquer', 'warlord'], want: [11, 0, 2, 7, 15], crest: '001000100000111000000111000111111111111111111000111000001111100000111000000010000' }
 ];
-const STURDY = [0, 4, 5, 10, 13, 15], ODD = .12, OLD = .2;   // callings that can stand in front; how often a strange party comes along; how often a corner goes to somebody you have met before
+const STURDY = [0, 4, 5, 10, 13, 15], ODD = .12, OLD = .55;   // callings that can stand in front; how often a strange party comes along; how often a corner goes to somebody you have met before
 const STYLES = { defend: 'DEFENDERS', warlord: 'WARLORDS', raid: 'RAIDERS', hunter: 'OPPORTUNISTS', conquer: 'CONQUERORS' };
 const ORDINAL = ['', '1ST', '2ND', '3RD', '4TH'];
 // Arcade: how many sides, how many warriors on each. Only the modes named here may be played in Fellowships
@@ -37,7 +37,7 @@ const Teams = {
   form(rows) {
     const all = []; G.teams = []; G.pcolors = true; if (!G.coop) G.friendly = true;
     rows.forEach((r, t) => {
-      G.teams.push({ name: r.name, style: r.style || '', id: r.id, rec: r.rec, pts: 0, place: t + 1, fell: 0, held: 0 }); if (!G.stage) Object.assign(G.teams[t], { hue: r.hue, corner: r.corner, human: r.human, order: r.human ? 0 : undefined });
+      G.teams.push({ name: r.name, style: r.style || '', id: r.id, key: r.key, her: r.her, rec: r.rec, pts: 0, place: t + 1, fell: 0, held: 0 }); if (!G.stage) Object.assign(G.teams[t], { hue: r.hue, corner: r.corner, human: r.human, order: r.human ? 0 : undefined });
       if (TEAMS.lives) G.teams[t].lives = TEAMS.lives; r.who.forEach((m, k) => { const q = m.isPlayer ? m : makePlayer(all.length, m.cls, m.cos || 0, true); q.id = all.length; q.team = t; q.no = k; q.alive = true; q.out = false; if (m.pn) { q.pn = m.pn; q.slot = m.slot; q.ai = !!G.auto; } all.push(q); });
     });
     G.players = all; G.df = all.map(() => null); for (const p of all) { const [x, y] = Teams.home(p); p.x = p.safeX = x * TS + 8; p.y = p.safeY = y * TS + 8; }
@@ -83,7 +83,7 @@ const Teams = {
   // what is remembered of them when it is over. F: the fellowship's own book. ahead, behind: matches they finished below or above you; run: how many in a row; foe: the calling that felled you most
   remember(F) {
     const B = F.rivals || (F.rivals = {}), me = G.teams[0].place; G.teams.forEach((q, t) => {
-      if (!t || !q.id) return; const r = B[q.id] || (B[q.id] = { met: 0, ahead: 0, behind: 0, run: 0, slain: 0, broke: 0, foe: -1, most: 0 }), won = me < q.place; r.met++; r[won ? 'ahead' : 'behind']++; r.run = won ? Math.max(0, r.run) + 1 : Math.min(0, r.run) - 1;
+      if (!t || !q.id) return; const r = B[q.key || q.id] || (B[q.key || q.id] = { met: 0, ahead: 0, behind: 0, run: 0, slain: 0, broke: 0, foe: -1, most: 0 }), won = me < q.place; r.met++; r[won ? 'ahead' : 'behind']++; r.run = won ? Math.max(0, r.run) + 1 : Math.min(0, r.run) - 1;
       r.slain += Teams.crew(0).reduce((n, p) => n + ((p.beat || {})[t] || 0), 0); r.broke += q.lost || 0; for (const p of Teams.crew(t)) if ((p.beat || {})[0] > r.most) { r.most = p.beat[0]; r.foe = p.cls; } r.exp = F.exp; q.rec = Object.assign({}, r);
     });
   },

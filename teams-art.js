@@ -11,7 +11,13 @@ Object.assign(Teams, {
     ctx.drawImage(c, Math.round(x), Math.round(y));
   },
   mark(t, x, y, z, col) { Teams.bits(MARKS[hueOf(t)], 5, x, y, z, col || PCOL[hueOf(t)]); },
-  crest(q, x, y, z, col) { const f = FELLOWSHIPS.find(f => f.id === q.id); if (f) Teams.bits(f.crest, 9, x, y, z, col); else Teams.mark(Math.max(0, G.teams.indexOf(q)), x + 2 * z, y + 2 * z, z, col); },
+  crest(q, x, y, z, col) { if (q.her) return Heraldry.mark(q.her, x, y, 9 * z); const f = FELLOWSHIPS.find(f => f.id === q.id); if (f) Teams.bits(f.crest, 9, x, y, z, col); else Teams.mark(Math.max(0, G.teams.indexOf(q)), x + 2 * z, y + 2 * z, z, col); },
+  // a Fellowship's name beside its arms: two lines large if they fit, else up to three small
+  title(name, x, y, w, pal) {
+    const wrapAt = most => name.split(' ').reduce((L, word) => { if (L.length && (L[L.length - 1] + ' ' + word).length <= most) L[L.length - 1] += ' ' + word; else L.push(word); return L; }, []);
+    let k = 2, L = wrapAt(Math.floor(w / 12)); if (L.length > 2 || L.some(t => t.length * 12 > w)) { k = 1; L = wrapAt(Math.floor(w / 6)); }
+    L.slice(0, 3).forEach((t, i) => T2(t, x + w / 2, y + i * (k > 1 ? 17 : 11), 0, k, pal, 'c'));
+  },
   face(p, x, y, z, col) { const pal = G.pal; ctx.drawImage(Spr.get('warrior', [pal[0], col || colOf(p), pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: Realms.still() ? 0 : Math.floor(U.menuT * 3) % 2 }), Math.round(x), Math.round(y), z, z); },
   // what stands where a fallen warrior's health was
   down: p => p.benched ? 'RESTING' : p.jail >= 0 ? 'LOCKED UP' : p.out ? 'NO LIVES LEFT' : 'BACK IN ' + Math.max(1, Math.ceil(p.respawnT || 0)),
@@ -43,7 +49,7 @@ Object.assign(Teams, {
   beside(t, x) { const pal = G.pal, q = G.teams[t]; Teams.mark(t, x, 13, 2); T2(ORDINAL[q.place] + ' OF ' + G.teams.length, x + 16, 13, 2, 1, pal); T2(String(q.pts), x, 28, 2, 2, pal); T2(G.teams.some(o => o.pts) ? Teams.chase(Teams.gap(t)) : '', x, 46, 1, 1, pal); if (q.order !== undefined && Teams.crew(t).some(p => p.ai)) T2(WARORDERS[q.order], x + 104, 46, 2, 1, pal, 'r'); },
   // a monitor that only shows the scores
   wall() {
-    const pal = G.pal; Teams.order().forEach((t, i) => { const y = 130 + i * 104, q = G.teams[t]; rectF(PCOL[hueOf(t)], 44, y, 30, 30); Teams.mark(t, 49, y + 5, 4, pal[0]); T2((i + 1) + '. ' + q.name, 90, y, 2, fitK(q.name + '    ', 430, 3), pal); T2(String(q.pts), 724, y, 2, 4, pal, 'r'); T2(Teams.crew(t).map(p => cname(p.cls)).join('  '), 90, y + 36, 1, 1, pal); T2('FALLS ' + q.fell, 90, y + 56, 1, 2, pal); });
+    const pal = G.pal; Teams.order().forEach((t, i) => { const y = 130 + i * 104, q = G.teams[t]; rectF(PCOL[hueOf(t)], 44, y, 30, 30); if (q.her) Heraldry.mark(q.her, 46, y + 2, 26); else Teams.mark(t, 49, y + 5, 4, pal[0]); T2((i + 1) + '. ' + q.name, 90, y, 2, fitK(q.name + '    ', 430, 3), pal); T2(String(q.pts), 724, y, 2, 4, pal, 'r'); T2(Teams.crew(t).map(p => cname(p.cls)).join('  '), 90, y + 36, 1, 1, pal); T2('FALLS ' + q.fell, 90, y + 56, 1, 2, pal); });
   },
   card(x, y) {   // the fourth corner: your place, your lives, your order
     const pal = G.pal, q = G.teams[0]; T2(ORDINAL[q.place] + ' OF ' + G.teams.length, x + 10, y + 7, 2, 2, pal); const g = Teams.gap(0); T2(!G.teams.some(o => o.pts) ? G.championship ? 'FIRST PLACE SCORES MOST' : 'THE TOP TWO GO ON' : g < 0 ? -g + (G.championship ? ' POINTS TO LEAD' : ' POINTS TO QUALIFY') : (G.championship ? 'LEADING BY ' : 'QUALIFYING BY ') + g, x + 10, y + 27, q.place <= Teams.top() ? 2 : Math.floor(G.time * 3) % 2 ? 2 : 1, 1, pal);
@@ -56,7 +62,7 @@ Object.assign(Teams, {
     if (N === 2 && t > .6) T2('VS', VW / 2, y0 + ch / 2 - 14, 2, 4, pal, 'c');
     G.teams.forEach((q, i) => {
       const e = clamp((t - .1 - i * .13) / .35, 0, 1), k = 1 - (1 - e) * (1 - e); if (e <= 0) return; const x = Math.round(x0 + i * (cw + gap)), y = Math.round(y0 + (1 - k) * 60), c = PCOL[hueOf(i)], ours_ = G.stage ? !i : q.human, crew = Teams.crew(i), led = crew.filter(p => p.pn).map(p => p.pn); ctx.globalAlpha = k;
-      rectF(ours_ ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6); rectF(c, x + 3, y + 3, cw - 6, 54); Teams.crest(q, x + 6, y + 6, 2, pal[0]); const nm = q.name.split(' '), last = nm.pop(); T2(nm.join(' '), x + cw / 2, y + 8, 0, 2, pal, 'c'); T2(last, x + cw / 2, y + 25, 0, 2, pal, 'c');
+      rectF(ours_ ? pal[2] : pal[1], x, y, cw, ch); rectF(pal[0], x + 3, y + 3, cw - 6, ch - 6); rectF(c, x + 3, y + 3, cw - 6, 54); Teams.crest(q, x + 6, y + 6, 2, pal[0]); Teams.title(q.name, x + 26, y + 8, cw - 30, pal);
       T2(G.stage ? i ? STYLES[q.style] || '' : G.championship ? 'CHAMPIONSHIP' : 'FINISH FIRST OR SECOND' : !q.human ? STYLES[q.style] || '' : men > 1 ? (led.length > 1 ? 'PLAYERS ' : 'PLAYER ') + led.join(' AND ') : 'UNDER YOUR COMMAND', x + cw / 2, y + 45, 0, 1, pal, 'c');
       crew.forEach((p, j) => {
         const Y = y + 64 + j * 90, me = G.stage ? p.id === (G.me || 0) : !!p.pn, X = x + 12 + (N < 3 ? L - 6 : 0); rectF(me ? c : pal[1], X, Y, 78, 84); rectF(pal[0], X + 2, Y + 2, 74, 80); Teams.face(p, X + 7, Y + 9, 64); T2(cname(p.cls), X + 84, Y + 26, 2, 1, pal);

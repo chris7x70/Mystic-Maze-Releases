@@ -6,7 +6,7 @@ const Standings = (() => {
     const F = p.fw, R = F.run; if (!R) return;
     if (R.champ) {
       const C = R.champ, log = C.log, total = (L, t) => L.reduce((a, r) => a + r.pts[t], 0), before = log.slice(0, -1), was = [0, 1, 2, 3].sort((a, b) => total(before, b) - total(before, a) || a - b);
-      const rows = Champ.table(C).map((t, i) => ({ t, name: Champ.short(C, t), hue: t ? C.rivals[t - 1].hue : 0, pts: log.map(r => r.pts[t]), got: log.length ? log[log.length - 1].pts[t] : 0, total: total(log, t), moved: before.length ? was.indexOf(t) - i : 0 }));
+      const rows = Champ.table(C).map((t, i) => ({ t, name: Champ.short(C, t), hue: t ? C.rivals[t - 1].hue : 0, her: typeof ForgeStore === 'undefined' ? null : t ? C.rivals[t - 1].her : ForgeStore.arms(Expedition.hero.fw), pts: log.map(r => r.pts[t]), got: log.length ? log[log.length - 1].pts[t] : 0, total: total(log, t), moved: before.length ? was.indexOf(t) - i : 0 }));
       rep.standings = { champ: true, rows, fought: log.length, of: Expedition.long(R) };
     } else {
       const past = (F.hall || []).filter(h => !h.adv), party = Fellow.party(p);
@@ -29,7 +29,7 @@ const Standings = (() => {
       S.rows.forEach((r, i) => {
         const y = 82 + i * 88, mine = !r.t, shown = Math.round(72 * Math.min(1, Math.max(0, t * 4 - i * .5))); if (shown < 12) return;
         card(y, 80, mine);
-        T2(ORDINAL_(i + 1), 44, y + 28, pal[2], 3, pal); rectF(PCOL[r.hue], 126, y + 28, 22, 22);
+        T2(ORDINAL_(i + 1), 44, y + 28, pal[2], 3, pal); rectF(PCOL[r.hue], 126, y + 28, 22, 22); if (r.her) Heraldry.mark(r.her, 128, y + 30, 18);
         const nm = r.name; let k = 3; while (k > 1 && textW(nm, k) > 250) k--; T2(nm, 160, y + 20, pal[2], k, pal);
         T2(r.moved > 0 ? 'UP ' + r.moved : r.moved < 0 ? 'DOWN ' + -r.moved : S.fought > 1 ? 'HOLDS' : '', 160, y + 52, r.moved > 0 ? pal[2] : pal[1], 2, pal);
         for (let q = 0; q < 6; q++) T2(q < r.pts.length ? String(r.pts[q]) : '-', 478 + q * 30, y + 33, q === S.fought - 1 ? pal[2] : mine ? pal[2] : pal[1], 2, pal, 'c');
