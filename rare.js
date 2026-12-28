@@ -54,6 +54,7 @@ const WORN_FX = {
   firstlight: ['cover', 9, 'guard', 6], ivoryward: ['bone', 9, 'mana', 4], mercury: ['convert', 8, 'mana', 3], barkmantle: ['bark', 9, 'chill'], powderbuckler: ['keg', 9, 'guard', 5],
   rimeplate: ['ice', 9, 'chill'], emberglass: ['burn', 8, 'mana', 3], smokeveil: ['evade', 9, 'speed'], granite: ['held', 9, 'guard', 5], prismirror: ['reflect', 8, 'mana', 4], obsidian: ['held', 9, 'guard', 5]
 };
+const ANCIENT_WORN = /^anc_(ember|winter|root|bell|tide|scarab|ore|scale|mire|mirror|pearl|archive|iron|silk|star|coin|void)$/;
 const Rare = (() => {
   const TYPES = ['treasure', 'key', 'escape', 'relic'];
   const mode = () => (typeof location !== 'undefined' && /[?&]rare=(force|off)/.exec(location.search) || [])[1] || (typeof DISP !== 'undefined' && DISP.rare) || 'normal';
@@ -272,6 +273,7 @@ const Rare = (() => {
   // one step of the creature itself (monsters.js hands it over)
   function live(e, dt) {
     if (e.rare === 'event') return Surprise.live(e, dt);
+    if (e.rare === 'trial') { e.flash = Math.max(0, e.flash - dt); return; }
     if (e.rare === 'cage') { e.flash = Math.max(0, e.flash - dt); return; }
     if (e.saw < 0 || e.age < RARECFG.reveal) return;          // the tell: it stands, and is only a shape
     if (e.rare !== 'wild07') return prowl(e, dt);
@@ -287,6 +289,7 @@ const Rare = (() => {
   // the core always takes half; while the lid is up it takes it all, and from behind, half as much again
   function soften(e, dmg, sx, sy) {
     if (e.rare === 'event') return Surprise.soften(e, dmg);
+    if (e.rare === 'trial') return 1;
     if (e.rare === 'cage') return dmg;
     if (e.rare !== 'wild07') { const guarded = e.rare === 'wild26' && sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) > 0; return Math.max(1, Math.round(dmg * (e.state === 'open' && !guarded ? 1.5 : RARE[e.rare].apex ? .25 : .5))); }
     const up = e.state !== 'walk', behind = sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) < 0;
@@ -296,6 +299,7 @@ const Rare = (() => {
 
   function fallen(e) {
     if (e.rare === 'event') return Surprise.fallen(e);
+    if (e.rare === 'trial') return;
     if (e.rare === 'cage') { const t = e.tree; t.cage = null; t.human = t.human || e.human; t.steps = []; expose(t); t.t = 2; sfx('hammer'); floatText(t.x, t.y - 18, t.rare === 'wild27' ? 'UNRAVELLED!' : 'PINNED!', 2); return; }
     const S = G.rare; if (!S || S.e !== e) return; S.done = true; S.e = null; clearCage(e);
     G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .6 }, { k: 'ring', x: e.x, y: e.y, t: .5 });
@@ -338,14 +342,14 @@ const Rare = (() => {
     const hero = Expedition.hero; if (!hero || online()) return;
     for (const p of G.players) {
       if (p.team !== 0) continue;
-      if (p.kin === undefined) { p.kin = p.speed; p.kinRegen = p.regen; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && (RARE[q[1]] || WORN_FX[q[1]] || /^cache\d\d$/.test(q[1]))).map(q => q[1])); p.rc = {};
+      if (p.kin === undefined) { p.kin = p.speed; p.kinRegen = p.regen; p.rg = new Set(Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')).filter(q => q[0] === 'u' && (RARE[q[1]] || WORN_FX[q[1]] || /^cache\d\d$/.test(q[1]) || ANCIENT_WORN.test(q[1]))).map(q => q[1]).filter((k, i, all) => !ANCIENT_WORN.test(k) || k === all.find(q => ANCIENT_WORN.test(q)))); p.rc = {};   // one Ancient trial artifact works at a time
         if (typeof MAX_NAMED !== 'undefined') p.myth = Equip.worn(Fellow.entry(hero, p.cls)).map(g => g.id.split('.')[1]).find(k => MAX_NAMED[k]);
         if (suit(p, 0) >= 2) p.res = (p.res || 0) + .06; }
       step(p);
       if (p.rg.has('wild28')) { const at = tx(p) + ',' + ty(p); if (p.rc.on !== at) { p.rc.on = at; p.rc.since = G.time; } }
       if (p.rg.has('hollow')) p.regen = p.kinRegen * .9;
-      watchOver(p);
-      if (['wild07', 'wild03', 'wild16', 'wild19', 'leadstep', 'cache02'].some(k => p.rg.has(k)) || suit(p, 2) >= 2 || [...p.rg].some(k => WORN_FX[k] && WORN_FX[k][2] === 'speed')) p.speed = p.kin * (p.rc.moss > G.time ? 1.08 : 1) * (suit(p, 2) >= 2 ? 1.03 : 1) * (p.rg.has('leadstep') ? .94 : 1) * (p.rc.ward > G.time ? 1.08 : 1) * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
+      watchOver(p); if (typeof Echoes !== 'undefined') Echoes.watch(p);
+      if (['wild07', 'wild03', 'wild16', 'wild19', 'leadstep', 'cache02'].some(k => p.rg.has(k)) || suit(p, 2) >= 2 || p.rg.has('anc_mirror') || p.rg.has('anc_silk') || [...p.rg].some(k => WORN_FX[k] && WORN_FX[k][2] === 'speed')) p.speed = p.kin * ((typeof Echoes !== 'undefined' && Echoes.stride(p)) || 1) * (p.rc.moss > G.time ? 1.08 : 1) * (suit(p, 2) >= 2 ? 1.03 : 1) * (p.rg.has('leadstep') ? .94 : 1) * (p.rc.ward > G.time ? 1.08 : 1) * (p.rg.has('wild07') && party().some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 2 * TS + 4) ? 1 + .06 : 1) * (p.rc.sprint > G.time ? 1.08 : 1) * (p.rc.flight > G.time ? 1.12 : 1) * (p.rc.waltz > G.time ? 1.08 : 1);
     }
   }
   // which way the last whole tile went: the Reflection copies it, and Afterstep waits for a sharp turn after a run
@@ -363,7 +367,7 @@ const Rare = (() => {
   const ready = (p, what, rest) => { if (p.rc[what] > G.time) return false; p.rc[what] = G.time + rest; return true; };
   const monster = (env, owner) => !env && !(owner && (owner.isPlayer || owner.minion));
   function taken(p, d, env, owner, kind, sx, sy) {
-    p.rc.clean = 0;
+    p.rc.clean = 0; if (typeof Echoes !== 'undefined') d = Echoes.taken(p, d, env, owner, kind);
     if (p.rg.has('cache03') && !p.rc.rear && monster(env, owner) && DX[p.dir] * (sx - p.x) + DY[p.dir] * (sy - p.y) < 0) { p.rc.rear = true; d = Math.round(d * .7); }
     if (kind === 'fire') { if (p.rg.has('cache07') && ready(p, 'scaleCd', 12)) d = Math.round(d * .75); if (suit(p, 1) >= 2) d = Math.round(d * .96); }
     if (suit(p, 0) >= 4 && !p.rc.veiled && p.hp - d > 0 && p.hp - d < p.maxhp * .25) { p.rc.veiled = true; guard(p, 8); }
@@ -403,7 +407,7 @@ const Rare = (() => {
   // Shift Cap: a broken crate, then a quicker charge
   // the price of the Crown: hearts give a fifth less
   const famine = p => p.rg && p.rg.has('hunger') ? .8 : 1;
-  function crate(p) { if (p.rg) { if (p.rg.has('cache06')) mana(p, 'lensCd', 8, 2); if (p.rg.has('cache15') && !p.rc.coin) { p.rc.coin = true; keepGold(p, 5); } } if (p.rg && p.rg.has('wild42') && ready(p, 'claimCd', 8)) p.mana = Math.min(100, p.mana + 3); if (p.rg && p.rg.has('wild13') && ready(p, 'shiftCd', 8)) p.rc.shift = G.time + 5; }
+  function crate(p) { if (p.rg && typeof Echoes !== 'undefined') Echoes.crate(p); if (p.rg) { if (p.rg.has('cache06')) mana(p, 'lensCd', 8, 2); if (p.rg.has('cache15') && !p.rc.coin) { p.rc.coin = true; keepGold(p, 5); } } if (p.rg && p.rg.has('wild42') && ready(p, 'claimCd', 8)) p.mana = Math.min(100, p.mana + 3); if (p.rg && p.rg.has('wild13') && ready(p, 'shiftCd', 8)) p.rc.shift = G.time + 5; }
   const charge = p => (p.rc && p.rc.shift > G.time && !p.aw ? .9 : 1) * (p.rg.has('unsun') && !p.aw ? 1.12 : 1);
   // ---------- the gear of the seventeen secrets ----------
   const suit = (p, i) => typeof SECRET_SETS === 'undefined' || !p.rg ? 0 : SECRET_SETS[i][1].filter(w => p.rg.has('cache' + String(w).padStart(2, '0'))).length;
@@ -421,6 +425,7 @@ const Rare = (() => {
   }
   // a ward answers a defense that really worked against a monster
   function did(p, how, by) {
+    if (typeof Echoes !== 'undefined') Echoes.did(p, how, by);
     if (!p.rg || by && (by.isPlayer || by.minion)) return;
     if (how === 'held') { if (p.rg.has('cache00') && ready(p, 'tongs', 8)) p.rc.temper = G.time + 4; if (suit(p, 1) >= 4 && ready(p, 'oath', 12)) p.rc.temper = G.time + 4; }
     for (const id of p.rg) {
@@ -438,6 +443,7 @@ const Rare = (() => {
   function charged(p, e, sx, sy) { if (p.rg.has('wild02') && plainFoe(e) && !(p.rc.pushCd > G.time)) { p.rc.pushCd = G.time + 5; knockback(e, sx, sy, 1); } }
   // Union Dues: the first ordinary kill soon after a chest pays into the Keep, never into the score
   function chest(p) {
+    if (typeof Echoes !== 'undefined') Echoes.chest(p);
     if (p.rg.has('cache04') && !p.rc.sextant) { p.rc.sextant = true; keepGold(p, 4); }
     if (suit(p, 2) >= 4) mana(p, 'farCd4', 12, 4);
     if (p.rg.has('wild14')) p.rc.chest = G.time + RARECFG.chest;
@@ -447,6 +453,8 @@ const Rare = (() => {
   // the warrior's own tap and charged blows, counted once for each attack however many it strikes
   const ownBlow = (atk, e) => !e.isPlayer && !e.minion && !e.summoned && e.rare !== 'cage' && !atk.U && !atk.ab.guard_ && atk.ab.slot !== 'equip' && (atk.ab.cat === 'normal' || atk.ab.cat === 'charged');
   function main(p, atk, e) {
+    if (typeof Echoes !== 'undefined') Echoes.main(p, atk, e);
+    if (e.rare === 'trial') return;
     const other = atk.ab.slot === 'equip' || atk.ab.slot === 'maximum' && p.wi > 0, human = !p.ai && p.team === 0;
     // the Anvil is stopped by the other weapon; plain hits feed the Titan
     if (e.rare === 'wild37' && e.state === 'warn' && human && other) { expose(e); floatText(e.x, e.y - 18, 'INTERRUPTED!', 2); sfx('hammer'); }
@@ -531,6 +539,7 @@ const Rare = (() => {
   // ---------- its picture: 24 wide, in the world's own inks ----------
   function draw(e) {
     if (e.rare === 'event') return Surprise.drawFoe(e);
+    if (e.rare === 'trial') return Echoes.drawProp(e);
     const pal = G.pal, X = Math.round(e.x), Y = Math.round(e.y), side = e.dir === 0 || e.dir === 2, walking = e.state === 'walk' && e.age >= 1.2, step = walking ? Math.floor(G.time * 6) % 2 : 0;
     if (e.saw >= 0 && e.age > 1.2 + stay(e) - 5 && Math.floor(G.time * 10) % 2) return;
     if (e.rare === 'cage') return cageArt(e, pal, X, Y);

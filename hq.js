@@ -315,7 +315,7 @@ HQD.vault = {
 // HALL OF LEGENDS: the permanent record
 HQD.hall = {
   scene: 'hall', title: 'HALL OF LEGENDS',
-  up(H, p, F, n, lr, A) { if (A) return openMystics('hq'); if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
+  up(H, p, F, n, lr, A) { if (Input.pressed('swap')) { H.dest = 'echoes'; H.tab = 0; sfx('menu'); return; } if (A) return openMystics('hq'); if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
   draw(s, p, F, H) {
     const T_ = F.total, ents = Object.entries(F.roster), top = ents.reduce((a, b) => b[1].level > a[1].level ? b : a, ents[0]), used = ents.reduce((a, b) => b[1].stages > a[1].stages ? b : a, ents[0]), bosses = ents.reduce((n, e) => n + (e[1].bosses || 0), 0);
     panel(12, 132, 300, 376, s); T2(F.name, 162, 142, s.gold, fitK(F.name, 280, 2), s.pal, 'c');
@@ -326,7 +326,29 @@ HQD.hall = {
     for (let i = f; i < Math.min(L.length, f + vis); i++) { const h = L[i], y = 166 + (i - f) * 56, sel = i === cur; plate(330, y, 416, 52, sel ? s.l : s.stone, sel ? s.red : s.lo);
       if (h.adv) { const [a, b] = Adventure.hallLine(h); T2(a, 342, y + 7, s.l, fitK(a, 396, 2), s.pal); T2(b, 342, y + 30, s.dim, 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); continue; }
       T2('EXPEDITION ' + h.n + (h.win ? '  RETURNED HOME' : '  LOST AT STAGE ' + (h.stages + 1)), 342, y + 7, s.l, 2, s.pal); T2('SCORE ' + h.score + '   ' + h.stages + '/' + (h.of || 8) + ' STAGES   ' + h.party.map(cname).join(', '), 342, y + 30, s.dim, fitK('SCORE ' + h.score + '   ' + h.stages + '/' + (h.of || 8) + ' STAGES   ' + h.party.map(cname).join(', '), 396, 2) > 1 ? 1 : 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); }
-    scrollMarks(s, 736, 166, 492, f, vis, L.length); return 'UP/DOWN: SCROLL   A: MYSTIC COLLECTION   B: BACK';
+    scrollMarks(s, 736, 166, 492, f, vis, L.length); hit(544, 140, 204, 24, () => { H.dest = 'echoes'; H.tab = 0; sfx('menu'); }); T2('X: ECHOES', 740, 146, s.gold, 1, s.pal, 'r'); return 'UP/DOWN: SCROLL   A: COLLECTION   X: ECHOES   B: BACK';
+  }
+};
+// ECHOES OF THE ANCIENTS: what has been found, mastered and uncovered
+HQD.echoes = {
+  scene: 'hall', title: 'ECHOES',
+  tabs(F) {
+    if (typeof Echoes === 'undefined') return [];
+    const E = Echoes.book(F), S = (F.secrets || {}).found || {};
+    return [
+      { n: 'ARTIFACTS', L: ANCIENT_ARTS.map(D => ({ on: E.got[D.id], a: E.got[D.id] ? D.n : '???', b: E.got[D.id] ? D.does : WORLDS[D.world].name })), note: F.total.done < ECHO.wins ? 'TRIALS WAKE AFTER ' + ECHO.wins + ' EXPEDITIONS WON' : 'A RARE GLYPH IN A STAGE BEGINS A TRIAL' },
+      { n: 'MASTERY', L: MASTERIES.map(M => ({ on: E['m' + M.cls], a: cname(M.cls), b: E['m' + M.cls] ? 'MASTERED' : M.line + '  ' + (E.mast[M.cls] || 0) + '/' + M.n + '  WINS ' + Math.min(MASTERY_WINS, E.done[M.cls] || 0) + '/' + MASTERY_WINS })), note: 'DEEDS COUNT IN QUEST STAGES YOU PLAY YOURSELF' },
+      { n: 'REALM SECRETS', L: SECRET_REALMS.map(D => ({ on: S[D.id], a: S[D.id] ? D.gear : '???', b: WORLDS[D.world].name })), note: 'EACH REALM HIDES ONE' }
+    ];
+  },
+  up(H, p, F, n, lr) { if (lr) { H.tab = ((H.tab || 0) + lr + 3) % 3; sfx('menu'); } },
+  draw(s, p, F, H) {
+    const T3 = HQD.echoes.tabs(F), cur = T3[H.tab || 0]; if (!cur) return 'B: BACK';
+    T3.forEach((t, i) => { const x = 12 + i * 250; button(x, 100, 244, 28, s, i === (H.tab || 0), t.n + '  ' + t.L.filter(e => e.on).length + '/' + t.L.length, '', 1); hit(x, 100, 244, 28, () => { H.tab = i; sfx('menu'); }); });
+    panel(12, 132, 744, 376, s);
+    cur.L.forEach((e, i) => { const x = 20 + (i % 2) * 366, y = 140 + Math.floor(i / 2) * 38; plate(x, y, 362, 36, s.bg, s.lo); if (e.on) rectF(s.gold, x + 2, y + 2, 4, 32); T2(e.a, x + 8, y + 6, e.on ? s.gold : s.l, fitK(e.a, 346, 2), s.pal); T2(e.b, x + 8, y + 25, s.dim, 1, s.pal); });
+    T2(cur.note, 384, 492, s.l, 1, s.pal, 'c');
+    return 'LEFT/RIGHT: PAGE   B: BACK';
   }
 };
 // BESTIARY: every monster and boss, locked until met

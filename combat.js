@@ -164,7 +164,7 @@ function knockback(e, sx, sy, tiles) {
   if (e.isPlayer) {
     if (e.aw || e.stance || (e.blocking && defOf(e).noKb)) return;
     const ox = e.x, oy = e.y;
-    for (let i = 0, n = Legends.push(e, tiles * 4); i < n; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
+    for (let i = 0, n = Math.ceil(Legends.push(e, tiles * 4) * (e.rg && typeof Echoes !== 'undefined' && Echoes.firm(e) ? .5 : 1)); i < n; i++) moveEnt(e, hx * 4, hy * 4, 5);   // may shove a warrior onto a trap or into a pit
     if (e.rg && (e.x !== ox || e.y !== oy)) Rare.shoved(e);
   } else if (e.b && e.sz < 2) {
     for (let i = 0; i < tiles; i++) { const x = e.ttx + hx, y = e.tty + hy; if (!monsterCanEnter(e, x, y)) break; e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; }

@@ -227,7 +227,7 @@ const Equip = {
       const M = MAKE[Math.min(3, Math.floor((lv - 1) / 25))]; g.n = g.name = r.pick(M) + ' ' + B[b][0] + (last ? ' OF ' + last : '');
     } else if (q[0] === 'u' && q.length === 4) {
       const u = namedById(q[1]), lv = Equip.num(q[2], 1, 100); if (!u || lv < 0) return undefined; g = Equip.start(id, u.slot, u.rar, lv); g.name = u.n; g.say = u.say; if (u.only !== undefined) g.only = u.only;
-      Mods.add(g.fx, u.st); for (const k of u.K) g.K.push(k); g.own.push(...u.txt); if (u.fx) Object.assign(g.one, u.fx); Equip.roll(g, r, GEARRANK[u.rar].props);
+      Mods.add(g.fx, u.st); for (const k of u.K) g.K.push(k); g.own.push(...u.txt); if (u.fx) Object.assign(g.one, u.fx); if (!u.bare) Equip.roll(g, r, GEARRANK[u.rar].props);   // a bare thing is only what is written on it
     } else if (q[0] === 's' && q.length === 5) {
       const s = setById(q[1]), slot = q[2], lv = Equip.num(q[3], 1, 100); if (!s || !s.slots.includes(slot) || lv < 0) return undefined; g = Equip.start(id, slot, 3, lv); g.set = s.id; g.name = s.n + ' ' + s.piece[slot];
       Equip.base(g, BASES[slot].find(b => b[0] === s.piece[slot]), Equip.scale(lv) * GEARRANK[3].k); Equip.roll(g, r, 2);

@@ -231,6 +231,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   { const f = G.players[G.follow !== undefined ? G.follow : G.me || 0]; if (f && f.rg) Rare.reveal(f, see); }
   if (G.surprise && typeof Surprise !== 'undefined') Surprise.draw();
   if (G.secret && typeof Secrets !== 'undefined') Secrets.draw();
+  if (G.echo && typeof Echoes !== 'undefined') Echoes.draw();
   // projectiles
   for (const q of G.projs) drawProj(q);
   // auto lock-on: brackets around the foe your next blow goes to; a pinned one gets a mark overhead as well

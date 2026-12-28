@@ -232,7 +232,7 @@ function collect(p, it) {
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
   if (t === 'artifact') return Royale.take(p);
-  if (t === 'heart') { if (G.legend) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + Math.round(20 * (p.rg ? Rare.famine(p) : 1))); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
+  if (t === 'heart') { if (G.legend) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + Math.round(20 * (p.rg ? Rare.famine(p) : 1))); if (p.rg && typeof Echoes !== 'undefined') Echoes.heart(p); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'mcrystal') return !!G.hunt && Hunter.take(p);
@@ -376,7 +376,7 @@ function updatePlayer(p, dt) {
   } else p.anim = 0;
   combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap && !(G.coop && !p.ai)) cycleWeapon(p, ctl.swap);
-  if (G.hunt) Hunter.hand(p, ctl, canAct, dt); else if (canAct && ctl.interact) { if (!(G.surprise && typeof Surprise !== 'undefined' && Surprise.use(p)) && !(G.secret && Secrets.use(p))) interact(p); }
+  if (G.hunt) Hunter.hand(p, ctl, canAct, dt); else if (canAct && ctl.interact) { if (!(G.surprise && typeof Surprise !== 'undefined' && Surprise.use(p)) && !(G.secret && Secrets.use(p)) && !(G.echo && Echoes.use(p))) interact(p); }
   if (p.opening && p.opening.c.seal !== undefined) Seals.turning(p); if (p.opening && p.opening.c.cell !== undefined) Jail.turning(p); if (p.opening && p.opening.c.brk !== undefined) Breakout.turning(p);
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { const c = p.opening.c; p.opening = null; if (c.seal !== undefined) Seals.turned(p, c.seal); else if (c.cell !== undefined) Jail.turned(p, c.cell); else if (c.brk !== undefined) Breakout.turned(p, c.brk); else openChest(p, c); } }
   // tile interactions
@@ -781,6 +781,7 @@ function newGame(o) {
   if (typeof Rare !== 'undefined') Rare.setup(o.stage);
   if (typeof Surprise !== 'undefined') Surprise.setup();
   if (typeof Secrets !== 'undefined') Secrets.setup(o.stage);
+  if (typeof Echoes !== 'undefined') Echoes.setup(o.stage);
   return G;
 }
 function computeFields() {
@@ -794,6 +795,7 @@ function updateGame(dt) {
   G.time += dt;
   if (G.surprise && typeof Surprise !== 'undefined') Surprise.tick(dt);
   if (G.secret && typeof Secrets !== 'undefined') Secrets.tick(dt);
+  if (G.echo && typeof Echoes !== 'undefined') Echoes.tick(dt);
   const left = G.dur + G.bonusTime - G.time;
   if (left > 0 && left <= 10 && Math.ceil(left) !== Math.ceil(left + dt)) sfx('timer');      // the last ten seconds tick
   G.dfT -= dt; if (G.dfT <= 0) { G.dfT = .25; computeFields(); }
