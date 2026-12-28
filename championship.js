@@ -3,7 +3,7 @@
 // A second kind of expedition. R = p.fw.run holds R.champ: the three rival Fellowships, who fights next, and every placing so far.
 // Fellowship 0 is yours; 1 to 3 are the rivals, in the order of their corners and colors. A stage lost never ends the road.
 // Relic Royale is fought with full Fellowships (Expedition). Every other trial is one champion from each, under the four-warrior rules of Arcade.
-const CHAMP = { points: [3, 2, 1, 0], finale: [6, 4, 2, 0], keep: [1, .75, .5, .25], items: [99, 2, 1, 0], rest: .6, heal: .35, fell: .4, share: .25, gold: [[30, 12], [20, 8], [10, 4], [0, 0]] };
+const CHAMP = { points: [3, 2, 1, 0], finale: [4, 2, 1, 0], keep: [1, .75, .5, .25], items: [99, 2, 1, 0], rest: .6, heal: .35, fell: .4, share: .25, gold: [[30, 12], [20, 8], [10, 4], [0, 0]] };
 const Champ = {
   on: () => { const h = Expedition.hero; return !!(h && h.fw && h.fw.run && h.fw.run.champ); },
   MODE: { treasure: 'rush', key: 'key', hunt: 'hunt', escape: 'jail', siege: 'siege' },
@@ -19,6 +19,13 @@ const Champ = {
     R.champ = { rivals: Teams.rivals(Fellow.party(p), 3, F.rivals).map(r => ({ id: r.id, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: [] };
     SaveManager.save();
   },
+  // a road set out on without rivals (the old classic kind) meets them at its next stage. What is behind it scored for nobody
+  join(p) {
+    const F = p.fw, R = F.run; if (!R || R.champ || !R.route.every((s, i) => i === R.route.length - 1 ? s.type === 'siege' : Champ.trials.includes(s.type))) return;
+    R.route.forEach(s => { s.mods = []; if (s.type === 'last') s.size = s.size || 3; });
+    R.champ = { rivals: Teams.rivals(Fellow.party(p), 3, F.rivals).map(r => ({ id: r.id, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: R.log.map(l => ({ type: l.type, place: [1, 2, 3, 4], pts: [0, 0, 0, 0] })) };
+    SaveManager.save();
+  },
   // the rivals as Fellowships of twelve-warrior battles know them
   lineup() { const F = Expedition.hero.fw; return F.run.champ.rivals.map(r => ({ id: r.id, name: r.name, hue: r.hue, style: r.style, rec: F.rivals && F.rivals[r.id] ? Object.assign({}, F.rivals[r.id]) : undefined, who: r.who.map(m => ({ cls: m.cls, cos: m.cos })) })); },
   play(p) {
@@ -31,7 +38,7 @@ const Champ = {
   // called by newGame() once the Arcade round is laid out
   setup(G, c) {
     const p = Expedition.hero, F = p.fw, R = F.run, C = R.champ, avg = Fellow.party(p).reduce((a, cls) => a + Fellow.maxhp(p, cls), 0) / 3;
-    G.champ = { who: [C.pick, ...c.foes], done: false }; G.me = 0;
+    G.champ = { who: [C.pick, ...c.foes], done: false, hue: [0, ...C.rivals.map(r => r.hue)] }; G.me = 0;
     Expedition.outfit(p, G.players[0], C.pick);
     C.rivals.forEach((r, i) => { const q = G.players[i + 1], m = r.who[c.foes[i]]; Expedition.arm(q, avg, R.stage, F.exp, ((F.rivals || {})[r.id] || {}).met); q.hp = Math.max(1, Math.round(q.maxhp * m.hp)); q.band = r.name; });
   },
@@ -52,8 +59,9 @@ const Champ = {
     const n = (t, k) => C.log.filter(r => r.place[t] === k && r.pts[t]).length, last = t => { const r = C.log[C.log.length - 1]; return !r ? 0 : r.pts[t] ? r.place[t] : 5; }, ahead = (a, b) => C.log.reduce((s, r) => s + Math.sign(r.pts[a] - r.pts[b]), 0);
     return [0, 1, 2, 3].sort((a, b) => (b === C.champion) - (a === C.champion) || Champ.total(C, b) - Champ.total(C, a) || n(b, 1) - n(a, 1) || n(b, 2) - n(a, 2) || last(a) - last(b) || ahead(b, a) || (a === 0 ? 1 : b === 0 ? -1 : a - b));
   },
-  name: (C, t) => t ? C.rivals[t - 1].name : 'YOUR FELLOWSHIP',
-  short: (C, t) => t ? C.rivals[t - 1].name.replace(/^THE /, '') : 'YOU',
+  own: () => Expedition.hero && Expedition.hero.fw && Expedition.hero.fw.name || 'YOUR FELLOWSHIP',
+  name: (C, t) => t ? C.rivals[t - 1].name : Champ.own(),
+  short: (C, t) => (t ? C.rivals[t - 1].name : Champ.own()).replace(/^THE /, ''),
   // the end of the road. Coming home takes first place, and the lord of the last dungeon beaten
   verdict(R) {
     const C = R.champ, rank = Champ.table(C).indexOf(0) + 1, win = rank === 1 && !!C.lord, k = win ? 0 : Math.max(1, rank - 1);

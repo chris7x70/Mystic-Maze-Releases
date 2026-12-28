@@ -6,7 +6,7 @@ const Standings = (() => {
     const F = p.fw, R = F.run; if (!R) return;
     if (R.champ) {
       const C = R.champ, log = C.log, total = (L, t) => L.reduce((a, r) => a + r.pts[t], 0), before = log.slice(0, -1), was = [0, 1, 2, 3].sort((a, b) => total(before, b) - total(before, a) || a - b);
-      const rows = Champ.table(C).map((t, i) => ({ t, name: t ? Champ.name(C, t).replace(/^THE /, '') : 'YOU', hue: t ? C.rivals[t - 1].hue : 0, pts: log.map(r => r.pts[t]), got: log.length ? log[log.length - 1].pts[t] : 0, total: total(log, t), moved: before.length ? was.indexOf(t) - i : 0 }));
+      const rows = Champ.table(C).map((t, i) => ({ t, name: Champ.short(C, t), hue: t ? C.rivals[t - 1].hue : 0, pts: log.map(r => r.pts[t]), got: log.length ? log[log.length - 1].pts[t] : 0, total: total(log, t), moved: before.length ? was.indexOf(t) - i : 0 }));
       rep.standings = { champ: true, rows, fought: log.length, of: Expedition.long(R) };
     } else {
       const past = (F.hall || []).filter(h => !h.adv), party = Fellow.party(p);
@@ -44,9 +44,9 @@ const Standings = (() => {
       // every stage walked so far
       for (let q = 0; q < S.of; q++) { const x = 24 + q * (720 / S.of), w = 720 / S.of - 6, l = S.stages[q], now = l && q === S.stages.length - 1; rectF(now ? pal[2] : pal[1], x, 192, w, 78); rectF(pal[0], x + 3, 195, w - 6, 72);
         T2('STAGE ' + (q + 1), x + w / 2, 201, pal[1], 1, pal, 'c'); if (l) { const O = OBJ[l.type] || { name: '' }; let n = O.name; while (textW(n, 1) > w - 10) n = n.slice(0, -1); T2(n, x + w / 2, 215, pal[1], 1, pal, 'c'); T2(String(l.score), x + w / 2, 231, pal[2], 2, pal, 'c'); T2(l.win ? 'WON' : 'LOST', x + w / 2, 254, l.win ? pal[2] : pal[1], 1, pal, 'c'); } else T2('?', x + w / 2, 225, pal[1], 3, pal, 'c'); }
-      T2('YOUR FELLOWSHIP', VW / 2, 282, pal[1], 1, pal, 'c');
+      T2(Champ.own(), VW / 2, 282, pal[1], 1, pal, 'c');
       const most = Math.max(1, S.warriors[0].score);
-      S.warriors.forEach((r, i) => { const y = 296 + i * 52; card(y, 48, i === 0); T2(ORDINAL_(i + 1), 42, y + 17, pal[2], 2, pal); warrior(KEEPPAL, r.cls, r.cos, 122, y + 4, 40, PCOL[r.i]); T2(cname(r.cls), 154, y + 17, pal[2], 2, pal);
+      S.warriors.forEach((r, i) => { const y = 296 + i * 52; card(y, 48, i === 0); T2(ORDINAL_(i + 1), 42, y + 17, pal[2], 2, pal); warrior(KEEPPAL, r.cls, r.cos, 122, y + 4, 40, PCOL[0]); T2(cname(r.cls), 154, y + 17, pal[2], 2, pal);
         rectF(pal[0], 360, y + 18, 240, 12); rectF(pal[2], 362, y + 20, Math.round(236 * grow * r.score / most), 8); T2(String(r.score), 728, y + 13, pal[2], 3, pal, 'r'); });
     }
   }

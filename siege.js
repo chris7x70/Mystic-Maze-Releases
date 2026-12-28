@@ -20,6 +20,7 @@ const Hour = {
 const SIEGE = {
   portals: 3, gates: 2, hp: [520, 1000], brood: [3, 2], every: [7, 21], first: [2, 1.5], guard: 190, bossHp: 3.8, clock: .32, stage: { hp: .62, brood: [2, 1], every: [11, 34], guard: .48, budget: 12, heal: .35 },   // health of a portal and of a gate, how many of their own may live, seconds between two, and a Guardian's health
   rest: 6, show: 9.5, burst: 6.5, grace: 5, floor: 60,        // seconds before the second act; the entrance, and when the lord steps out; time given for the last act, and the least there will be
+  lives: 3,   // each warrior, for the whole siege. A third fall is the last
   pay: { portal: 150, gate: 250, guard: 100, boss: 400, foe: 10 }, crowd: 22, spaced: 11, clear: 9, tries: 60
 };
 const ACTS = ['', 'THE INVASION', 'THE GUARDIANS', 'THE FINAL BREACH'];
@@ -91,6 +92,13 @@ const Siege = {
     if (left) announce(g ? 'ONE GATE LEFT!' : left === 1 ? 'ONE PORTAL LEFT!' : 'A PORTAL FALLS!', 2);
   },
 
+  // called by killPlayer(), after the way back has been set: how many lives are left
+  spent(p) {
+    const left = SIEGE.lives - p.stats.deaths, me = p === G.players[G.me || 0] || !p.ai;
+    if (left > 0) { if (me) announce(left === 1 ? 'LAST LIFE!' : left + ' LIVES LEFT', 2); return; }
+    p.out = true; p.outT = G.time; p.respawnT = 0; p.revived = 9; floatText(p.x, p.y - 20, 'NO LIVES LEFT', 2); if (me) announce('NO LIVES LEFT', 2.4);
+  },
+
   // ---------- every step ----------
   time: () => G.dur + G.bonusTime - G.time,
   tick(dt) {
@@ -129,7 +137,7 @@ const Siege = {
 
   // ---------- words ----------
   marks() { const S = G.siege; return S.rest ? S.spots.slice(SIEGE.portals) : S.act === 3 && !S.born ? [S.breach] : []; },
-  line() { const S = G.siege; return S.rest ? 'GATES OPEN IN ' + Math.ceil(S.rest) : S.act === 3 ? S.born ? 'DEFEAT ' + BOSSES[G.worldIdx].name : 'THE FINAL BREACH' : S.act === 2 ? 'BREAK THE TWO GATES' : 'BREAK THE PORTALS'; },
+  line() { const S = G.siege; return S.rest ? 'GATES OPEN IN ' + Math.ceil(S.rest) : S.act === 3 ? S.born ? 'DEFEAT ' + BOSSES[G.worldIdx].name : 'THE FINAL BREACH' : S.act === 2 ? 'BREAK THE TWO GATES' : 'BREAK THE PORTALS. ' + SIEGE.lives + ' LIVES EACH'; },
   tip() { const S = G.siege; return S.rest ? 'TAKE THE HOURGLASSES AND HEAL. TWO GATES OF GUARDIANS ARE COMING' : S.act === 3 ? S.born ? 'BRING THE LORD OF THIS WORLD DOWN BEFORE TIME RUNS OUT' : 'STAND BACK FROM THE BREACH' : S.act === 2 ? 'GUARDIANS KEEP COMING UNTIL BOTH GATES ARE BROKEN' : 'MONSTERS KEEP COMING UNTIL ALL THREE PORTALS ARE BROKEN. EACH GIVES TIME'; },
   failed: () => { const S = G.siege, n = Siege.left().length; return S.act === 3 ? 'SIEGE LOST: ' + BOSSES[G.worldIdx].name + ' STANDS' : 'SIEGE LOST: ' + n + (S.act === 2 ? n === 1 ? ' GATE STANDS' : ' GATES STAND' : n === 1 ? ' PORTAL STANDS' : ' PORTALS STAND'); }
 };

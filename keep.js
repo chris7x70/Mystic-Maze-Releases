@@ -51,7 +51,7 @@ function itemSide(g, under) {
 const emptySide = (s, y) => { plate(SX - 62, y + 60, 124, 100, s.stone, s.d); rectF(s.gold, SX - 40, y + 96, 80, 8); rectF(s.stone, SX - 44, y + 104, 88, 44); rectF(s.gold, SX - 7, y + 104, 14, 16); sideText(s, 'TREASURE AND TRADE', y + 184, s.dim, 2); };
 function partySide(s, y) {
   const p = hero(), F = p.fw; glow(SX, y + 80, 110, s.m, .4);
-  Fellow.party(p).forEach((c, i) => warrior(KEEPPAL, c, i ? 0 : p.cos, SX + [0, -74, 74][i], y + (i ? 56 : 24), i ? 56 : 80, PCOL[i]));
+  Fellow.party(p).forEach((c, i) => warrior(KEEPPAL, c, i ? 0 : p.cos, SX + [0, -74, 74][i], y + (i ? 56 : 24), i ? 56 : 80, PCOL[0]));
   sideText(s, F.name, y + 148, s.l, 2); sideText(s, 'RECRUITED ' + F.recruited.length + ' OF 15', y + 196, s.gold, 1); meter(s, F.recruited.length, 15, y + 222);
 }
 function trophySide(s, y) {
@@ -113,10 +113,11 @@ function foundPage() {
   const p = hero(), s = U.found || (U.found = { n: 0, c: [(p.cls + 2) % 16, (p.cls + 4) % 16] });
   const next = i => { do s.c[i] = (s.c[i] + 1) % 16; while (s.c[i] === p.cls || s.c[i] === s.c[1 - i]); sfx('menu'); };
   return { title: 'FOUND YOUR FELLOWSHIP', info: [cname(p.cls) + ' IS YOUR HERO FOR GOOD. COMPANIONS MAY CHANGE BETWEEN EXPEDITIONS.', 'SIX STAGES MAKE AN EXPEDITION. BRING COMPANIONS HOME TO RECRUIT THEM.'], rows: [
-    ['NAME: ' + FNAMES[s.n], 'PRESS A FOR ANOTHER', () => { s.n = (s.n + 1) % FNAMES.length; sfx('menu'); }],
+    ['NAME: ' + (s.own || FNAMES[s.n]), 'PRESS A FOR ANOTHER', () => { s.own = null; s.n = (s.n + 1) % FNAMES.length; sfx('menu'); }],
+    ['WRITE YOUR OWN NAME', 'ANY NAME YOU LIKE', () => Naming.open(s.own || FNAMES[s.n], n => { s.own = n; })],
     ['COMPANION: ' + cname(s.c[0]), CLASSES[s.c[0]].hint || '', () => next(0)],
     ['COMPANION: ' + cname(s.c[1]), CLASSES[s.c[1]].hint || '', () => next(1)],
-    ['SWEAR THE OATH', 'BEGIN THE CAMPAIGN', () => { Fellow.create(p, FNAMES[s.n], s.c); U.found = null; sfx('win'); openKeep(U.qSlot); }], backRow()] };
+    ['SWEAR THE OATH', 'BEGIN THE CAMPAIGN', () => { Fellow.create(p, s.own || FNAMES[s.n], s.c); U.found = null; sfx('win'); openKeep(U.qSlot); }], backRow()] };
 }
 function guildPage() {
   const p = hero(), F = p.fw, pick = i => { let c = F.comps[i]; do c = (c + 1) % 16; while (c === p.cls || c === F.comps[1 - i]); F.comps[i] = c; Fellow.entry(p, c); SaveManager.save(); sfx('menu'); };
@@ -198,7 +199,7 @@ function drawPartyHUD() {
     if (me) rectF(pal[1], x + 2, 1, 148, 28);
     T2(cname(p.cls), x + 6, 2, me ? 0 : 2, 2, pal);
     if (!p.alive) { T2(G.teams ? Teams.down(p) : 'FALLEN', x + 6, 18, me ? 0 : 1, 1, pal); return; }
-    rectF(pal[0], x + 6, 18, 138, 7); rectF(G.teams ? colOf(p) : PCOL[i], x + 7, 19, Math.max(1, Math.round(136 * p.hp / p.maxhp)), 5);
+    rectF(pal[0], x + 6, 18, 138, 7); rectF(colOf(p), x + 7, 19, Math.max(1, Math.round(136 * p.hp / p.maxhp)), 5);
     rectF(pal[0], x + 6, 26, 138, 3); rectF(pal[2], x + 7, 27, Math.round(136 * p.mana / 100), 1);
   });
   T2('ORDER', 620, 3, 1, 1, pal); T2(ORDERS[G.order], 620, 13, 2, 2, pal); orderPix(ORDERS[G.order], 706, 8, 2, (x, y, w, h) => rectF(pal[2], x, y, w, h));

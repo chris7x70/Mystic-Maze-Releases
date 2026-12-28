@@ -2,7 +2,7 @@
 // ===== Mystic Keep as a menu headquarters: no walking. Every place is a screen with its own illustrated, animated backdrop. =====
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
 const hqs = () => U.hq || (U.hq = { dest: null, hr: 0, hc: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
-const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.slot = null; U.screen = 'hq'; sfx('page'); };
+const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.slot = null; H.fresh = null; H.note = null; U.screen = 'hq'; sfx('page'); };
 const backHQ = () => { if (hqs().dest === 'blackmarket') { openHQ('merchant'); return; } if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);
@@ -89,8 +89,8 @@ function scrollMarks(s, x, y0, y1, f, vis, n) { if (f > 0) T2('^', x, y0, s.l, 2
 // left panel: the three party members as tabs, the chosen one on a stand, and what they wear
 function leftWarrior(s, p, H, c) {
   const party = partyOf(p), m = Fellow.entry(p, c); panel(12, 132, 204, 376, s);
-  party.forEach((pc, i) => { const x = 20 + i * 62, on = i === H.who; plate(x, 140, 58, 44, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, pc, i ? 0 : p.cos, x + 29, 144, 36, PCOL[i]); hit(x, 140, 58, 44, () => { H.who = i; sfx('menu'); }); });
-  glow(114, 236, 70, s.m, .4); rectF(s.stone, 70, 268, 88, 7); rectF(s.gold, 80, 265, 68, 3); warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 114, 190, 78, PCOL[H.who]);
+  party.forEach((pc, i) => { const x = 20 + i * 62, on = i === H.who; plate(x, 140, 58, 44, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, pc, i ? 0 : p.cos, x + 29, 144, 36, PCOL[0]); hit(x, 140, 58, 44, () => { H.who = i; sfx('menu'); }); });
+  glow(114, 236, 70, s.m, .4); rectF(s.stone, 70, 268, 88, 7); rectF(s.gold, 80, 265, 68, 3); warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 114, 190, 78, PCOL[0]);
   T2(cname(c), 114, 282, s.l, fitK(cname(c), 190, 2), s.pal, 'c'); T2('LEVEL ' + m.level + '   ' + Fellow.maxhp(p, c) / 20 + ' HEARTS', 114, 302, s.gold, 1, s.pal, 'c');
   SLOTS.forEach((slot, i) => { const g = gearById(m.gear[slot]), x = 18 + (i % 2) * 97, y = 318 + (i >> 1) * 47, on = H.dest === 'armory' && H.slot === slot; plate(x, y, 94, 44, on ? s.l : g ? Equip.rarity(g).c : s.stone, on ? s.red : s.lo); gearIcon(s, slot, x + 18, y + 22, g ? Equip.rarity(g).c : s.stone, .62);
     T2(slot.toUpperCase(), x + 36, y + 9, g ? s.l : s.dim, 1, s.pal); T2(g ? Equip.rarity(g).n : 'EMPTY', x + 36, y + 25, g ? Equip.rarity(g).c : s.dim, 1, s.pal); hit(x, y, 94, 44, () => { if (H.dest !== 'armory') openHQ('armory'); H.slot = slot; H.c.armory = 0; sfx('menu'); }); });
@@ -129,7 +129,7 @@ const vaultOf = F => F.inv.map((id, i) => ({ i, g: gearById(id) })).filter(o => 
 // the places behind the tiles, in the order shown; each comes back here
 const TILES = [['fellowship', 'FELLOWSHIP'], ['armory', 'ARMORY'], ['merchant', 'MERCHANT'], ['training', 'TRAINING'], ['vault', 'VAULT'], ['hall', 'RECORDS'], ['bestiary', 'BESTIARY'], ['mystics', 'COLLECTION']];
 function openDest(id) { if (id === 'mystics') return openMystics('keep'); openHQ(id); }
-function embark() { const p = hero(); if (hqs().gb || LAN.quest) Expedition.begin(p); else Champ.begin(p); openRoad(); }
+function embark() { Champ.begin(hero()); openRoad(); }
 function sparring() { const p = hero(); QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }
 function nextCostume(p) { const ok = Experience.unlockedCostumes(p); let c = p.cos; for (let k = 0; k < 4; k++) { c = (c + 1) % 4; if (ok[c]) break; } if (c !== p.cos) { p.cos = c; SaveManager.save(); sfx('menu'); } else sfx('denied'); }
 function removeWarrior() { const H = hqs(); if (!H.del) { H.del = 1; sfx('menu'); return; } H.del = 0; Characters.remove(U.qSlot); U.screen = 'quest'; sfx('hurt'); }
@@ -163,7 +163,7 @@ function drawKeep() {
   rectF(s.stone, 34, 208, 218, 10); rectF(s.d, 35, 209, 216, 8); rectF(s.gold, 35, 209, isFinite(need) ? Math.round(216 * Math.min(1, p.xp / need)) : 216, 8);
   T2((isFinite(need) ? 'XP ' + p.xp + ' / ' + need : 'XP MAX') + '   ' + Fellow.maxhp(p, p.cls) / 20 + ' HEARTS' + (p.sp ? '   ' + p.sp + ' SKILL POINTS' : ''), 143, 223, s.dim, 1, s.pal, 'c');
   T2(F.name, 143, 238, s.l, fitK(F.name, 244, 2), s.pal, 'c');
-  party.forEach((cl, i) => { const x = 20 + i * 84; plate(x, 254, 78, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 22, 260, 36, PCOL[i]); T2('LV ' + Fellow.entry(p, cl).level, x + 58, 274, s.gold, 1, s.pal, 'c'); hit(x, 254, 78, 48, () => { H.f.slot = i; openHQ('fellowship'); }); });
+  party.forEach((cl, i) => { const x = 20 + i * 84; plate(x, 254, 78, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 22, 260, 36, PCOL[0]); T2('LV ' + Fellow.entry(p, cl).level, x + 58, 274, s.gold, 1, s.pal, 'c'); hit(x, 254, 78, 48, () => { H.f.slot = i; openHQ('fellowship'); }); });
   // the journey
   panel(282, 44, 474, 264, s); T2('YOUR JOURNEY', 519, 52, s.gold, 2, s.pal, 'c'); T2('EXPEDITION ' + F.exp + ': ' + rankOf(F.exp), 519, 72, s.l, 1, s.pal, 'c');
   journeyFacts(p).forEach(([k, v], i) => { const x = 294 + (i % 2) * 230, y = 86 + Math.floor(i / 2) * 27; plate(x, y, 224, 24, s.bg, s.lo); T2(k, x + 8, y + 8, s.dim, 1, s.pal); T2(String(v), x + 216, y + 5, s.l, 2, s.pal, 'r'); });
@@ -174,20 +174,20 @@ function drawKeep() {
   F.hall.slice(0, 8).forEach((h, i) => { const x = 294 + i * 56.5; plate(x, 272, 52, 30, h.win ? s.gold : s.stone, h.win ? s.red : s.lo); T2(h.win ? 'WON' : 'LOST', x + 26, 277, h.win ? s.l : s.dim, 1, s.pal, 'c'); T2(h.stages + '/' + (h.of || 8), x + 26, 289, s.l, 1, s.pal, 'c'); });
   hit(282, 44, 474, 264, () => openHQ('hall'));
   // set out
-  const classic = !!(H.gb || LAN.quest), on = r === 0;
+  const on = r === 0;
   button(12, 316, 744, 70, s, on, ''); T2('EMBARK', 384, 324, s.l, 5, s.pal, 'c');
-  T2((LAN.quest ? '' : '<  ') + (classic ? 'CLASSIC: ONE LOSS ENDS IT' : 'CHAMPIONSHIP: FOUR FELLOWSHIPS') + (LAN.quest ? '' : '  >') + '     FOES ' + (10 * (F.exp - 1)) + '% TOUGHER', 384, 368, on ? s.l : s.dim, 1, s.pal, 'c');
-  hit(12, 316, 744, 46, () => { H.hr = 0; embark(); }); hit(12, 362, 744, 24, () => { H.gb = H.gb ? 0 : 1; H.hr = 0; sfx('menu'); });
+  T2('FOUR FELLOWSHIPS, SIX TRIALS, ONE CHAMPION     FOES ' + (10 * (F.exp - 1)) + '% TOUGHER', 384, 368, on ? s.l : s.dim, 1, s.pal, 'c');
+  hit(12, 316, 744, 46, () => { H.hr = 0; embark(); }); hit(12, 362, 744, 24, () => { H.hr = 0; embark(); });
   const points = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0);
   R.slice(1).forEach((row, j) => row.forEach((b, i) => { const sel = r === j + 1 && c === i; button(b.x, b.y, b.w, b.h, s, sel, b.n, '', fitK(b.n, b.w - 14, 2)); if (b.id === 'training' && points) { plate(b.x + b.w - 28, b.y + 7, 24, 24, s.l, s.red); T2(String(points), b.x + b.w - 16, b.y + 16, s.l, 1, s.pal, 'c'); } hit(b.x, b.y, b.w, b.h, () => { H.hr = j + 1; H.hc = i; b.go(); }); }));
-  hints(r === 0 ? 'A: EMBARK   LEFT/RIGHT: KIND   B: BACK' : at.id === 'spar' ? 'A: FIGHT   X: ANOTHER WORLD   B: BACK' : 'A: OPEN   B: BACK', s, 522);
+  hints(r === 0 ? 'A: EMBARK   B: BACK' : at.id === 'spar' ? 'A: FIGHT   X: ANOTHER WORLD   B: BACK' : 'A: OPEN   B: BACK', s, 522);
 }
 function updateKeep() {
   const H = hqs(); if (!hero() || !hero().fw) { U.screen = 'quest'; return; }
   const [R, r, c, at] = hubAt(), v = menuNav(), h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0);
   if (Input.pressed('block') || Input.pressed('select')) { H.del = 0; U.screen = 'quest'; sfx('menu'); return; }
   if (v) { const nr = (r + v + R.length) % R.length, mid = r === 0 ? (H.mx || 100) : at.x + at.w / 2; if (r) H.mx = mid; H.hr = nr; let best = 0; R[nr].forEach((b, i) => { if (Math.abs(b.x + b.w / 2 - mid) < Math.abs(R[nr][best].x + R[nr][best].w / 2 - mid)) best = i; }); H.hc = best; H.del = 0; sfx('menu'); return; }
-  if (h) { if (r === 0) { if (!LAN.quest) { H.gb = H.gb ? 0 : 1; sfx('menu'); } } else { H.hc = (c + h + R[r].length) % R[r].length; H.del = 0; sfx('menu'); } return; }
+  if (h) { if (r) { H.hc = (c + h + R[r].length) % R[r].length; H.del = 0; sfx('menu'); } return; }
   if (at.id === 'spar' && Input.pressed('swap')) { U.world = (U.world + 1) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); return; }
   if (Input.pressed('attack') || Input.pressed('start')) at.go();
 }
@@ -199,6 +199,7 @@ HQD.fellowship = {
   scene: 'fellowship', title: 'FELLOWSHIP',
   up(H, p, F, n, lr, A) {
     const f = H.f;
+    if (Input.pressed('swap')) return renameFellowship(p);
     if (f.zone === 'cards') { if (lr) { f.slot = (f.slot + lr + 3) % 3; sfx('menu'); } if (n > 0) { f.zone = 'grid'; f.g = [p.cls, F.comps[0], F.comps[1]][f.slot]; sfx('menu'); } if (A) { f.zone = 'grid'; f.g = [p.cls, F.comps[0], F.comps[1]][f.slot]; sfx('ok'); } }
     else { if (lr) { f.g = (f.g + lr + 16) % 16; sfx('menu'); } if (n) { if (n < 0 && f.g < 8) { f.zone = 'cards'; sfx('menu'); } else f.g = (f.g + n * 8 + 16) % 16, sfx('menu'); } if (A) HQD.fellowship.assign(H, p, F, f.g); }
   },
@@ -209,11 +210,11 @@ HQD.fellowship = {
   draw(s, p, F, H) {
     const f = H.f, party = [p.cls, F.comps[0], F.comps[1]], focus = f.zone === 'grid' ? f.g : party[f.slot];
     for (let i = 0; i < 3; i++) { const x = 16 + i * 166, on = f.slot === i, cl = party[i], m = Fellow.entry(p, cl); panel(x, 132, 160, 172, s); if (on) { ctx.globalAlpha = .2 + .1 * Math.sin(U.menuT * 5); plate(x - 3, 129, 166, 178, s.gold); ctx.globalAlpha = 1; plate(x, 132, 160, 172, s.l); plate(x + 5, 137, 150, 162, s.stone, s.bg); }
-      glow(x + 80, 200, 56, s.m, .4); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 80, 142, 88, PCOL[i]); T2(cname(cl), x + 80, 238, s.l, fitK(cname(cl), 146, 2), s.pal, 'c'); T2('LEVEL ' + m.level, x + 80, 258, s.gold, 1, s.pal, 'c');
+      glow(x + 80, 200, 56, s.m, .4); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 80, 142, 88, PCOL[0]); T2(cname(cl), x + 80, 238, s.l, fitK(cname(cl), 146, 2), s.pal, 'c'); T2('LEVEL ' + m.level, x + 80, 258, s.gold, 1, s.pal, 'c');
       plate(x + 30, 274, 100, 20, i ? s.stone : s.gold, i ? s.d : s.red); T2(i ? 'COMPANION' : 'LEADER', x + 80, 278, s.l, 1, s.pal, 'c'); hit(x, 132, 160, 172, () => { f.slot = i; f.zone = 'cards'; sfx('menu'); }); }
     panel(16, 312, 492, 196, s); T2('EVERY WARRIOR   ' + F.recruited.length + ' OF 15 RECRUITED', 262, 320, s.gold, 1, s.pal, 'c');
     for (let c = 0; c < 16; c++) { const x = 24 + (c % 8) * 60, y = 336 + Math.floor(c / 8) * 84, inP = party.includes(c), rec = F.recruited.includes(c) || c === p.cls, sel = f.zone === 'grid' && f.g === c;
-      plate(x, y, 56, 78, sel ? s.l : inP ? s.gold : s.stone, sel ? s.red : s.lo); if (!rec) ctx.globalAlpha = .5; warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, x + 28, y + 6, 44, inP ? PCOL[party.indexOf(c)] : undefined); ctx.globalAlpha = 1;
+      plate(x, y, 56, 78, sel ? s.l : inP ? s.gold : s.stone, sel ? s.red : s.lo); if (!rec) ctx.globalAlpha = .5; warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, x + 28, y + 6, 44, inP ? PCOL[0] : undefined); ctx.globalAlpha = 1;
       T2('LV ' + (F.roster[c] ? F.roster[c].level : 1), x + 28, y + 54, s.l, 1, s.pal, 'c'); T2(c === p.cls ? 'HERO' : inP ? 'IN PARTY' : rec ? 'RECRUITED' : 'NOT YET', x + 28, y + 66, inP || rec ? s.gold : s.dim, 1, s.pal, 'c');
       hit(x, y, 56, 78, () => { f.g = c; f.zone = 'grid'; if (f.slot > 0) HQD.fellowship.assign(H, p, F, c); else sfx('menu'); }); }
     panel(516, 132, 240, 376, s); const m = Fellow.entry(p, focus), b = Fellow.bonus(p, focus), g = GOALS[focus], have = Math.min(m[g[2]], g[3]);
@@ -225,42 +226,79 @@ HQD.fellowship = {
     rectF(s.stone, 536, 380, 200, 12); rectF(s.d, 538, 382, 196, 8); rectF(s.gold, 538, 382, Math.round(196 * have / g[3]), 8); T2(m.goal ? 'COMPLETE' : have + ' OF ' + g[3], 636, 398, s.l, 1, s.pal, 'c');
     T2('REWARD', 636, 424, s.dim, 1, s.pal, 'c'); T2(g[4], 636, 438, s.gold, fitK(g[4], 216, 2), s.pal, 'c');
     const sl = f.zone === 'grid' && f.slot > 0 ? 'A: PUT ' + cname(focus).slice(0, 10) + ' IN SLOT ' + f.slot : f.zone === 'grid' ? 'THE HERO NEVER CHANGES' : 'A: PICK A WARRIOR'; T2(sl, 636, 480, s.dim, 1, s.pal, 'c');
-    return 'ARROWS: MOVE   A: CHOOSE   B: BACK';
+    plate(150, 108, 468, 19, s.gold, s.d); T2('X: RENAME YOUR FELLOWSHIP', 384, 114, s.gold, 1, s.pal, 'c'); hit(150, 108, 468, 19, () => renameFellowship(p));
+    return 'ARROWS: MOVE   A: CHOOSE   X: RENAME   B: BACK';
   }
 };
+const renameFellowship = p => Naming.open(p.fw.name, n => { p.fw.name = n; SaveManager.save(); });
 // ARMORY: eight places; choose one to see what fits there
 HQD.armory = {
   scene: 'armory', title: 'ARMORY',
   items(H, p, c) {
-    const m = Fellow.entry(p, c), all = vaultOf(p.fw).filter(o => Fellow.fits(o.g, c)); if (!H.slot) return SLOTS.map(slot => ({ t: 'slot', slot, g: gearById(m.gear[slot]), n: all.filter(o => o.g.slot === slot).length }));
+    const m = Fellow.entry(p, c), all = vaultOf(p.fw).filter(o => Fellow.fits(o.g, c));
+    if (H.slot === 'quick') return OUTFITS.map(([id, name, say]) => ({ t: 'outfit', id, name, say, n: Outfit.changes(p, c, id).length })).concat([{ t: 'back' }]);
+    if (!H.slot) return [{ t: 'quick' }].concat(SLOTS.map(slot => ({ t: 'slot', slot, g: gearById(m.gear[slot]), n: all.filter(o => o.g.slot === slot).length })));
     const w = gearById(m.gear[H.slot]); return (w ? [{ t: 'worn', slot: H.slot, g: w }] : []).concat(all.filter(o => o.g.slot === H.slot).map(o => ({ t: 'inv', i: o.i, g: o.g })), [{ t: 'back' }]);
   },
   act(H, p, c, it) {
     if (!it) return; if (it.t === 'slot') { H.slot = it.slot; H.c.armory = 0; sfx('menu'); return; } if (it.t === 'back') { HQD.armory.out(H); return; }
+    if (it.t === 'quick') { H.slot = 'quick'; H.c.armory = 0; sfx('menu'); return; }
+    if (it.t === 'outfit') { sfx(Outfit.apply(p, c, it.id) ? 'equip' : 'denied'); return; }
     if (it.t === 'worn') { Fellow.unequip(p, c, it.slot); sfx('menu'); } else { Fellow.equip(p, c, it.i); H.c.armory = 0; sfx('equip'); }
   },
-  out(H) { H.c.armory = Math.max(0, SLOTS.indexOf(H.slot)); H.slot = null; sfx('menu'); },
+  out(H) { H.c.armory = H.slot === 'quick' ? 0 : SLOTS.indexOf(H.slot) + 1; H.slot = null; sfx('menu'); },
   up(H, p, F, n, lr, A) { const c = partyOf(p)[H.who], it = HQD.armory.items(H, p, c), at = H.c.armory; shopNav(H, 'armory', it.length, n, lr); if (lr && !H.slot) H.c.armory = at; if (A) HQD.armory.act(H, p, c, it[Math.min(H.c.armory || 0, it.length - 1)]); },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], items = HQD.armory.items(H, p, c); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'armory', items, (it, x, y, w, h, sel) => it.t === 'back' ? lrow(s, x, y, w, h, sel, 'ALL EIGHT PLACES', items.length === 1 ? 'NOTHING IN THE VAULT FITS HERE' : 'GO BACK') : it.t === 'slot' ? (it.g ? gearRow(s, x, y, w, h, sel, it.g, it.slot.toUpperCase() + (it.n ? '  ' + it.n + ' MORE IN THE VAULT' : '')) : lrow(s, x, y, w, h, sel, it.slot.toUpperCase(), it.n ? it.n + ' IN THE VAULT' : 'EMPTY')) : gearRow(s, x, y, w, h, sel, it.g, it.t === 'worn' ? 'WORN NOW' : undefined), '', () => HQD.armory.act(H, p, c, items[H.c.armory || 0]));
+    const cur = listPanel(s, H, 'armory', items, (it, x, y, w, h, sel) => it.t === 'quick' ? lrow(s, x, y, w, h, sel, 'QUICK EQUIP', 'BEST GEAR IN ONE PRESS') : it.t === 'outfit' ? lrow(s, x, y, w, h, sel, it.name, it.n ? it.say : 'ALREADY WORN', it.n ? String(it.n) : 'OK') : it.t === 'back' ? lrow(s, x, y, w, h, sel, 'ALL EIGHT PLACES', items.length === 1 ? 'NOTHING IN THE VAULT FITS HERE' : 'GO BACK') : it.t === 'slot' ? (it.g ? gearRow(s, x, y, w, h, sel, it.g, it.slot.toUpperCase() + (it.n ? '  ' + it.n + ' MORE IN THE VAULT' : '')) : lrow(s, x, y, w, h, sel, it.slot.toUpperCase(), it.n ? it.n + ' IN THE VAULT' : 'EMPTY')) : gearRow(s, x, y, w, h, sel, it.g, it.t === 'worn' ? 'WORN NOW' : undefined), '', () => HQD.armory.act(H, p, c, items[H.c.armory || 0]));
     panel(532, 132, 224, 376, s); const it = items[cur];
-    if (it && it.g) itemCard(s, it.g, p, c, it.t !== 'inv'); else if (it) { T2(it.t === 'slot' ? it.slot.toUpperCase() : 'ARMORY', 644, 250, s.dim, 2, s.pal, 'c'); T2(it.t === 'slot' ? 'NOTHING WORN HERE' : '', 644, 274, s.dim, 1, s.pal, 'c'); }
-    if (it) actBtn(s, 544, 454, 200, 46, it.t === 'inv' ? 'EQUIP' : it.t === 'worn' ? 'TAKE OFF' : it.t === 'back' ? 'BACK' : 'CHOOSE', true, () => HQD.armory.act(H, p, c, it));
+    if (it && it.g) itemCard(s, it.g, p, c, it.t !== 'inv');
+    else if (it && it.t === 'outfit') outfitCard(s, p, c, it);
+    else if (it) { T2(it.t === 'slot' ? it.slot.toUpperCase() : 'ARMORY', 644, 250, s.dim, 2, s.pal, 'c'); T2(it.t === 'slot' ? 'NOTHING WORN HERE' : it.t === 'quick' ? 'ATTACK, DEFENSE, MAGIC' : '', 644, 274, s.dim, 1, s.pal, 'c'); if (it.t === 'quick') T2('SPEED OR BALANCED', 644, 288, s.dim, 1, s.pal, 'c'); }
+    if (it) actBtn(s, 544, 454, 200, 46, it.t === 'inv' ? 'EQUIP' : it.t === 'worn' ? 'TAKE OFF' : it.t === 'back' ? 'BACK' : it.t === 'outfit' ? 'EQUIP ALL' : 'CHOOSE', !(it.t === 'outfit' && !it.n), () => HQD.armory.act(H, p, c, it));
     return H.slot ? 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: DO IT   B: ALL PLACES' : 'UP/DOWN: PLACE   LEFT/RIGHT: WARRIOR   A: CHOOSE   B: BACK';
   }
 };
+// what one press of a quick outfit would do
+function outfitCard(s, p, c, it) {
+  const m = Fellow.entry(p, c), L = Outfit.changes(p, c, it.id), X = 542; let y = 146;
+  T2(it.name, 644, y, s.gold, fitK(it.name, 200, 2), s.pal, 'c'); y += 30;
+  if (!L.length) { T2('YOU ARE WEARING THE BEST', 644, y + 40, s.l, 1, s.pal, 'c'); T2('YOUR VAULT CAN OFFER', 644, y + 54, s.l, 1, s.pal, 'c'); return; }
+  for (const g of L) { rectF(Equip.rarity(g).c, X, y, 4, 18); T2(g.name, X + 10, y, s.l, fitK(g.name, 190, 1), s.pal); T2(g.slot.toUpperCase(), X + 10, y + 10, s.dim, 1, s.pal); y += 23; }
+  const was = m.gear, base = Fellow.bonus(p, c); m.gear = Object.assign({}, was); for (const g of L) m.gear[g.slot] = g.id; const after = Fellow.bonus(p, c); m.gear = was;
+  rectF(s.stone, X, y + 2, 204, 1); y += 8;
+  KEYS.filter(([k]) => Math.abs(after[k] - base[k]) > 1e-9).slice(0, Math.floor((446 - y) / 12)).forEach(([k, n]) => { T2(n, X, y, s.dim, 1, s.pal); T2(fval(k, base[k]) + ' > ' + fval(k, after[k]), X + 204, y, after[k] > base[k] ? s.gold : s.l, 1, s.pal, 'r'); y += 12; });
+}
+// just bought: put it on someone at once, without a walk to the armory
+function wearNew(H, p) {
+  const g = gearById(H.fresh), i = p.fw.inv.lastIndexOf(H.fresh), c = partyOf(p)[H.who];
+  if (i >= 0 && Fellow.equip(p, c, i)) { H.fresh = null; H.note = { t: cname(c) + ' PUTS IT ON', at: performance.now() }; sfx('equip'); } else sfx('denied');
+}
+function boughtNew(H, p, id) {
+  const g = gearById(id), party = partyOf(p); H.fresh = id; H.note = null;
+  if (!Fellow.fits(g, party[H.who])) { const k = party.findIndex(c => Fellow.fits(g, c)); if (k >= 0) H.who = k; else { H.fresh = null; H.note = { t: 'KEPT IN THE ARMORY', at: performance.now() }; } }
+}
+function freshCard(s, H, p, c) {
+  const g = gearById(H.fresh), fits = Fellow.fits(g, c); itemCard(s, g, p, c);
+  actBtn(s, 544, 454, 200, 46, fits ? 'EQUIP ON ' + cname(c) : 'NOT FOR THE ' + cname(c), fits, () => wearNew(H, p));
+  plate(228, 110, 292, 17, s.gold, s.d); T2('BOUGHT! PICK WHO WEARS IT', 374, 115, s.gold, 1, s.pal, 'c');
+}
+const shopNote = (s, H) => { if (H.note && performance.now() - H.note.at < 2000) { plate(228, 110, 292, 17, s.gold, s.d); T2(H.note.t, 374, 115, s.gold, 1, s.pal, 'c'); } };
+// while something new waits for a wearer: left and right pick, A puts it on, up or down leaves it in the vault
+function freshKeys(H, p, n, lr, A) {
+  if (!H.fresh) return false; if (lr) { H.who = (H.who + lr + 3) % 3; sfx('menu'); } else if (A) wearNew(H, p); else if (n) { H.fresh = null; return false; } return true;
+}
 // MERCHANT: shelves change after every expedition
 HQD.merchant = {
   scene: 'merchant', title: 'MERCHANT',
   items(p) { return [null].concat(Fellow.stock(p)); },
-  act(H, p, c, g) { if (!g) { openHQ('blackmarket'); return; } sfx(Fellow.buy(p, g.id) ? 'buy' : 'denied'); },
-  up(H, p, F, n, lr, A) { const st = HQD.merchant.items(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
+  act(H, p, c, g) { if (!g) { openHQ('blackmarket'); return; } if (Fellow.buy(p, g.id)) { sfx('buy'); boughtNew(H, p, g.id); } else sfx('denied'); },
+  up(H, p, F, n, lr, A) { if (freshKeys(H, p, n, lr, A)) return; const st = HQD.merchant.items(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], st = HQD.merchant.items(p); leftWarrior(s, p, H, c);
     const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => g ? gearRow(s, x, y, w, h, sel, g, undefined, String(g.price)) : lrow(s, x, y, w, h, sel, 'BLACK MARKET', 'EXCLUSIVE GEAR AND SET PIECES'), '', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
-    panel(532, 132, 224, 376, s); const g = st[cur];
-    if (g) { itemCard(s, g, p, c); const own = F.inv.filter(i => i === g.id).length, can = F.bank >= g.price; if (own) T2('YOU OWN ' + own, 644, 443, s.dim, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, can ? 'BUY ' + g.price : 'NEED ' + (g.price - F.bank) + ' MORE', can, () => HQD.merchant.act(H, p, c, g)); }
+    panel(532, 132, 224, 376, s); const g = st[cur]; shopNote(s, H);
+    if (H.fresh) freshCard(s, H, p, c); else if (g) { itemCard(s, g, p, c); const own = F.inv.filter(i => i === g.id).length, can = F.bank >= g.price; if (own) T2('YOU OWN ' + own, 644, 443, s.dim, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, can ? 'BUY ' + g.price : 'NEED ' + (g.price - F.bank) + ' MORE', can, () => HQD.merchant.act(H, p, c, g)); }
     else { T2('BLACK MARKET', 644, 220, s.gold, 2, s.pal, 'c'); T2('NEW STOCK AFTER A WIN', 644, 258, s.l, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, 'ENTER', true, () => openHQ('blackmarket')); }
     return 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: CHOOSE   B: BACK';
   }
@@ -268,14 +306,14 @@ HQD.merchant = {
 // A distinct shop, using the same equipment card and party comparison as the merchant.
 HQD.blackmarket = {
   scene: 'blackmarket', title: 'BLACK MARKET',
-  act(H, p, row) { if (!row) return; const key = row.id; if (row.sold || p.fw.bank < row.g.price) { H.marketConfirm = null; sfx('denied'); return; } if (H.marketConfirm !== key) { H.marketConfirm = key; sfx('menu'); return; } H.marketConfirm = null; sfx(BlackMarket.buy(p, key) ? 'buy' : 'denied'); },
-  up(H, p, F, n, lr, A) { const rows = BlackMarket.stock(p); if (n || lr) H.marketConfirm = null; shopNav(H, 'blackmarket', rows.length, n, lr); if (A) HQD.blackmarket.act(H, p, rows[Math.min(H.c.blackmarket || 0, rows.length - 1)]); },
+  act(H, p, row) { if (!row) return; const key = row.id; if (row.sold || p.fw.bank < row.g.price) { H.marketConfirm = null; sfx('denied'); return; } if (H.marketConfirm !== key) { H.marketConfirm = key; sfx('menu'); return; } H.marketConfirm = null; if (BlackMarket.buy(p, key)) { sfx('buy'); boughtNew(H, p, row.g.id); } else sfx('denied'); },
+  up(H, p, F, n, lr, A) { if (freshKeys(H, p, n, lr, A)) return; const rows = BlackMarket.stock(p); if (n || lr) H.marketConfirm = null; shopNav(H, 'blackmarket', rows.length, n, lr); if (A) HQD.blackmarket.act(H, p, rows[Math.min(H.c.blackmarket || 0, rows.length - 1)]); },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], rows = BlackMarket.stock(p); leftWarrior(s, p, H, c);
     plate(196, 108, 376, 19, s.gold, s.d); T2('EXCLUSIVES ' + BlackMarket.count(p) + ' OF ' + MARKET_NAMED.length + '   NEW STOCK AFTER A WIN', 384, 114, s.gold, 1, s.pal, 'c');
     const cur = listPanel(s, H, 'blackmarket', rows, (row, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, row.g, row.sold ? 'SOLD OUT' : row.kind.toUpperCase() + ' / ' + row.g.slot.toUpperCase(), row.sold ? '-' : String(row.g.price)), 'WIN YOUR FIRST EXPEDITION TO OPEN THE BLACK MARKET.', () => HQD.blackmarket.act(H, p, rows[H.c.blackmarket || 0]));
-    panel(532, 132, 224, 376, s); const row = rows[cur];
-    if (row) { itemCard(s, row.g, p, c); const can = !row.sold && F.bank >= row.g.price, armed = H.marketConfirm === row.id; actBtn(s, 544, 454, 200, 46, row.sold ? 'SOLD OUT' : !can ? 'NEED ' + (row.g.price - F.bank) + ' MORE' : armed ? 'CONFIRM ' + row.g.price : 'BUY ' + row.g.price, can, () => HQD.blackmarket.act(H, p, row)); }
+    panel(532, 132, 224, 376, s); const row = rows[cur]; shopNote(s, H);
+    if (H.fresh) freshCard(s, H, p, c); else if (row) { itemCard(s, row.g, p, c); const can = !row.sold && F.bank >= row.g.price, armed = H.marketConfirm === row.id; actBtn(s, 544, 454, 200, 46, row.sold ? 'SOLD OUT' : !can ? 'NEED ' + (row.g.price - F.bank) + ' MORE' : armed ? 'CONFIRM ' + row.g.price : 'BUY ' + row.g.price, can, () => HQD.blackmarket.act(H, p, row)); }
     else { T2('LOCKED', 644, 240, s.gold, 2, s.pal, 'c'); T2('COMPLETE AN EXPEDITION', 644, 265, s.l, 1, s.pal, 'c'); T2('THEN RETURN HERE', 644, 281, s.dim, 1, s.pal, 'c'); }
     return 'UP/DOWN: ITEM   L/R: WARRIOR   A: BUY   B: BACK';
   }
@@ -418,13 +456,14 @@ function drawHQ() {
 function updateHQ() {
   const H = hqs(), p = hero(); if (!p || !p.fw) { U.screen = 'quest'; return; } const F = p.fw, D = HQD[H.dest];   // no campaign to stand in: back to the list
   if ((Input.pressed('block') || Input.pressed('select')) && H.dest === 'report') return;
+  if ((Input.pressed('block') || Input.pressed('select')) && H.fresh) { H.fresh = null; sfx('menu'); return; }
   if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'quest'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else if (H.dest === 'armory' && H.slot) HQD.armory.out(H); else backHQ(); return; }
   const n = menuNav(), lr = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), A = Input.pressed('attack') || Input.pressed('start');
   D.up(H, p, F, n, lr, A);
 }
 
 // ---------- the road between stages, and the report after each stage ----------
-const openRoad = () => { const H = hqs(); H.dest = 'road'; H.rb = 0; U.abandon = 0; U.screen = 'hq'; sfx('page'); };
+const openRoad = () => { if (hero() && hero().fw) Champ.join(hero()); const H = hqs(); H.dest = 'road'; H.rb = 0; U.abandon = 0; U.screen = 'hq'; sfx('page'); };
 const openReport = () => { const H = hqs(); H.dest = 'report'; U.screen = 'hq'; sfx('page'); };
 HQD.road = {
   scene: 'gate',
@@ -440,7 +479,7 @@ HQD.road = {
     T2(O.name === fam.name ? fam.name : fam.name + ': ' + O.name, 192, 212, s.l, 2, s.pal, 'c'); wrap(O.tip + (S.type === 'treasure' ? '. BANK ' + Expedition.aim('treasure', R.stage, F.exp) + ' IN 5 MINUTES' : S.type === 'relic' ? '. FIRST PLACE EARNS MORE GOLD, MORE EXPERIENCE AND A PRIZE' : ''), 336).slice(0, 4).forEach((l, i) => T2(l, 192, 238 + i * 16, s.dim, 1, s.pal, 'c'));
     if (S.mods.length) { plate(40, 306, 304, 24, s.gold, s.red); T2('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 192, 312, s.l, fitK('CURSE: ' + S.mods.map(m => CURSES[m]).join(', '), 290, 1), s.pal, 'c'); }
     panel(380, 170, 376, 170, s);
-    party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[i]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');
+    party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[0]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');
       rectF(s.d, 446, y + 28, 288, 12); rectF(hp > .3 ? s.gold : s.l, 448, y + 30, Math.round(284 * Math.max(0, hp)), 8); T2(Math.round(hp * 100) + '%', 740, y + 18, s.dim, 1, s.pal, 'r'); });
     panel(12, 348, 744, 58, s); { const line = 'TOTAL SCORE ' + R.score + (typeof Standings !== 'undefined' ? '   -   ' + Standings.place(R) : ''); T2(line, 384, 354, s.gold, fitK(line, 724, 3), s.pal, 'c'); } T2('CARRIED  ' + R.gold + ' GOLD   ' + R.loot.length + ' ITEMS   KILLS ' + R.kills, 384, 376, s.l, 1, s.pal, 'c'); T2('LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD, AND ALL EXPERIENCE', 384, 392, s.dim, 1, s.pal, 'c');
     const bs = [['BEGIN THE STAGE', 12, 494], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 514, 242]], acts = HQD.road.acts(p);
@@ -464,11 +503,11 @@ HQD.report = {
     if (r.page) { Standings.draw(s, pal, r, U.menuT - r.at); return onward('CONTINUE'); }
     Verdict.back(kind, t); Verdict.word({ kind, word }, t, 14, 9);
     Verdict.line(WORLDS[r.world].name + (ch ? (r.type === 'toc' ? '  -  ' + (r.place === 1 ? 'YOUR WARRIOR STOOD LAST' : 'YOUR WARRIOR FELL') : '  -  ' + (ch.mine ? '+' + ch.mine : 'NO') + ' POINTS') : r.win ? r.done ? '' : '  -  STAGE CLEARED' : '  -  ' + (G.why || 'STAGE LOST')), VW / 2, 90, 720, 2, 2, pal, 'c');
-    partyOf(p).forEach((cl, i) => Verdict.warrior({ cls: cl, cos: i ? 0 : p.cos, id: i, col: PCOL[i] }, VW / 2 + (i === 1 ? -130 : i === 2 ? 130 : 0), i ? 140 : 128, i ? 56 : 72, kind, t + i * .7, !i && kind === 'win'));
+    partyOf(p).forEach((cl, i) => Verdict.warrior({ cls: cl, cos: i ? 0 : p.cos, id: i, col: PCOL[0] }, VW / 2 + (i === 1 ? -130 : i === 2 ? 130 : 0), i ? 140 : 128, i ? 56 : 72, kind, t + i * .7, !i && kind === 'win'));
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; rectF(pal[1], x, 218, 168, 58); rectF(pal[0], x + 3, 221, 162, 52); T2(k, x + 84, 225, 1, 1, pal, 'c'); T2(String(v), x + 84, 243, 2, 3, pal, 'c'); });
     const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS', w.join(', ')]); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST', r.goals.join(', ')]);
     if (ch && ch.tie) L.push(['TIED!', 'THE TRIAL OF CHAMPIONS AWAITS']);
-    if (ch && ch.rank) L.push(['FINAL STANDINGS', ch.table.map(x => x.replace('YOUR FELLOWSHIP', 'YOU')).join('   ')]);
+    if (ch && ch.rank) L.push(['FINAL STANDINGS', ch.table.join('   ')]);
     if (r.done) { L.push([r.win || r.adv ? 'BANKED' : 'YOU KEEP', r.kept + ' GOLD' + (r.lootCount ? ', ' + r.lootCount + ' ITEMS' : '') + (r.win || r.adv ? '' : ' AND ALL EXPERIENCE')]); if (r.crown) L.push(['NEW TITLE', rankOf(p.fw.exp) + '  (+' + r.crown + ' GOLD)']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
     const step = Math.min(30, Math.floor(160 / Math.max(1, L.length))); L.forEach(([k, v], n) => { const y = 288 + n * step; rectF(pal[1], 40, y + step - 5, 688, 2); T2(k, 48, y + 8, 1, 1, pal); Verdict.line(v, 720, y + 4, 576, 2, 2, pal, 'r'); });
     if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 330, 2, 2, pal, 'c');
@@ -490,7 +529,7 @@ function qqDone(Q) { return Q.pick.every(v => v !== null); }
 function qqConfirm(Q) {
   if (!qqDone(Q)) return sfx('hurt');
   const slot = U.qNew; Characters.create(slot, Q.pick[0], 0); U.qSlot = slot; const p = Characters.get(slot);
-  Fellow.create(p, FNAMES[Q.name], [Q.pick[1], Q.pick[2]]);
+  Fellow.create(p, Q.own || FNAMES[Q.name], [Q.pick[1], Q.pick[2]]);
   U.qNew = null; U.qq = null; U.stage = 0; sfx('win'); openKeep(slot);
 }
 function drawSelectQuest() {
@@ -519,8 +558,8 @@ function drawSelectQuest() {
   [['WEAPON', kit.normal.n], ['MAGIC', kit.magic.n], ['GUARD', DISP.runes !== 0 ? DEFENSES[KITS.indexOf(kit)].n : kit.def.n], [kit.form, kit.ult.n]].forEach(([k, v], i) => { const y = 198 + i * 38; T2(k, X + 118, y, s.gold, 1, s.pal, 'c'); T2(v, X + 118, y + 14, s.l, textW(v, 2) > 216 ? 1 : 2, s.pal, 'c'); });
   Belt.preview(ctx, Q.cur, X + 176, 52, s.pal);
   const nm = Q.focus === 'name'; plate(X + 14, 356, 208, 44, nm ? s.l : s.stone, nm ? s.red : s.lo);
-  T2('YOUR FELLOWSHIP  (A: ANOTHER)', X + 118, 362, s.gold, 1, s.pal, 'c'); T2(FNAMES[Q.name], X + 118, 380, s.l, textW(FNAMES[Q.name], 2) > 196 ? 1 : 2, s.pal, 'c');
-  hit(X + 14, 356, 208, 44, () => { Q.name = (Q.name + 1) % FNAMES.length; Q.focus = 'name'; sfx('menu'); });
+  T2('A: ANOTHER   X: WRITE YOUR OWN', X + 118, 362, s.gold, 1, s.pal, 'c'); T2(Q.own || FNAMES[Q.name], X + 118, 380, s.l, textW(Q.own || FNAMES[Q.name], 2) > 196 ? 1 : 2, s.pal, 'c');
+  hit(X + 14, 356, 208, 18, () => { Q.focus = 'name'; Naming.open(Q.own || FNAMES[Q.name], n => { Q.own = n; }); }); hit(X + 14, 374, 208, 26, () => { Q.own = null; Q.name = (Q.name + 1) % FNAMES.length; Q.focus = 'name'; sfx('menu'); });
   const ok = qqDone(Q); button(X + 14, 412, 208, 48, s, ok && Q.focus === 'ok', ok ? 'SWEAR THE OATH' : 'PICK ALL THREE', '', 2); hit(X + 14, 412, 208, 48, () => qqConfirm(Q));
   T2(ok ? 'BEGIN THE CAMPAIGN' : 'HERO AND TWO COMPANIONS', X + 118, 470, s.dim, 1, s.pal, 'c');
   hints('A: CHOOSE  Y: NEXT SEAT  START: GO  B: BACK', s);
@@ -539,7 +578,8 @@ function updateSelectQuest() {
     if (Input.pressed('start')) qqConfirm(Q);
   } else if (Q.focus === 'name') {
     if (Input.pressed('up')) { Q.focus = 'grid'; sfx('menu'); } else if (Input.pressed('down')) { Q.focus = 'ok'; sfx('menu'); }
-    if (Input.pressed('attack') || Input.pressed('right') || Input.pressed('left')) { Q.name = (Q.name + (Input.pressed('left') ? FNAMES.length - 1 : 1)) % FNAMES.length; sfx('menu'); }
+    if (Input.pressed('swap')) Naming.open(Q.own || FNAMES[Q.name], n => { Q.own = n; });
+    if (Input.pressed('attack') || Input.pressed('right') || Input.pressed('left')) { Q.own = null; Q.name = (Q.name + (Input.pressed('left') ? FNAMES.length - 1 : 1)) % FNAMES.length; sfx('menu'); }
     if (Input.pressed('start')) qqConfirm(Q);
   } else {
     if (Input.pressed('up')) { Q.focus = 'name'; sfx('menu'); }

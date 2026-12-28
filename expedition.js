@@ -120,7 +120,7 @@ const Expedition = {
   },
   // three rival Fellowships take the other corners. They grow with your own, and with every stage and expedition
   war(party, n, exp) {
-    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; const R = Expedition.hero.fw.run; G.championship = !!R.champ; Teams.form([{ name: 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...(R.champ ? Champ.lineup() : Teams.rivals(party, 3, Expedition.hero.fw.rivals))]);
+    const mine = G.players.slice(0, 3), W = WARBAND, avg = mine.reduce((a, q) => a + q.maxhp, 0) / 3; const R = Expedition.hero.fw.run; G.championship = !!R.champ; Teams.form([{ name: Expedition.hero.fw.name || 'YOUR FELLOWSHIP', style: 'share', who: mine }, ...(R.champ ? Champ.lineup() : Teams.rivals(party, 3, Expedition.hero.fw.rivals))]);
     for (const q of G.players) if (q.team) { Expedition.arm(q, avg, n, exp, (G.teams[q.team].rec || {}).met); if (R.champ) q.hp = Math.max(1, Math.round(q.maxhp * R.champ.rivals[q.team - 1].who[q.no].hp)); }   // in a championship they carry their wounds too
   },
   // how strong a rival warrior is at this point of the road, from the average health of your three

@@ -159,6 +159,7 @@ function killPlayer(p, owner, kind) {
   if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
   if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else if (G.lms) Stand.fallen(p, owner); else if (G.brk) Breakout.captured(p, owner); else if (G.teams) Teams.fallen(p, owner); else p.respawnT = 4;
+  if (G.siege) Siege.spent(p);
 }
 // falling costs the larger half of your power; from rank 2 on, one rune lies where you fell for anyone to take
 function losePower(p) {

@@ -19,7 +19,7 @@ const FELLOWSHIPS = [
   { id: 'watch', name: 'THE LAST WATCH', seat: 3, style: ['defend', 'warlord'], want: [5, 1, 13, 0, 10], crest: '010101010011111110001111100001101100001101100001111100001111100011111110111111111' },
   { id: 'ash', name: 'THE ASHEN ORDER', seat: 3, style: ['conquer', 'warlord'], want: [11, 0, 2, 7, 15], crest: '001000100000111000000111000111111111111111111000111000001111100000111000000010000' }
 ];
-const STURDY = [0, 4, 5, 10, 13, 15], ODD = .12, OLD = .55;   // callings that can stand in front; how often a strange party comes along; how often a corner goes to somebody you have met before
+const STURDY = [0, 4, 5, 10, 13, 15], ODD = .12, OLD = .2;   // callings that can stand in front; how often a strange party comes along; how often a corner goes to somebody you have met before
 const STYLES = { defend: 'DEFENDERS', warlord: 'WARLORDS', raid: 'RAIDERS', hunter: 'OPPORTUNISTS', conquer: 'CONQUERORS' };
 const ORDINAL = ['', '1ST', '2ND', '3RD', '4TH'];
 // Arcade: how many sides, how many warriors on each. Only the modes named here may be played in Fellowships
@@ -29,7 +29,7 @@ const HUES = ['RED', 'BLUE', 'GREEN', 'YELLOW'], COMRADE = .85;   // the colors 
 const WARORDERS = ['FREE', 'ATTACK', 'DEFEND', 'RELICS'];         // what a player may ask of the companions in Arcade
 const hueOf = t => G && G.teams && G.teams[t] && G.teams[t].hue !== undefined ? G.teams[t].hue : t % 4;   // a side's color and shape
 // the color of a warrior: their own in a match for four, their side's when Fellowships meet
-const colOf = p => PCOL[G && G.teams ? hueOf(p.team) : p.id % 4];
+const colOf = p => PCOL[G && G.teams ? hueOf(p.team) : G && G.stage && p.team === 0 ? 0 : G && G.champ && G.champ.hue ? G.champ.hue[p.id] : p.id % 4];
 const lordCol = id => id >= 0 && G.players[id] ? colOf(G.players[id]) : undefined;
 const sideName = p => G.teams ? G.teams[p.team].name : PNAME(p);   // who is said to have done it
 const Teams = {
