@@ -1,20 +1,9 @@
 'use strict';
 // ===== Mystic Keep as a menu headquarters: no walking. Every place is a screen with its own illustrated, animated backdrop. =====
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
-const DESTS = [
-  ['fellowship', 'FELLOWSHIP', 'YOUR COMPANIONS AND ALLIES'],
-  ['armory', 'ARMORY', 'DRESS YOUR THREE WARRIORS'],
-  ['merchant', 'MERCHANT', 'BUY NEW GEAR'],
-  ['training', 'TRAINING GROUNDS', 'SPEND YOUR SKILL POINTS'],
-  ['vault', 'VAULT', 'EQUIP OR SELL YOUR LOOT'],
-  ['hall', 'HALL OF LEGENDS', 'YOUR RECORDS AND ROADS'],
-  ['bestiary', 'BESTIARY', 'MONSTERS YOU HAVE MET'],
-  ['mystics', 'MYSTIC COLLECTION', 'CREATURES YOU HAVE CAUGHT'],
-  ['gate', 'EXPEDITION GATE', 'CHECK YOUR PARTY, SET OUT']
-];
-const hqs = () => U.hq || (U.hq = { dest: null, dash: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
+const hqs = () => U.hq || (U.hq = { dest: null, hr: 0, hc: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
 const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.slot = null; U.screen = 'hq'; sfx('page'); };
-const backHQ = () => { if (hqs().dest === 'blackmarket') { openHQ('merchant'); return; } U.screen = 'keep'; sfx('menu'); };
+const backHQ = () => { if (hqs().dest === 'blackmarket') { openHQ('merchant'); return; } if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);
 const fitK = (t, w, k) => { k = k || 2; while (k > 1 && textW(t, k) > w) k--; return k; };
@@ -136,28 +125,71 @@ function itemCard(s, g, p, c, worn) {
 const wrap1 = (t, w) => { const out = []; let l = ''; for (const q of t.split(' ')) { const n = l ? l + ' ' + q : q; if (textW(n, 1) > w && l) { out.push(l); l = q; } else l = n; } if (l) out.push(l); return out; };
 // everything in the vault that can be shown, the best first. i is where it lies in the vault
 const vaultOf = F => F.inv.map((id, i) => ({ i, g: gearById(id) })).filter(o => o.g).sort((a, b) => b.g.tier - a.g.tier || SLOTS.indexOf(a.g.slot) - SLOTS.indexOf(b.g.slot) || b.g.price - a.g.price || a.i - b.i);
-// ---------- the dashboard ----------
-function openDest(i) { if (DESTS[i][0] === 'mystics') return openMystics('keep'); openHQ(DESTS[i][0]); }
+// ---------- the Keep: one screen for a warrior. Their journey, one button to set out, and everything else around it ----------
+// the places behind the tiles, in the order shown; each comes back here
+const TILES = [['fellowship', 'FELLOWSHIP'], ['armory', 'ARMORY'], ['merchant', 'MERCHANT'], ['training', 'TRAINING'], ['vault', 'VAULT'], ['hall', 'RECORDS'], ['bestiary', 'BESTIARY'], ['mystics', 'COLLECTION']];
+function openDest(id) { if (id === 'mystics') return openMystics('keep'); openHQ(id); }
+function embark() { const p = hero(); if (hqs().gb || LAN.quest) Expedition.begin(p); else Champ.begin(p); openRoad(); }
+function sparring() { const p = hero(); QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }
+function nextCostume(p) { const ok = Experience.unlockedCostumes(p); let c = p.cos; for (let k = 0; k < 4; k++) { c = (c + 1) % 4; if (ok[c]) break; } if (c !== p.cos) { p.cos = c; SaveManager.save(); sfx('menu'); } else sfx('denied'); }
+function removeWarrior() { const H = hqs(); if (!H.del) { H.del = 1; sfx('menu'); return; } H.del = 0; Characters.remove(U.qSlot); U.screen = 'quest'; sfx('hurt'); }
+// every button, in rows: what the pad moves over is what a finger can tap
+function hubRows() {
+  const H = hqs(), p = hero();
+  return [
+    [{ id: 'embark', x: 12, y: 316, w: 744, h: 70, go: embark }],
+    TILES.slice(0, 4).map(([id, n], i) => ({ id, n, x: 12 + i * 187, y: 394, w: 183, h: 38, go: () => openDest(id) })),
+    TILES.slice(4).map(([id, n], i) => ({ id, n, x: 12 + i * 187, y: 436, w: 183, h: 38, go: () => openDest(id) })),
+    [{ id: 'costume', n: 'COSTUME: ' + COSTUMES[p.cls][p.cos], x: 12, y: 480, w: 262, h: 30, go: () => nextCostume(p) },
+    { id: 'spar', n: 'SPARRING: ' + WORLDS[U.world].name, x: 278, y: 480, w: 262, h: 30, go: sparring },
+    { id: 'delete', n: H.del ? 'SURE? DELETE' : 'DELETE WARRIOR', x: 544, y: 480, w: 134, h: 30, go: removeWarrior },
+    { id: 'back', n: 'BACK', x: 682, y: 480, w: 74, h: 30, go: () => { U.screen = 'quest'; sfx('menu'); } }]
+  ];
+}
+const hubAt = () => { const H = hqs(), R = hubRows(), r = Math.min(H.hr || 0, R.length - 1), c = Math.min(H.hc || 0, R[r].length - 1); return [R, r, c, R[r][c]]; };
+// what this warrior has done: label and figure
+function journeyFacts(p) {
+  const F = p.fw, T_ = F.total, E = F.echo || {}, bosses = Object.values(F.roster).reduce((n, m) => n + (m.bosses || 0), 0);
+  return [['EXPEDITIONS WON', T_.done], ['BEST SCORE', T_.best], ['MONSTERS SLAIN', T_.kills], ['BOSSES BEATEN', bosses], ['RECRUITED', F.recruited.length + '/15'],
+    ['MONSTERS SEEN', Object.keys(SaveManager.data.meta.bestiary).length], ['LEGENDARY GEAR', T_.legend], ['REALM SECRETS', (typeof Secrets !== 'undefined' ? Secrets.found(F) : 0) + '/17'],
+    ['ANCIENT RELICS', Object.keys(E.got || {}).length + '/17'], ['MASTERIES', Object.keys(E).filter(k => /^m\d+$/.test(k)).length + '/16']];
+}
 function drawKeep() {
-  const s = shades(KEEPPAL), p = hero(), F = p.fw, H = hqs(), c = Math.min(H.dash, DESTS.length - 1), party = partyOf(p);
+  const s = shades(KEEPPAL), p = hero(), F = p.fw, H = hqs(), [R, r, c, at] = hubAt(), party = partyOf(p), need = Experience.need(p.level);
   hqBack('dash', s); hqHead(s, p);
-  DESTS.forEach((d, i) => { const y = 50 + i * 45; button(12, y, 256, 40, s, c === i, d[1], '', 2); if (d[0] === 'training') { const n = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0); if (n) { plate(239, y + 8, 25, 24, s.l, s.red); T2(String(n), 252, y + 17, s.l, 1, s.pal, 'c'); } } hit(12, y, 256, 40, () => { H.dash = i; openDest(i); }); });
-  Verdict.line(DESTS[c][2], 140, 466, 250, s.dim, 2, s.pal, 'c');
-  panel(280, 50, 476, 372, s); T2(F.name, 518, 62, s.gold, fitK(F.name, 440, 2), s.pal, 'c');
-  glow(518, 200, 150, s.m, .35); rectF(s.red, 490, 84, 56, 92); for (let i = 0; i < 7; i++) rectF(s.red, 490 + i * 4, 176 + i * 3, 56 - i * 8, 3); rectF(s.gold, 488, 80, 60, 5); rectF(s.l, 510, 100, 16, 22); rectF(s.l, 504, 108, 28, 6);
-  torch(312, 330, s, 0, 1.3); torch(724, 330, s, 1, 1.3);
-  rectF(s.stone, 350, 332, 336, 14); rectF(s.hi, 350, 332, 336, 3); rectF(s.stone, 330, 346, 376, 18); rectF(s.hi, 330, 346, 376, 3);
-  [[1, 384, 92], [0, 518, 112], [2, 652, 92]].forEach(([i, x, sz]) => { const cl = party[i]; rectF(s.d, x - sz / 2 + 6, 346 - 8, sz - 12, 6); warrior(KEEPPAL, cl, i ? 0 : p.cos, x, 346 - sz + 2, sz, PCOL[i]);
-    const nm = cname(cl), w = 146; plate(x - w / 2, 372, w, 40, s.gold, s.d); T2(nm, x, 377, s.l, fitK(nm, w - 12, 2), s.pal, 'c'); T2('LV ' + Fellow.entry(p, cl).level, x, 396, s.gold, 1, s.pal, 'c'); hit(x - w / 2, 372 - sz, w, sz + 40, () => { H.f.slot = i; openHQ('fellowship'); }); });
-  panel(280, 430, 296, 78, s); T2('EXPEDITIONS ' + F.total.done + '   REALM SECRETS ' + (typeof Secrets !== 'undefined' ? Secrets.found(F) : 0) + ' OF 17', 428, 442, s.l, 1, s.pal, 'c'); T2('BEST SCORE ' + F.total.best, 428, 460, s.gold, 2, s.pal, 'c'); T2('RECRUITED ' + F.recruited.length + ' OF 15', 428, 484, s.dim, 1, s.pal, 'c');
-  actBtn(s, 586, 434, 170, 70, 'EMBARK', true, () => { H.dash = DESTS.length - 1; openHQ('gate'); });
-  hints('A: OPEN   B: BACK', s, 520);
+  // the warrior and those beside them
+  panel(12, 44, 262, 264, s); glow(143, 110, 80, s.m, .4); rectF(s.stone, 93, 146, 100, 8); rectF(s.gold, 105, 142, 76, 4); warrior(KEEPPAL, p.cls, p.cos, 143, 56, 90, PCOL[0]);
+  T2(cname(p.cls), 143, 160, s.l, fitK(cname(p.cls), 244, 3), s.pal, 'c'); T2('LEVEL ' + p.level + (p.level >= QCFG.maxLevel ? '  MAX' : ''), 143, 190, s.gold, 2, s.pal, 'c');
+  rectF(s.stone, 34, 208, 218, 10); rectF(s.d, 35, 209, 216, 8); rectF(s.gold, 35, 209, isFinite(need) ? Math.round(216 * Math.min(1, p.xp / need)) : 216, 8);
+  T2((isFinite(need) ? 'XP ' + p.xp + ' / ' + need : 'XP MAX') + '   ' + Fellow.maxhp(p, p.cls) / 20 + ' HEARTS' + (p.sp ? '   ' + p.sp + ' SKILL POINTS' : ''), 143, 223, s.dim, 1, s.pal, 'c');
+  T2(F.name, 143, 238, s.l, fitK(F.name, 244, 2), s.pal, 'c');
+  party.forEach((cl, i) => { const x = 20 + i * 84; plate(x, 254, 78, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 22, 260, 36, PCOL[i]); T2('LV ' + Fellow.entry(p, cl).level, x + 58, 274, s.gold, 1, s.pal, 'c'); hit(x, 254, 78, 48, () => { H.f.slot = i; openHQ('fellowship'); }); });
+  // the journey
+  panel(282, 44, 474, 264, s); T2('YOUR JOURNEY', 519, 52, s.gold, 2, s.pal, 'c'); T2('EXPEDITION ' + F.exp + ': ' + rankOf(F.exp), 519, 72, s.l, 1, s.pal, 'c');
+  journeyFacts(p).forEach(([k, v], i) => { const x = 294 + (i % 2) * 230, y = 86 + Math.floor(i / 2) * 27; plate(x, y, 224, 24, s.bg, s.lo); T2(k, x + 8, y + 8, s.dim, 1, s.pal); T2(String(v), x + 216, y + 5, s.l, 2, s.pal, 'r'); });
+  const walked = new Set(F.hall.flatMap(h => h.worlds || []));
+  T2('REALMS WALKED ' + walked.size + ' OF ' + WORLDS.length, 294, 226, s.dim, 1, s.pal);
+  WORLDS.forEach((w, i) => { const x = 294 + i * 26.6, on = walked.has(i); rectF(on ? w.pal[2] : s.stone, x, 237, 22, 14); rectF(on ? w.pal[1] : s.d, x + 3, 240, 16, 8); });
+  T2(F.hall.length ? 'LAST ROADS' : 'NO ROAD FINISHED YET. YOUR STORY STARTS HERE', 294, 260, s.dim, 1, s.pal);
+  F.hall.slice(0, 8).forEach((h, i) => { const x = 294 + i * 56.5; plate(x, 272, 52, 30, h.win ? s.gold : s.stone, h.win ? s.red : s.lo); T2(h.win ? 'WON' : 'LOST', x + 26, 277, h.win ? s.l : s.dim, 1, s.pal, 'c'); T2(h.stages + '/' + (h.of || 8), x + 26, 289, s.l, 1, s.pal, 'c'); });
+  hit(282, 44, 474, 264, () => openHQ('hall'));
+  // set out
+  const classic = !!(H.gb || LAN.quest), on = r === 0;
+  button(12, 316, 744, 70, s, on, ''); T2('EMBARK', 384, 324, s.l, 5, s.pal, 'c');
+  T2((LAN.quest ? '' : '<  ') + (classic ? 'CLASSIC: ONE LOSS ENDS IT' : 'CHAMPIONSHIP: FOUR FELLOWSHIPS') + (LAN.quest ? '' : '  >') + '     FOES ' + (10 * (F.exp - 1)) + '% TOUGHER', 384, 368, on ? s.l : s.dim, 1, s.pal, 'c');
+  hit(12, 316, 744, 46, () => { H.hr = 0; embark(); }); hit(12, 362, 744, 24, () => { H.gb = H.gb ? 0 : 1; H.hr = 0; sfx('menu'); });
+  const points = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0);
+  R.slice(1).forEach((row, j) => row.forEach((b, i) => { const sel = r === j + 1 && c === i; button(b.x, b.y, b.w, b.h, s, sel, b.n, '', fitK(b.n, b.w - 14, 2)); if (b.id === 'training' && points) { plate(b.x + b.w - 28, b.y + 7, 24, 24, s.l, s.red); T2(String(points), b.x + b.w - 16, b.y + 16, s.l, 1, s.pal, 'c'); } hit(b.x, b.y, b.w, b.h, () => { H.hr = j + 1; H.hc = i; b.go(); }); }));
+  hints(r === 0 ? 'A: EMBARK   LEFT/RIGHT: KIND   B: BACK' : at.id === 'spar' ? 'A: FIGHT   X: ANOTHER WORLD   B: BACK' : 'A: OPEN   B: BACK', s, 522);
 }
 function updateKeep() {
-  const H = hqs(), n = menuNav();
-  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'qsheet'; sfx('menu'); return; }
-  if (n) { H.dash = (H.dash + n + DESTS.length) % DESTS.length; sfx('menu'); }
-  if (Input.pressed('attack') || Input.pressed('start')) openDest(H.dash);
+  const H = hqs(); if (!hero() || !hero().fw) { U.screen = 'quest'; return; }
+  const [R, r, c, at] = hubAt(), v = menuNav(), h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0);
+  if (Input.pressed('block') || Input.pressed('select')) { H.del = 0; U.screen = 'quest'; sfx('menu'); return; }
+  if (v) { const nr = (r + v + R.length) % R.length, mid = r === 0 ? (H.mx || 100) : at.x + at.w / 2; if (r) H.mx = mid; H.hr = nr; let best = 0; R[nr].forEach((b, i) => { if (Math.abs(b.x + b.w / 2 - mid) < Math.abs(R[nr][best].x + R[nr][best].w / 2 - mid)) best = i; }); H.hc = best; H.del = 0; sfx('menu'); return; }
+  if (h) { if (r === 0) { if (!LAN.quest) { H.gb = H.gb ? 0 : 1; sfx('menu'); } } else { H.hc = (c + h + R[r].length) % R[r].length; H.del = 0; sfx('menu'); } return; }
+  if (at.id === 'spar' && Input.pressed('swap')) { U.world = (U.world + 1) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); return; }
+  if (Input.pressed('attack') || Input.pressed('start')) at.go();
 }
 
 // ---------- destinations ----------
@@ -374,23 +406,6 @@ HQD.bestiary = {
     return 'UP/DOWN: BROWSE   LEFT/RIGHT: PAGE   B: BACK';
   }
 };
-// EXPEDITION GATE: last look before the six stages
-HQD.gate = {
-  scene: 'gate', title: 'EXPEDITION GATE',
-  go(p, classic) { if (classic || LAN.quest) Expedition.begin(p); else Champ.begin(p); openRoad(); },
-  up(H, p, F, n, lr, A) { if (lr) { H.gb = H.gb ? 0 : 1; sfx('menu'); } if (A) HQD.gate.go(p, H.gb); },
-  draw(s, p, F, H) {
-    const party = partyOf(p); panel(12, 132, 744, 214, s);
-    party.forEach((cl, i) => { const x = 24 + i * 246, m = Fellow.entry(p, cl); plate(x, 142, 238, 196, s.stone, s.bg); glow(x + 64, 220, 60, s.m, .35); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 62, 150, 92, PCOL[i]);
-      T2(cname(cl), x + 170, 156, s.l, fitK(cname(cl), 112, 2), s.pal, 'c'); T2('LEVEL ' + m.level, x + 170, 176, s.gold, 1, s.pal, 'c'); T2(Fellow.maxhp(p, cl) + ' HEALTH', x + 170, 190, s.dim, 1, s.pal, 'c');
-      SLOTS.forEach((slot, k) => { const g = gearById(m.gear[slot]), yy = 206 + k * 15; T2(slot.toUpperCase(), x + 124, yy, s.dim, 1, s.pal); T2(g ? Equip.rarity(g).n : '-', x + 230, yy, g ? Equip.rarity(g).c : s.dim, 1, s.pal, 'r'); rectF(g ? Equip.rarity(g).c : s.stone, x + 112, yy, 6, 8); });
-      T2(i ? 'COMPANION' : 'LEADER', x + 62, 262, s.dim, 1, s.pal, 'c'); });
-    panel(12, 354, 744, 154, s); T2('EXPEDITION ' + F.exp + ': ' + rankOf(F.exp), 384, 362, s.l, 3, s.pal, 'c'); T2('FOES ' + (10 * (F.exp - 1)) + '% TOUGHER   SIX STAGES   ONE ROAD HOME', 384, 388, s.gold, 1, s.pal, 'c');
-    journey(s, null, -1, 404); const classic = !!(H.gb || LAN.quest); T2(classic ? 'CLASSIC: CLEAR EVERY STAGE. ONE LOSS ENDS IT' : 'CHAMPIONSHIP: FOUR FELLOWSHIPS, SIX TRIALS. FINISH FIRST', 384, 450, s.dim, 1, s.pal, 'c');
-    button(64, 464, 312, 40, s, !classic, 'CHAMPIONSHIP', '', 2); hit(64, 464, 312, 40, () => HQD.gate.go(p)); button(392, 464, 312, 40, s, classic, 'CLASSIC', '', 2); hit(392, 464, 312, 40, () => HQD.gate.go(p, 1));
-    return 'LEFT/RIGHT: CHOOSE   A: SET OUT   B: BACK';
-  }
-};
 function shopNav(H, d, n, nav, lr) {
   if (nav && n) { H.c[d] = ((H.c[d] || 0) + nav + n) % n; H.sell = -1; sfx('menu'); }
   if (lr && d !== 'bestiary') { H.who = (H.who + lr + 3) % 3; H.sell = -1; sfx('menu'); if (d !== 'training') H.c[d] = 0; }
@@ -403,7 +418,7 @@ function drawHQ() {
 function updateHQ() {
   const H = hqs(), p = hero(); if (!p || !p.fw) { U.screen = 'quest'; return; } const F = p.fw, D = HQD[H.dest];   // no campaign to stand in: back to the list
   if ((Input.pressed('block') || Input.pressed('select')) && H.dest === 'report') return;
-  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'qsheet'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else if (H.dest === 'armory' && H.slot) HQD.armory.out(H); else backHQ(); return; }
+  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'quest'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else if (H.dest === 'armory' && H.slot) HQD.armory.out(H); else backHQ(); return; }
   const n = menuNav(), lr = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), A = Input.pressed('attack') || Input.pressed('start');
   D.up(H, p, F, n, lr, A);
 }
@@ -416,9 +431,8 @@ HQD.road = {
   get title() { const R = hero().fw.run; return R ? 'STAGE ' + (R.stage + 1) + ' OF ' + Expedition.long(R) : 'THE ROAD'; },
   acts(p) { return [
     () => p.fw.run.champ ? Champ.play(p) : Expedition.play(p),
-    () => { U.screen = 'title'; sfx('ok'); },
     () => { if (!U.abandon) { U.abandon = 1; sfx('menu'); return; } U.abandon = 0; Expedition.close(false, { win: false }); openKeep(U.qSlot); }]; },
-  up(H, p, F, n, lr, A) { if (!F.run) return openKeep(U.qSlot); if (n && F.run.champ) { const S = F.run.route[F.run.stage]; if (Champ.size(S) < 3 || !Champ.full(S.type)) Champ.pick(p, n); } if (lr) { H.rb = (H.rb + lr + 3) % 3; U.abandon = 0; sfx('menu'); } if (A) HQD.road.acts(p)[H.rb](); },
+  up(H, p, F, n, lr, A) { if (!F.run) return openKeep(U.qSlot); if (n && F.run.champ) { const S = F.run.route[F.run.stage]; if (Champ.size(S) < 3 || !Champ.full(S.type)) Champ.pick(p, n); } if (lr) { H.rb = (H.rb + lr + 2) % 2; U.abandon = 0; sfx('menu'); } if (A) HQD.road.acts(p)[H.rb](); },
   draw(s, p, F, H) {
     const R = F.run; if (!R) return 'B: BACK'; if (R.champ) return Champ.road(s, p, F, H); const S = R.route[R.stage], O = OBJ[S.type], fam = FAMILY(O.family), party = Fellow.party(p);
     panel(12, 84, 744, 78, s); journey(s, R.route, R.stage, 96);
@@ -429,10 +443,10 @@ HQD.road = {
     party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[i]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');
       rectF(s.d, 446, y + 28, 288, 12); rectF(hp > .3 ? s.gold : s.l, 448, y + 30, Math.round(284 * Math.max(0, hp)), 8); T2(Math.round(hp * 100) + '%', 740, y + 18, s.dim, 1, s.pal, 'r'); });
     panel(12, 348, 744, 58, s); T2('CARRIED  ' + R.gold + ' GOLD   ' + R.loot.length + ' ITEMS   SCORE ' + R.score + '   KILLS ' + R.kills, 384, 358, s.l, 2, s.pal, 'c'); T2('LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD, AND ALL EXPERIENCE', 384, 384, s.dim, 1, s.pal, 'c');
-    const bs = [['BEGIN THE STAGE', 12, 330], ['SAVE AND REST', 350, 190], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 548, 208]], acts = HQD.road.acts(p);
+    const bs = [['BEGIN THE STAGE', 12, 494], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 514, 242]], acts = HQD.road.acts(p);
     bs.forEach(([l, x, w], i) => { button(x, 414, w, 56, s, H.rb === i, l, '', fitK(l, w - 24, 3)); hit(x, 414, w, 56, () => { H.rb = i; acts[i](); }); });
-    T2(H.rb === 0 ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : H.rb === 1 ? 'RETURN LATER, RIGHT HERE' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
-    return 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK';
+    T2(H.rb === 0 ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
+    return 'LEFT/RIGHT: CHOOSE   A: GO   B: SAVE AND REST';
   }
 };
 HQD.report = {

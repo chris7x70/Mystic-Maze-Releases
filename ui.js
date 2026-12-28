@@ -665,46 +665,20 @@ function postResult() {
   ONLINE.submit({ mode: G.mode, world: G.worldIdx, warrior: p.cls, score: p.score }).then(r => { U.post = r ? ('SCORE POSTED  +' + r.gain + ' XP  LV ' + r.level + (r.up ? '  LEVEL UP!' : '')) : 'OFFLINE - SCORE NOT POSTED'; }).catch(() => { U.post = 'OFFLINE - SCORE NOT POSTED'; });
 }
 // ---------- QUEST MODE: character slots and sheet ----------
+// the three warriors, and under them the two things that are about saves
+const QUEST_ROW = [['BACKUP', () => openPage(backupPage, () => { U.screen = 'quest'; })], ['CLOUD SAVE', () => openPage(cloudPage, () => { U.screen = 'quest'; })], ['BACK', () => { U.screen = U.qBack || 'title'; sfx('menu'); }]];
+function questPick(i) {
+  U.qCur = i;
+  if (i >= 3) return QUEST_ROW[i - 3][1]();
+  if (Characters.get(i)) { SaveManager.data.meta.lastSlot = i; const H = hqs(); H.hr = 0; H.hc = 0; H.del = 0; openKeep(i); }
+  else { U.qNew = i; U.selFrom = 'quest'; U.screen = 'select'; U.stage = 0; sfx('ok'); }
+}
 function updateQuest() {
-  const d = menuNav(); if (d) { U.qCur = (U.qCur + d + 4) % 4; sfx('menu'); }
+  const d = menuNav(), h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), n = QUEST_ROW.length;
+  if (d) { const at = Math.min(U.qCur, 3); const to = (at + d + 4) % 4; U.qCur = to === 3 ? 3 + n - 1 : to; sfx('menu'); }
+  if (h && U.qCur >= 3) { U.qCur = 3 + (U.qCur - 3 + h + n) % n; sfx('menu'); }
   if (Input.pressed('block') || Input.pressed('select')) { U.screen = U.qBack || 'title'; sfx('menu'); return; }
-  if (Input.pressed('attack') || Input.pressed('start')) {
-    if (U.qCur === 3) { U.screen = U.qBack || 'title'; sfx('menu'); }
-    else if (Characters.get(U.qCur)) { U.qSlot = U.qCur; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; sfx('ok'); }
-    else { U.qNew = U.qCur; U.selFrom = 'quest'; U.screen = 'select'; U.stage = 0; sfx('ok'); }
-  }
-}
-function updateQSheet() {
-  const p = Characters.get(U.qSlot), s = U.qs || (U.qs = { cur: 0, del: 0 }); if (!p) { U.screen = 'quest'; return; }
-  const d = menuNav(); if (d) { s.cur = (s.cur + d + 5) % 5; s.del = 0; sfx('menu'); }
-  const h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0);
-  if (Input.pressed('block') || Input.pressed('select')) { U.screen = 'quest'; sfx('menu'); return; }
-  if (h && s.cur === 1) { U.world = (U.world + h + WORLDS.length) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); }
-  if (h && s.cur === 2) { const ok = Experience.unlockedCostumes(p); let c = p.cos; for (let k = 0; k < 4; k++) { c = (c + h + 4) % 4; if (ok[c]) break; } if (c !== p.cos) { p.cos = c; SaveManager.save(); sfx('menu'); } }
-  if (Input.pressed('attack') || Input.pressed('start')) {
-    if (s.cur === 0) openKeep(U.qSlot);
-    else if (s.cur === 1) { QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }
-    else if (s.cur === 3) { if (s.del) { Characters.remove(U.qSlot); U.screen = 'quest'; sfx('hurt'); } else { s.del = 1; sfx('menu'); } }
-    else if (s.cur === 4) { U.screen = 'quest'; sfx('menu'); }
-  }
-}
-function drawQSheet() {
-  const pal = WORLDS[U.world].pal, p = Characters.get(U.qSlot), s = U.qs || { cur: 0, del: 0 }; if (!p) return;
-  page(U.world, '', 84, 40, 600, 464);
-  const need = Experience.need(p.level), ok = Experience.unlockedCostumes(p), hp = Experience.maxhp(p.level);
-  ctx.drawImage(selSprite(p.cls, p.cos, pal), 112, 62, 64, 64);
-  T2(p.name, 196, 66, 2, 3, pal); T2('LEVEL ' + p.level + (p.level >= QCFG.maxLevel ? '  MAX' : ''), 196, 98, 1, 2, pal);
-  const bw = 300; rectF(pal[1], 196, 122, bw, 10); rectF(pal[0], 197, 123, bw - 2, 8); if (isFinite(need)) rectF(pal[2], 197, 123, Math.round((bw - 2) * p.xp / need), 8);
-  T2(isFinite(need) ? 'XP ' + p.xp + ' / ' + need : 'XP MAX', 506, 122, 1, 1, pal);
-  const L = [['HEARTS', hp / 2], ['SKILL POINTS', p.sp], ['GOLD', p.gold], ['KILLS', p.stats.kills], ['MATCHES', p.stats.matches], ['MONSTERS SEEN', Object.keys(SaveManager.data.meta.bestiary).length]];
-  L.forEach((r, i) => { const x = 112 + (i % 2) * 280, y = 156 + Math.floor(i / 2) * 22; T2(r[0], x, y, 2, 1, pal); T2(String(r[1]), x + 240, y, 2, 1, pal, 'r'); });
-  T2('COSTUMES', 112, 232, 1, 1, pal);
-  for (let k = 0; k < 4; k++) { const x = 112 + k * 140; T2((ok[k] ? 'I'.repeat(k + 1).replace('IIII', 'IV') : 'LV ' + QCFG.costumeLevels[k] + (k === 3 ? '+' : '')) + (ok[k] && p.cos === k ? ' *' : ''), x, 248, ok[k] ? 2 : 1, 1, pal); }
-  const rows = [['ENTER MYSTIC KEEP', p.fw ? p.fw.name : 'NEW CAMPAIGN'], ['SPARRING MATCH', WORLDS[U.world].name], ['COSTUME', COSTUMES[p.cls][p.cos]], [s.del ? 'PRESS A AGAIN TO DELETE' : 'DELETE WARRIOR', ''], ['BACK', '']];
-  rows.forEach((r, i) => { const y = 272 + i * 28, sel = s.cur === i; if (sel) rectF(pal[1], 100, y - 5, 568, 26); T2((sel ? '>' : ' ') + r[0], 116, y, sel ? 0 : 2, 2, pal); if (r[1]) T2(r[1], 650, y, sel ? 0 : 1, 1, pal, 'r'); });
-  T2('LEVELS, SKILLS AND GEAR COUNT IN QUEST MODE ONLY', VW / 2, 420, 1, 1, pal, 'c');
-  T2('ARCADE MODES NEVER USE YOUR LEVEL', VW / 2, 436, 1, 1, pal, 'c');
-  T2(SaveManager.err || 'D-PAD: MOVE   LEFT/RIGHT: CHANGE   A: OK   B: BACK', VW / 2, 466, 1, 1, pal, 'c');
+  if (Input.pressed('attack') || Input.pressed('start')) questPick(U.qCur);
 }
 function drawControls() {
   const pal = WORLDS[U.world].pal;
@@ -837,7 +811,6 @@ function updateUI(dt) {
   } else if (U.screen === 'trove') { Trove.update();
   } else if (U.screen === 'quick') { updateQuick();
   } else if (U.screen === 'quest') { updateQuest();
-  } else if (U.screen === 'qsheet') { updateQSheet();
   } else if (U.screen === 'keep') { updateKeep(dt);
   } else if (U.screen === 'hq') { updateHQ(dt);
   } else if (U.screen === 'camp') { updateCamp();
@@ -881,7 +854,7 @@ function render() {
   applyHudLayout(); ctx.imageSmoothingEnabled = false;
   HITS = [];
   switch (U.screen) {
-    case 'title': case 'questmenu': case 'play': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'teamsel': TeamSel.draw(); break; case 'world': WorldSel.draw(); break; case 'trove': Trove.draw(); break; case 'next': NextFight.draw(); break; case 'quest': drawQuest(); break; case 'qsheet': drawQSheet(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
+    case 'title': case 'play': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'teamsel': TeamSel.draw(); break; case 'world': WorldSel.draw(); break; case 'trove': Trove.draw(); break; case 'next': NextFight.draw(); break; case 'quest': drawQuest(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
     case 'versus': drawVersus(); break; case 'game': drawGame(); break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
   for (const h of HITS) h.scr = U.screen;

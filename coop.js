@@ -39,6 +39,6 @@ const Coop = {
 };
 {
   const update = updateUI; updateUI = dt => { update(dt); if (LAN.quest && LAN.role === 'host') Coop.tick(); };
-  const draw = render; render = () => { draw(); if (LAN.quest && LAN.role === 'host' && /^(quest|qsheet|keep|hq|camp)$/.test(U.screen)) Coop.sign(); };
+  const draw = render; render = () => { draw(); if (LAN.quest && LAN.role === 'host' && /^(quest|keep|hq|camp)$/.test(U.screen)) Coop.sign(); };
   const control = lanControl; lanControl = p => { const c = control(p); if (p.friend && c.swap) { Coop.want = 1; c.swap = 0; } return c; };
 }

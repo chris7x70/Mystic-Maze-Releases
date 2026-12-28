@@ -5,7 +5,7 @@
 const Cloud = (() => {
   const STATE = 'mm_cloud';
   const C = { status: 'off', err: '', conflict: null, at: 0 };          // off | syncing | synced | waiting | conflict | offline | error
-  const SAFE = ['title', 'questmenu', 'quest', 'play', 'settings'];   // screens where saves may be replaced
+  const SAFE = ['title', 'quest', 'play', 'settings'];   // screens where saves may be replaced
   let busy = null, backed = false, timer = null;
   const mem = () => { try { return JSON.parse(localStorage.getItem(STATE)) || null; } catch (e) { return null; } };
   const mark = (stamp, hash, core) => { try { localStorage.setItem(STATE, JSON.stringify({ uid: ONLINE.account().uid, stamp, hash, core: core || coreOf(SaveManager.data) })); } catch (e) { } C.status = 'synced'; C.conflict = null; C.at = Date.now(); };

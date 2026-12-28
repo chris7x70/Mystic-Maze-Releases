@@ -128,9 +128,9 @@ function drawQuest() {
       if (p.fw) { T2('EXPEDITION ' + p.fw.exp + (p.fw.run ? '  STAGE ' + (p.fw.run.stage + 1) + '/' + Expedition.long(p.fw.run) : ''), 168, y + 74, s.l, 2, s.pal); p.fw.comps.forEach((c, j) => warrior(w, c, 0, 612 + j * 52, y + 24, 48, PCOL[j + 1])); }
       else T2('A NEW CAMPAIGN AWAITS', 168, y + 74, s.dim, 2, s.pal);
     } else { plate(76, y + 12, 72, 72, s.stone, s.bg); T2('+', 112, y + 34, s.gold, 4, s.pal, 'c'); T2('NEW QUEST', 168, y + 26, s.l, 3, s.pal); T2('CREATE A WARRIOR', 168, y + 60, s.dim, 2, s.pal); }
-    hit(60, y, 648, 96, () => { U.qCur = i; if (p) { U.qSlot = i; U.screen = 'qsheet'; U.qs = { cur: 0, del: 0 }; } else { U.qNew = i; U.selFrom = 'quest'; U.screen = 'select'; U.stage = 0; } sfx('ok'); });
+    hit(60, y, 648, 96, () => questPick(i));
   }
-  button(294, 444, 180, 40, s, U.qCur === 3, 'BACK', '', 2); hit(294, 444, 180, 40, () => { U.screen = U.qBack || 'title'; sfx('menu'); });
+  QUEST_ROW.forEach(([n], k) => { const x = 60 + k * 220; button(x, 440, 208, 44, s, U.qCur === 3 + k, n, '', 2); hit(x, 440, 208, 44, () => questPick(3 + k)); });
   Verdict.line(SaveManager.err || 'SAVED ON THIS DEVICE', VW / 2, 496, 700, s.dim, 2, s.pal, 'c');
 }
 

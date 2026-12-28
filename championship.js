@@ -118,9 +118,9 @@ const Champ = {
       T2(fights ? 'FIGHTS' : 'RESTS  +' + Math.round(CHAMP.rest * 100) + '%', x + 62, 388, fights ? s.gold : s.dim, 1, s.pal);
       if (choose) hit(x, 346, 244, 62, () => { C.pick = i; U.abandon = 0; sfx('menu'); });
     });
-    const bs = [['BEGIN THE TRIAL', 12, 330], ['SAVE AND REST', 350, 190], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 548, 208]], acts = HQD.road.acts(p);
+    const bs = [['BEGIN THE TRIAL', 12, 494], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 514, 242]], acts = HQD.road.acts(p);
     bs.forEach(([l, x, w], i) => { button(x, 414, w, 56, s, H.rb === i, l, '', fitK(l, w - 24, 3)); hit(x, 414, w, 56, () => { H.rb = i; acts[i](); }); });
-    T2(H.rb === 0 ? !choose ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : 'UP/DOWN OR TAP: CHOOSE WHO FIGHTS' : H.rb === 1 ? 'RETURN LATER, RIGHT HERE' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
-    return !choose ? 'LEFT/RIGHT: CHOOSE   A: GO   B: BACK' : 'UP/DOWN: CHAMPION   LEFT/RIGHT: CHOOSE   A: GO';
+    T2(H.rb === 0 ? !choose ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : 'UP/DOWN OR TAP: CHOOSE WHO FIGHTS' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
+    return !choose ? 'LEFT/RIGHT: CHOOSE   A: GO   B: SAVE AND REST' : 'UP/DOWN: CHAMPION   A: GO   B: SAVE AND REST';
   }
 };

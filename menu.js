@@ -20,11 +20,12 @@ try { // the last Quick Match comes back exactly as it was left
 } catch (e) { }
 const hasSaves = () => [0, 1, 2].some(i => Characters.get(i));
 const goScreen = s => { U.screen = s; sfx('ok'); };
-function openQuests(back) { U.qBack = back; U.qCur = Math.max(0, [0, 1, 2].findIndex(i => Characters.get(i))); U.qNew = null; goScreen('quest'); }
+// the cursor waits on whoever played last
+function openQuests(back) { U.qBack = back; const last = SaveManager.data.meta.lastSlot; U.qCur = Characters.get(last) ? last : Math.max(0, [0, 1, 2].findIndex(i => Characters.get(i))); U.qNew = null; goScreen('quest'); }
 function newQuest() {
   const free = [0, 1, 2].findIndex(i => !Characters.get(i));
-  if (free < 0) { openQuests('questmenu'); return; }   // every slot is taken: pick one and delete it there
-  U.qBack = 'questmenu'; U.qNew = free; U.qCur = free; U.stage = 0; U.selFrom = 'questmenu'; goScreen('select');
+  if (free < 0) { openQuests('title'); return; }   // every slot is taken: pick one and delete it there
+  U.qBack = 'title'; U.qNew = free; U.qCur = free; U.stage = 0; U.selFrom = 'quest'; goScreen('select');
 }
 
 // a secure website may not open plain connections to devices at home, so LAN play cannot work there
@@ -34,14 +35,10 @@ const MENUS = {
   // one main menu: every way to play is one press from here
   // five commands (front.js draws them; left and right on ARCADE choose between fighting, linked devices and a boss)
   title: { rows: () => [['ARCADE', 'PICK WARRIORS AND PLAY', () => Front.arcadeRow()],
-    ['QUEST', hasSaves() ? 'CONTINUE OR BEGIN ANEW' : 'EMBARK ON AN ADVENTURE', () => { sfx('stir'); goScreen('questmenu'); }],
+    ['QUEST', hasSaves() ? 'CONTINUE OR BEGIN ANEW' : 'EMBARK ON AN ADVENTURE', () => { sfx('stir'); openQuests('title'); }],
     ['COLLECTION', 'WARRIORS, MONSTERS, RECORDS, MUSIC', () => Trove.open()],
     ['SETTINGS', 'DISPLAY, SOUND, CONTROLS', () => { U.setCur = 0; U.setCat = -1; U.upd.info = null; goScreen('settings'); }],
     ['QUIT GAME', 'LEAVE MYSTIC MAZE', () => goScreen('quit')]] },
-  questmenu: { name: 'QUEST MODE BETA', back: 'title', rows: () => { const go = [['NEW QUEST', 'CREATE A NEW WARRIOR', newQuest],
-    [hasSaves() ? 'CONTINUE' : 'LOAD QUEST', hasSaves() ? 'RETURN TO A SAVED ADVENTURE' : 'NO SAVED GAMES YET', () => openQuests('questmenu')]]; if (hasSaves()) go.reverse(); return [...go,
-    ['SAVE BACKUP', 'EXPORT, IMPORT OR RESTORE YOUR CAMPAIGN', () => openPage(backupPage, () => { U.screen = 'questmenu'; })],
-    ['CLOUD SAVE', Cloud.label(), () => openPage(cloudPage, () => { U.screen = 'questmenu'; })]]; } },
   play: { name: 'PLAY TOGETHER', back: 'title', rows: () => [['LOCAL ARCADE', onWebsite() ? 'NEEDS THE APP OR PC LAUNCHER' : 'SAME WI-FI. NO INTERNET NEEDED', () => { if (onWebsite()) { Sfx.play('hurt'); return; } U.ed = null; goScreen('arcade'); }],
     ['INTERNET PLAY', 'ROOMS AND LEADERBOARD ONLINE', () => { U.onCur = 0; U.ed = null; if (ONLINE.state === 'offline') ONLINE.connect(); goScreen('online'); }]] },
   quit: { name: 'QUIT GAME?', back: 'title', rows: () => [['NO, KEEP PLAYING', '', () => goScreen('title')], ['YES, QUIT', '', () => quitGame()]] }
@@ -112,7 +109,7 @@ function seriesLine() {
 }
 function leaveResults() {
   if (G.champ) return stageOver();
-  if (G.quest) U.screen = 'qsheet';
+  if (G.quest) openKeep(U.qSlot);
   else if (G.quick && U.series && !U.series.done) { U.series.r++; startQuick(true); return; }
   else if (G.quick && !(typeof LAN !== 'undefined' && LAN.G === G)) NextFight.open();   // a linked match goes back to its lobby instead
   else { U.screen = G.quick ? 'quick' : 'title'; ModeSelect.open(); }

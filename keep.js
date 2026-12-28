@@ -8,7 +8,7 @@ const hero = () => Characters.get(U.qSlot);
 // ---------- the keep: a menu headquarters (hq.js). Mid-expedition the road page is shown instead ----------
 function openKeep(slot) {
   U.qSlot = slot; const p = hero(); if (!p) return; Expedition.hero = p;
-  if (!p.fw) return openPage(foundPage, () => { U.screen = 'qsheet'; });
+  if (!p.fw) return openPage(foundPage, () => { U.screen = 'quest'; });
   if (p.fw.adv) return openPage(cryptClosed, () => openKeep(slot));   // a save from before 8.6 that was resting inside the large Haunted Crypt
   if (p.fw.run) return openRoad();   // mid-expedition: no shopping, no rearranging
   U.screen = 'keep'; sfx('ok');

@@ -220,9 +220,9 @@ const QN = (() => {
   Object.defineProperty(Q, 'active', { get: () => !!(Q.ws || Q.lost || Q.live) }); return Q;
 })();
 if (QN.on) {
-  const row = ['QUEST CO-OP', 'INVITE A FRIEND INTO YOUR QUEST (TEST)', () => { sfx('ok'); QN.msg = ''; QN.hub(); }], play = MENUS.play.rows, quest = MENUS.questmenu.rows;
+  const row = ['QUEST CO-OP', 'INVITE A FRIEND INTO YOUR QUEST (TEST)', () => { sfx('ok'); QN.msg = ''; QN.hub(); }], play = MENUS.play.rows;
   MENUS.play.rows = () => [row, ...play()];
-  MENUS.questmenu.rows = () => { const r = quest(); r.splice(2, 0, ['JOIN QUEST', 'HELP A FRIEND IN THEIR QUEST (TEST)', row[2]]); return r; };
+  QUEST_ROW.splice(2, 0, ['JOIN QUEST', row[2]]);
   const update = updateUI, draw = render;
   updateUI = dt => { if (QN.typing()) return QN.wheel(); if (QN.active && ['game', 'camp', 'advmap'].includes(U.screen)) return QN.update(dt); update(dt); };
   render = () => { draw(); QN.draw(); };
