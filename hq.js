@@ -332,7 +332,7 @@ HQD.vault = {
     actBtn(s, 540, 466, 208, 36, 'BACK TO VAULT', false, () => HQD.vault.turn(H));
   },
   equip(H, p, F, it) { const c = partyOf(p)[H.who]; if (it && Fellow.equip(p, c, it.i)) { H.sell = -1; sfx('equip'); } else sfx('denied'); },
-  sell(H, p, F, it) { if (H.sell === it.i) { Fellow.sell(p, it.i); H.sell = -1; sfx('buy'); } else { H.sell = it.i; sfx('menu'); } },
+  sell(H, p, F, it) { if (H.sell === it.i) { if (typeof Records !== 'undefined') Records.arms(F); Fellow.sell(p, it.i); H.sell = -1; sfx('buy'); } else { H.sell = it.i; sfx('menu'); } },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], L = vaultOf(F); leftWarrior(s, p, H, c);
     const cur = listPanel(s, H, 'vault', L, (it, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, it.g), 'THE VAULT IS EMPTY. LOOT FROM EXPEDITIONS IS BROUGHT HOME HERE.', () => HQD.vault[H.forge ? 'inscribe' : 'equip'](H, p, F, L[H.c.vault || 0]));
@@ -347,18 +347,18 @@ HQD.vault = {
 // HALL OF LEGENDS: the permanent record
 HQD.hall = {
   scene: 'hall', title: 'HALL OF LEGENDS',
-  up(H, p, F, n, lr, A) { if (Input.pressed('swap')) { H.dest = 'echoes'; H.tab = 0; sfx('menu'); return; } if (A) return openMystics('hq'); if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
+  up(H, p, F, n, lr, A) { if (Input.pressed('swap')) { H.dest = 'echoes'; H.tab = 0; sfx('menu'); return; } if (A) return openMystics('hq'); if (lr) { H.deeds = H.deeds ? 0 : 1; sfx('menu'); return; } if (n && F.hall.length) { H.c.hall = ((H.c.hall || 0) + n + F.hall.length) % F.hall.length; sfx('menu'); } },
   draw(s, p, F, H) {
     const T_ = F.total, ents = Object.entries(F.roster), top = ents.reduce((a, b) => b[1].level > a[1].level ? b : a, ents[0]), used = ents.reduce((a, b) => b[1].stages > a[1].stages ? b : a, ents[0]), bosses = ents.reduce((n, e) => n + (e[1].bosses || 0), 0);
-    panel(12, 132, 300, 376, s); T2(F.name, 162, 142, s.gold, fitK(F.name, 280, 2), s.pal, 'c');
-    [['EXPEDITIONS COMPLETED', T_.done], ['LIFETIME SCORE', T_.score], ['BEST EXPEDITION SCORE', T_.best], ['MONSTERS DEFEATED', T_.kills], ['BOSSES DEFEATED', bosses], ['LEGENDARY GEAR FOUND', T_.legend], ['HIGHEST LEVEL', top ? cname(+top[0]) + '  LV ' + top[1].level : '-'], ['MOST USED WARRIOR', used && used[1].stages ? cname(+used[0]) + '  ' + used[1].stages + ' STAGES' : '-'], ['WARRIORS RECRUITED', F.recruited.length + ' OF 15'], ['GREATEST RIVAL', (b => b ? b.f.name + '  ' + b.r.ahead + ' - ' + b.r.behind : '-')(Teams.greatest(F))]]
+    panel(12, 132, 300, 376, s); const title = H.deeds ? '<  RECORDS  >' : '<  DEEDS  >'; T2(title, 162, 142, s.gold, 2, s.pal, 'c'); hit(12, 134, 300, 28, () => { H.deeds = H.deeds ? 0 : 1; sfx('menu'); });
+    (H.deeds ? Records.lines(F) : [['EXPEDITIONS COMPLETED', T_.done], ['LIFETIME SCORE', T_.score], ['BEST EXPEDITION SCORE', T_.best], ['MONSTERS DEFEATED', T_.kills], ['BOSSES DEFEATED', bosses], ['LEGENDARY GEAR FOUND', T_.legend], ['HIGHEST LEVEL', top ? cname(+top[0]) + '  LV ' + top[1].level : '-'], ['MOST USED WARRIOR', used && used[1].stages ? cname(+used[0]) + '  ' + used[1].stages + ' STAGES' : '-'], ['WARRIORS RECRUITED', F.recruited.length + ' OF 15'], ['GREATEST RIVAL', (b => b ? b.f.name + '  ' + b.r.ahead + ' - ' + b.r.behind : '-')(Teams.greatest(F))]])
       .forEach(([k, v], i) => { const y = 164 + i * 34; T2(k, 28, y, s.dim, 1, s.pal); T2(String(v), 28, y + 12, s.l, fitK(String(v), 270, 2), s.pal); });
     panel(320, 132, 436, 376, s); T2('PAST EXPEDITIONS', 538, 142, s.gold, 2, s.pal, 'c'); const L = F.hall, vis = 6, cur = Math.min(H.c.hall || 0, Math.max(0, L.length - 1)), f = win(L.length, cur, vis);
     if (!L.length) wrap('NO EXPEDITION HAS FINISHED YET. YOUR STORY STARTS AT THE GATE.', 360).forEach((l, i) => T2(l, 538, 300 + i * 20, s.dim, 2, s.pal, 'c'));
     for (let i = f; i < Math.min(L.length, f + vis); i++) { const h = L[i], y = 166 + (i - f) * 56, sel = i === cur; plate(330, y, 416, 52, sel ? s.l : s.stone, sel ? s.red : s.lo);
       if (h.adv) { const [a, b] = Adventure.hallLine(h); T2(a, 342, y + 7, s.l, fitK(a, 396, 2), s.pal); T2(b, 342, y + 30, s.dim, 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); continue; }
       T2('EXPEDITION ' + h.n + (h.win ? '  RETURNED HOME' : '  LOST AT STAGE ' + (h.stages + 1)), 342, y + 7, s.l, 2, s.pal); T2('SCORE ' + h.score + '   ' + h.stages + '/' + (h.of || 8) + ' STAGES   ' + h.party.map(cname).join(', '), 342, y + 30, s.dim, fitK('SCORE ' + h.score + '   ' + h.stages + '/' + (h.of || 8) + ' STAGES   ' + h.party.map(cname).join(', '), 396, 2) > 1 ? 1 : 1, s.pal); hit(330, y, 416, 52, () => { H.c.hall = i; sfx('menu'); }); }
-    scrollMarks(s, 736, 166, 492, f, vis, L.length); hit(544, 140, 204, 24, () => { H.dest = 'echoes'; H.tab = 0; sfx('menu'); }); T2('X: ECHOES', 740, 146, s.gold, 1, s.pal, 'r'); return 'UP/DOWN: SCROLL   A: COLLECTION   X: ECHOES   B: BACK';
+    scrollMarks(s, 736, 166, 492, f, vis, L.length); hit(544, 140, 204, 24, () => { H.dest = 'echoes'; H.tab = 0; sfx('menu'); }); T2('X: ECHOES', 740, 146, s.gold, 1, s.pal, 'r'); return 'UP/DOWN: SCROLL   < >: PAGE   A: COLLECTION   B: BACK';
   }
 };
 // ECHOES OF THE ANCIENTS: what has been found, mastered and uncovered

@@ -524,6 +524,7 @@ function takeStone(p, it) {
   return true;
 }
 function awaken(p) {
+  if (G.coop && p.team === 0) G.wakes = (G.wakes || 0) + 1;
   p.stones = 0; p.aw = { t: CFG.awaken.time + (p.awPlus || 0), used: false }; p.atkBuf = 0; p.spBuf = 0; cleanse(p);
   p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true;
   announce(PNAME(p) + ' AWAKENS: ' + kitOf(p).form + '!', 2.8); sfx('awaken'); G.shake = Math.max(G.shake, .3); G.stop = Math.max(G.stop || 0, .15);

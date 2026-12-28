@@ -133,6 +133,9 @@ const Trove = (() => {
   // which of them this device holds now, in any saved campaign: worn or in the vault
   function arms() {
     const out = {};
+    // ever held: stays lit after it is sold
+    for (const i of [0, 1, 2]) { const p = Characters.get(i); if (p && p.fw && typeof Records !== 'undefined') Records.arms(p.fw); }
+    for (const [cls, a] of Object.entries(SaveManager.data.meta.arms || {})) { const g = gearById(a.id); if (g) out[cls] = { g, how: -1 }; }
     const look = (id, how) => { const g = gearById(id); if (!g || g.slot !== 'weapon' || g.only === undefined || !NAMED.some(u => u.id === id.split('.')[1])) return; const had = out[g.only]; if (!had || g.lv > had.g.lv || g.lv === had.g.lv && how > had.how) out[g.only] = { g, how }; };
     for (const i of [0, 1, 2]) { const p = Characters.get(i), F = p && p.fw; if (!F) continue; for (const id of F.inv || []) look(id, 0); for (const m of Object.values(F.roster || {})) if (m.gear && m.gear.weapon) look(m.gear.weapon, 1); }
     return out;
@@ -153,7 +156,7 @@ const Trove = (() => {
     if (it) {
       fit(u.say, VW / 2, 310, s.dim, 2, 700, s.pal);
       Equip.lines(it.g).slice(0, 5).forEach((t, i) => fit(t, VW / 2, 340 + i * 24, s.l, 2, 700, s.pal));
-      fit('LEVEL ' + it.g.lv + (it.how ? '   WORN' : '   IN THE VAULT'), VW / 2, 476, s.gold, 2, 700, s.pal);
+      fit('LEVEL ' + it.g.lv + (it.how > 0 ? '   WORN' : it.how ? '   HELD ONCE' : '   IN THE VAULT'), VW / 2, 476, s.gold, 2, 700, s.pal);
     } else { fit('A LEGEND WAITS IN QUEST LOOT', VW / 2, 350, s.l, 2, 700, s.pal); fit('PLAY ' + CLASSES[c].name + ' IN YOUR FELLOWSHIP TO FIND IT', VW / 2, 380, s.dim, 2, 700, s.pal); }
     hints('D-PAD: WARRIOR   ' + n + ' OF 16 HELD   B: BACK', s, 522);
   }

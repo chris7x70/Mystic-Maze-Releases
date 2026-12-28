@@ -189,6 +189,7 @@ const Expedition = {
     if (typeof Rare !== 'undefined') Rare.stageOver();
     if (typeof Echoes !== 'undefined') Echoes.stageOver();
     const p = Expedition.hero, F = p.fw, R = F.run, S = G.stage, n = R.stage, party = G.players.slice(0, 3);
+    if (typeof Records !== 'undefined') { if (R.secs === undefined && R.stage > 0) R.untimed = true; Records.stage(F, R); }
     const score = party.reduce((a, q) => a + q.score, 0), plain = (Math.floor(score / 40) + G.stageGold + (win ? 30 + 12 * n : 0)) * (S.mods.includes('golden') ? 2 : 1), gold = plain + (win && G.rush ? Math.round(plain * Vaults.extra(G.goal)) : win && G.hunt ? Math.round(plain * Hunter.extra(G.goal.sum || 0, G.goal.need)) : win && G.teams && G.place === 1 ? Math.round(plain * TEAMS.crown[0]) : 0), xp = Math.round(((G.stageXp || 0) + (win ? 40 + 15 * n : 0)) * (win && G.teams && G.place === 1 ? TEAMS.crown[1] : 1));
     const rep = G.report = { win, stage: n + 1, type: S.type, world: S.world, score, gold, xp, kills: G.killed, levels: [], loot: [], recruited: [], goals: [], done: false }; if (G.teams) { rep.place = G.place; Teams.remember(F); }
     const row = R.champ && Champ.record(R.champ, S.type, Champ.places()); if (row) R.champ.rivals.forEach((r, k) => r.who.forEach((m, i) => { m.hp = Champ.mend(m.hp, G.players.find(q => q.team === k + 1 && q.no === i && !q.benched)); }));
@@ -229,6 +230,7 @@ const Expedition = {
     if (win) { F.inv.push(...R.loot); for (const id of R.loot) if (gearById(id).tier >= 5) F.total.legend++; for (const c of R.comps) if (!F.recruited.includes(c)) { F.recruited.push(c); rep.recruited.push(CLASSES[c].name); } F.total.done++; F.exp++; }
     const saved = !win && last ? R.loot.map(gearById).sort((a, b) => b.tier - a.tier).slice(0, last.items).map(g => g.id) : []; F.inv.push(...saved);   // a fair finish keeps the best of what was found
     if (typeof Echoes !== 'undefined') for (const n of Echoes.close(p, R, win)) if (rep.loot) rep.loot.push(n);
+    if (typeof Records !== 'undefined') { Records.close(F, R, win); Records.arms(F); }
     F.total.score += R.score; F.total.best = Math.max(F.total.best, R.score);
     F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world), place: last ? last.rank : 0 }); F.hall.length = Math.min(F.hall.length, 20);
     rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : saved.length;
