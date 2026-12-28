@@ -150,7 +150,7 @@ function addScore(p, n, label) { if (!p || !p.isPlayer) return; p.score += n; if
 function killPlayer(p, owner, kind) {
   if (G.legend && Legends.spared(p, kind)) return;
   p.alive = false; p.hp = 0; p.stats.deaths++; if (G.runes) clearGuard(p); { const k = owner && owner.isPlayer ? "warrior" : kind || "other"; (G.causes || (G.causes = {}))[k] = (G.causes[k] || 0) + 1; } endAwaken(p, true); for (; p.stones > 0; p.stones--) placeStone(p.x, p.y, p); sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
-  G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 });
+  G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 }); if (typeof Finale !== 'undefined') Finale.fell(p.x, p.y);
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
   if (G.rush) Vaults.fallen(p); if (G.hunt) Hunter.fallen(p); if (G.jail) Jail.fallen(p);
   p.gateT = 0; if (p.key) { if (G.seals && p.key === 'mystic') Seals.drop(p.x, p.y); else if (p.key === 'jail') Vaults.drop('key', p.x, p.y, { k: 'jail' }); else spawnItem('key', p.x, p.y, { k: p.key }); p.key = null; floatText(p.x, p.y - 14, 'KEY DROPPED', 2); }
@@ -797,6 +797,7 @@ function computeFields() {
   for (let i = G.dfN; i < N; i += k) { const p = G.players[i]; if (p && p.alive && !p.escaped) G.df[i] = bfs(tx(p), ty(p), openT, 24); else G.df[i] = null; }
 }
 function updateGame(dt) {
+  if (typeof Finale !== 'undefined') Finale.tick(dt);
   if (G.over) { G.endT += dt; return; }
   if (G.stop > 0) { G.stop -= dt; return; }
   G.time += dt;

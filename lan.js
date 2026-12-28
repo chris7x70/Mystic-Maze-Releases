@@ -242,7 +242,7 @@ function lanConnect() {
     } else if (m.t === 's' && LAN.G === G) {
       NET.snap(); lanApply(JSON.parse(m.s)); for (const n of m.fx) sfx(n);
       if (U.screen === 'versus' || U.screen === 'arclobby') U.screen = 'game';
-      if (G.over && G.endT > 2.2 && U.screen === 'game') U.screen = 'results';
+      if (G.over && G.endT > (typeof Finale !== 'undefined' ? Finale.hold() : 2.2) && U.screen === 'game') U.screen = 'results';
     }
   });
 }

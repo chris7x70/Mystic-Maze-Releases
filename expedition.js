@@ -208,6 +208,7 @@ const Expedition = {
     if (win && G.teams && G.place === 1) { const id = Fellow.loot(p, true); R.loot.push(id); rep.loot.push(gearById(id).name); }   // the winner's prize: always something, and more often something rare
     if (win && G.rush && G.rush.best >= 0) { const id = Vaults.prize(p, G.rush.best); R.loot.push(id); rep.loot.push(gearById(id).name); }   // from the best chest the Fellowship opened
     if (row) return Champ.after(p, rep, row);   // a championship goes on, win or lose
+    R.tally = party.map((q, i) => ((R.tally || [])[i] || 0) + q.score); if (typeof Standings !== 'undefined') Standings.snap(p, rep);
     if (win) R.stage++;
     if (!win || R.stage >= Expedition.long(R)) Expedition.close(win, rep);
     SaveManager.save();

@@ -442,7 +442,7 @@ HQD.road = {
     panel(380, 170, 376, 170, s);
     party.forEach((cl, i) => { const y = 180 + i * 52, hp = R.hp[i]; plate(390, y, 356, 48, s.stone, s.lo); warrior(KEEPPAL, cl, i ? 0 : p.cos, 418, y + 4, 40, PCOL[i]); T2(cname(cl), 446, y + 6, s.l, 2, s.pal); T2('LV ' + Fellow.entry(p, cl).level, 740, y + 8, s.gold, 1, s.pal, 'r');
       rectF(s.d, 446, y + 28, 288, 12); rectF(hp > .3 ? s.gold : s.l, 448, y + 30, Math.round(284 * Math.max(0, hp)), 8); T2(Math.round(hp * 100) + '%', 740, y + 18, s.dim, 1, s.pal, 'r'); });
-    panel(12, 348, 744, 58, s); T2('CARRIED  ' + R.gold + ' GOLD   ' + R.loot.length + ' ITEMS   SCORE ' + R.score + '   KILLS ' + R.kills, 384, 358, s.l, 2, s.pal, 'c'); T2('LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD, AND ALL EXPERIENCE', 384, 384, s.dim, 1, s.pal, 'c');
+    panel(12, 348, 744, 58, s); { const line = 'TOTAL SCORE ' + R.score + (typeof Standings !== 'undefined' ? '   -   ' + Standings.place(R) : ''); T2(line, 384, 354, s.gold, fitK(line, 724, 3), s.pal, 'c'); } T2('CARRIED  ' + R.gold + ' GOLD   ' + R.loot.length + ' ITEMS   KILLS ' + R.kills, 384, 376, s.l, 1, s.pal, 'c'); T2('LOSE AND YOU KEEP ONLY A QUARTER OF THE GOLD, AND ALL EXPERIENCE', 384, 392, s.dim, 1, s.pal, 'c');
     const bs = [['BEGIN THE STAGE', 12, 494], [U.abandon ? 'SURE? GIVE UP' : 'ABANDON', 514, 242]], acts = HQD.road.acts(p);
     bs.forEach(([l, x, w], i) => { button(x, 414, w, 56, s, H.rb === i, l, '', fitK(l, w - 24, 3)); hit(x, 414, w, 56, () => { H.rb = i; acts[i](); }); });
     T2(H.rb === 0 ? 'Q OR PORTRAIT: SWITCH WARRIOR   MENU: GIVE ORDERS' : 'COUNTS AS A DEFEAT', 384, 478, s.dim, 1, s.pal, 'c');
@@ -452,14 +452,17 @@ HQD.road = {
 HQD.report = {
   scene: 'hall',
   get title() { const r = G.report; return r.done ? (r.win ? r.champ ? 'CHAMPIONS' : 'VICTORY' : r.adv ? 'HOME AGAIN' : 'DEFEAT') : r.champ ? 'TRIAL OVER' : r.win ? 'STAGE CLEARED' : 'STAGE LOST'; },
-  go() { const r = G.report; if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
+  go() { const r = G.report; if (r.standings && !r.page) { r.page = 1; r.at = U.menuT; return sfx('page'); } if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
   up(H, p, F, n, lr, A) { if (A) HQD.report.go(); },
   draw(s, p, F, H) {
     // the whole screen: how it ended first, then what was won, one line to a thing
-    const r = G.report, ch = r.champ, t = Verdict.time();
+    const r = G.report, ch = r.champ, t = Verdict.time(), next = 'A: CONTINUE';
     const kind = ch ? r.done ? r.win ? 'win' : ch.rank > 1 && ch.rank < 4 ? 'place' : 'lose' : r.place === 1 ? 'win' : r.place < 4 ? 'place' : 'lose' : r.win ? 'win' : r.adv ? 'place' : 'lose';
     const word = kind === 'win' ? r.done && ch ? 'CHAMPIONS' : 'VICTORY' : kind === 'lose' ? 'DEFEAT' : ch ? ORDINAL[r.done ? ch.rank : r.place] + ' PLACE' : 'HOME AGAIN';
-    const pal = Verdict.pal(kind); HITS.length = 0; Verdict.back(kind, t); Verdict.word({ kind, word }, t, 14, 9);
+    const pal = Verdict.pal(kind); HITS.length = 0;
+    const onward = label => { button(264, 462, 240, 46, { ...s, pal, l: pal[2], gold: pal[1], d: pal[0], dim: pal[1], stone: pal[0], lo: pal[1], hi: pal[2], red: pal[1] }, true, label, '', 3); hit(264, 462, 240, 46, () => HQD.report.go()); T2(next, VW / 2, 520, 1, 1, pal, 'c'); return ''; };
+    if (r.page) { Standings.draw(s, pal, r, U.menuT - r.at); return onward('CONTINUE'); }
+    Verdict.back(kind, t); Verdict.word({ kind, word }, t, 14, 9);
     Verdict.line(WORLDS[r.world].name + (ch ? (r.type === 'toc' ? '  -  ' + (r.place === 1 ? 'YOUR WARRIOR STOOD LAST' : 'YOUR WARRIOR FELL') : '  -  ' + (ch.mine ? '+' + ch.mine : 'NO') + ' POINTS') : r.win ? r.done ? '' : '  -  STAGE CLEARED' : '  -  ' + (G.why || 'STAGE LOST')), VW / 2, 90, 720, 2, 2, pal, 'c');
     partyOf(p).forEach((cl, i) => Verdict.warrior({ cls: cl, cos: i ? 0 : p.cos, id: i, col: PCOL[i] }, VW / 2 + (i === 1 ? -130 : i === 2 ? 130 : 0), i ? 140 : 128, i ? 56 : 72, kind, t + i * .7, !i && kind === 'win'));
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; rectF(pal[1], x, 218, 168, 58); rectF(pal[0], x + 3, 221, 162, 52); T2(k, x + 84, 225, 1, 1, pal, 'c'); T2(String(v), x + 84, 243, 2, 3, pal, 'c'); });
@@ -469,7 +472,7 @@ HQD.report = {
     if (r.done) { L.push([r.win || r.adv ? 'BANKED' : 'YOU KEEP', r.kept + ' GOLD' + (r.lootCount ? ', ' + r.lootCount + ' ITEMS' : '') + (r.win || r.adv ? '' : ' AND ALL EXPERIENCE')]); if (r.crown) L.push(['NEW TITLE', rankOf(p.fw.exp) + '  (+' + r.crown + ' GOLD)']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }
     const step = Math.min(30, Math.floor(160 / Math.max(1, L.length))); L.forEach(([k, v], n) => { const y = 288 + n * step; rectF(pal[1], 40, y + step - 5, 688, 2); T2(k, 48, y + 8, 1, 1, pal); Verdict.line(v, 720, y + 4, 576, 2, 2, pal, 'r'); });
     if (!L.length) T2('A QUIET STAGE. ONWARD.', 384, 330, 2, 2, pal, 'c');
-    button(264, 462, 240, 46, { ...s, pal, l: pal[2], gold: pal[1], d: pal[0], dim: pal[1], stone: pal[0], lo: pal[1], hi: pal[2], red: pal[1] }, true, 'CONTINUE', '', 3); hit(264, 462, 240, 46, () => HQD.report.go()); T2('A: CONTINUE', VW / 2, 520, 1, 1, pal, 'c'); return '';
+    return onward(r.standings ? 'STANDINGS' : 'CONTINUE');
   }
 };
 

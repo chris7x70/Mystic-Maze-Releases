@@ -177,6 +177,7 @@ function killEnemy(e, owner) {
   G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 }); if (G.runes) freeSpirit(e, owner);
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
   if (e.decoy) return;
+  if (typeof Finale !== 'undefined') { if (e.boss) Finale.bossDown(e); else Finale.fell(e.x, e.y); }
   if (e.boss) { announce(B.name + ' HAS FALLEN!', 3); G.bossDown = e.boss; for (const m of G.enemies) if (m.decoy) m.hp = 0; G.enemies = G.enemies.filter(m => !m.decoy); if (canStone()) placeStone(e.x, e.y); }
   if (typeof BossLoot !== 'undefined') BossLoot.fallen(e);
   if (e.elite && typeof MysticArms !== 'undefined') MysticArms.chance(e.x, e.y);

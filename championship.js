@@ -86,6 +86,7 @@ const Champ = {
   // shared with the twelve-warrior stages: tell how it stands, then move on
   after(p, rep, row) {
     const R = p.fw.run, C = R.champ; if (R.route[R.stage].type === 'toc') C.champion = row.place.indexOf(1); rep.champ = { mine: row.pts[0], table: Champ.table(C).map(t => Champ.short(C, t) + ' ' + Champ.total(C, t)) };
+    if (typeof Standings !== 'undefined') Standings.snap(p, rep);
     R.stage++; if (R.stage >= Expedition.long(R) && Champ.tied(R)) rep.champ.tie = true; if (R.stage >= Expedition.long(R)) { rep.champ.rank = Champ.table(C).indexOf(0) + 1; rep.champ.lord = !!C.lord; Expedition.close(false, rep); }
     SaveManager.save();
   },
