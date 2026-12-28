@@ -391,9 +391,12 @@ function fellowshipProfile(s, p, F, H) {
   forgeLines(F.name, 20).forEach((t, i) => T2(t, 142, 374 + i * 18, s.l, fitK(t, 260, 2), s.pal, 'c'));
   T2('FOUNDED ' + date(id && id.foundedAt), 142, 414, s.dim, 1, s.pal, 'c'); T2('HERO: ' + cname(p.cls) + '   RECRUITED ' + F.recruited.length + ' OF 15', 142, 428, s.dim, 1, s.pal, 'c');
   Fellow.party(p).forEach((c, i) => warrior(KEEPPAL, c, i ? 0 : p.cos, 80 + i * 62, 440, 44, PCOL[0]));
-  const T_ = F.total, rows = [['EXPEDITION', F.exp], ['ATTEMPTED', T_.tries === undefined ? T_.done : T_.tries], ['WON', T_.done], ['BEST SCORE', T_.best], ['LIFETIME SCORE', T_.score], ['MONSTERS', T_.kills],
-    ['RARE MONSTERS', Prestige.count.rares(F)], ['PURE CRYSTALS', Prestige.count.crystals()], ['MYSTIC WEAPONS', Prestige.count.weapons()], ['LEGENDARY GEAR', T_.legend]].concat(r ? [['STAGES WON *', r.stagesWon], ['GOLD EARNED *', r.gold], ['WORLD BOSSES *', Object.keys(r.bossWorlds).length], ['HOURS FOUGHT *', (r.seconds / 3600).toFixed(1)]] : []);
-  rows.forEach(([k, v], i) => { const y = 164 + i * 22; T2(k, 276, y, s.dim, 1, s.pal); T2(String(v), 468, y - 3, s.l, 2, s.pal, 'r'); });
+  const T_ = F.total, held = (F.inv || []).concat(...Object.values(F.roster || {}).map(q => Object.values(q.gear || {}))).map(x => gearById(x)).filter(Boolean), of = n => held.filter(g => g.rar === n).length;
+  const places = (F.hall || []).map(h => h.place).concat(r ? r.bestPlace : 0).filter(Boolean), bosses = Object.values(F.roster || {}).reduce((n, q) => n + (q.bosses || 0), 0);
+  const rows = [['EXPEDITION', F.exp], ['ATTEMPTED', T_.tries === undefined ? T_.done : T_.tries], ['WON', T_.done], ['BEST FINISH', places.length ? ORDINAL[Math.min(...places)] : '-'], ['BEST SCORE', T_.best], ['LIFETIME SCORE', T_.score], ['MONSTERS', T_.kills], ['BOSSES', bosses],
+    ['RARE MONSTERS', Prestige.count.rares(F)], ['CREATURES CAUGHT', SaveManager.data.meta.hunt ? Collection.stats().n : 0], ['PURE CRYSTALS', Prestige.count.crystals()], ['MYSTIC WEAPONS', Prestige.count.weapons()], ['LEGEND/MYTH/ANCIENT', of(4) + '/' + of(5) + '/' + of(6)]]
+    .concat(r ? [['STAGES WON *', r.stagesWon], ['GOLD EARNED *', r.gold], ['WORLD BOSSES *', Object.keys(r.bossWorlds).length], ['HOURS FOUGHT *', (r.seconds / 3600).toFixed(1)]] : []);
+  rows.forEach(([k, v], i) => { const y = 164 + i * 18; T2(k, 276, y + 3, s.dim, 1, s.pal); T2(String(v), 468, y, s.l, 2, s.pal, 'r'); });
   if (r) T2('* COUNTED SINCE ' + date(r.since), 276, 480, s.dim, 1, s.pal);
   T2('PRESTIGE ' + open.length + ' OF ' + Prestige.DEEDS.length, 616, 162, s.gold, 1, s.pal, 'c');
   Prestige.DEEDS.forEach(([key, what, reward], i) => { const y = 176 + i * 27, on = open.includes(key), [a, b] = Prestige.progress(p, key); rectF(on ? s.gold : s.stone, 484, y, 264, 24); rectF(s.d, 486, y + 2, 260, 20); T2(on ? reward : '? ? ?', 490, y + 4, on ? s.gold : s.dim, fitK(on ? reward : '?', 252, 1), s.pal); T2(what + (on ? '' : '  ' + Math.min(a, b) + '/' + b), 490, y + 14, on ? s.l : s.dim, 1, s.pal); });
@@ -524,6 +527,7 @@ HQD.report = {
     partyOf(p).forEach((cl, i) => Verdict.warrior({ cls: cl, cos: i ? 0 : p.cos, id: i, col: PCOL[0] }, VW / 2 + (i === 1 ? -130 : i === 2 ? 130 : 0), i ? 140 : 128, i ? 56 : 72, kind, t + i * .7, !i && kind === 'win'));
     [['SCORE', r.score], ['GOLD', r.gold], ['XP', r.xp], ['MONSTERS', r.kills]].forEach(([k, v], i) => { const x = 28 + i * 180; rectF(pal[1], x, 218, 168, 58); rectF(pal[0], x + 3, 221, 162, 52); T2(k, x + 84, 225, 1, 1, pal, 'c'); T2(String(v), x + 84, 243, 2, 3, pal, 'c'); });
     const L = []; if (r.levels.length) L.push(['LEVEL UP', r.levels.join(', ')]); { const w = r.levels.length ? partyOf(p).filter(c => Legends.waiting(p, c)).map(cname) : []; if (w.length) L.push(['SKILL POINTS', w.join(', ')]); } if (r.loot.length) L.push(['FOUND', r.loot.join(', ')]); if (r.goals.length) L.push(['PERSONAL QUEST', r.goals.join(', ')]);
+    if (r.done && r.unlocked) L.push(['NEW IN HERALDRY', r.unlocked.map(t => t.replace('UNLOCKED: ', '')).join(', ')]);
     if (ch && ch.tie) L.push(['TIED!', 'THE TRIAL OF CHAMPIONS AWAITS']);
     if (ch && ch.rank) L.push(['FINAL STANDINGS', ch.table.join('   ')]);
     if (r.done) { L.push([r.win || r.adv ? 'BANKED' : 'YOU KEEP', r.kept + ' GOLD' + (r.lootCount ? ', ' + r.lootCount + ' ITEMS' : '') + (r.win || r.adv ? '' : ' AND ALL EXPERIENCE')]); if (r.crown) L.push(['NEW TITLE', rankOf(p.fw.exp) + '  (+' + r.crown + ' GOLD)']); if (r.recruited.length) L.push(['NEW RECRUITS', r.recruited.join(', ')]); }

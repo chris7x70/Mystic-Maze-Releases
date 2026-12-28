@@ -51,7 +51,10 @@ Object.assign(Royale, {
     const cy = y - 25 + (Royale.core[G.worldIdx] || 18), p = still ? 1 : 1 + Math.round(Math.abs(Math.sin(G.time * 3)) * 1.4); rectF(c, x - 7 - p, cy - 7 - p, 14 + p * 2, 14 + p * 2); rectF(d[2], x - 7, cy - 7, 14, 14); rectF(d[0], x - 6, cy - 6, 12, 12); Royale.relic(x, cy, [d[0], c, d[2]]);
     const n = all ? 9 : 5; for (let i = 0; i < n; i++) { const t = still ? i * .2 : (G.time * .55 + i / n) % 1, q = i * 2.4 + t * 2.4, r = F[1] === 'out' ? 10 + t * 24 : F[1] === 'spin' ? 25 : 18, gy = F[1] === 'rise' ? y - t * 40 : cy + Math.sin(q) * r * .6; if (F[1] === 'spin' || t < .85) glyph(F[0], x + Math.cos(q) * r, gy, 1, i % 2 ? c : d[2], c); }
     const top = y - 38, w = 40, k = clamp(e.hp / e.maxhp, 0, 1); rectF(d[0], x - w / 2 - 10, top - 1, w + 11, 8); rectF(c, x - w / 2 - 9, top, 8, 6); ctx.drawImage(textCanvas(String((G.teams ? G.players[e.lord].team : e.lord) + 1), d[0], 1), x - w / 2 - 7, top); rectF('#303036', x - w / 2, top, w, 6); rectF(k < .35 && Math.floor(G.time * 6) % 2 ? d[2] : c, x - w / 2, top, Math.max(1, Math.round(w * k)), 6); rectF(d[2], x - w / 2, top, Math.max(1, Math.round(w * k)), 1);
+    Royale.arms(e, x, y + 8);
   },
+  // the arms of whoever woke it, set into the plinth
+  arms(e, x, y) { const q = G.teams && G.players[e.lord] && G.teams[G.players[e.lord].team]; if (q && q.her) { rectF(G.pal[0], x - 11, y, 22, 22); rectF(lordCol(e.lord), x - 10, y + 1, 20, 20); Heraldry.mark(q.her, x - 9, y + 2); } },
   drawChest(ch) { const x = ch.x * TS, y = ch.y * TS, d = G.pal, on = Math.floor(G.time * 3) % 2; if (ch.state === 0) { rectF(d[on ? 2 : 1], x - 3, y - 2, 22, 20); rectF(d[0], x - 2, y - 1, 20, 18); } ctx.drawImage(Spr.get('chest', d, { s: ch.state === 0 ? 0 : 2 }), x - 1, y - 1, 18, 18); if (ch.state === 0) Royale.carried(x + 8, y - 12); },
   // under an army monster, so that nobody has to guess
   mark(e) { const c = lordCol(e.lord), x = Math.round(e.x), y = Math.round(e.y) + (e.sz >= 2 ? 10 : 7); rectF(G.pal[0], x - 7, y - 1, 14, 4); rectF(c, x - 6, y, 12, 2); },

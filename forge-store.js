@@ -23,6 +23,8 @@ const ForgeStore = {
     F.identity = was ? Object.assign(was, { name: made, heraldry: her }) : ForgeStore.blank(made, her, S.mode === 'found' ? new Date().toISOString() : null);   // an older campaign's founding day is not known, and is not invented
     F.name = made.display; F.forgeOffered = true; SaveManager.save();
   },
+  // somewhere to keep the records of a campaign that has not been through the Forge
+  hold(F) { if (!F || !F.name) return null; F.identity = ForgeStore.blank(ForgeStore.plain(F.name), Heraldry.suggest(['brotherhood', 'honor'], F.name), null); return F.identity; },
   // an older campaign that keeps its name is still given arms
   keep(p) {
     const F = p.fw; if (!ForgeStore.check(F)) F.identity = ForgeStore.blank(ForgeStore.plain(F.name), Heraldry.suggest(['brotherhood', 'honor'], F.name), null);
@@ -32,7 +34,7 @@ const ForgeStore = {
   arms(F) { const id = ForgeStore.check(F); return id ? id.heraldry : Heraldry.suggest(['brotherhood', 'honor'], F.name || ''); },
   // once for each older campaign
   offer(p, slot) {
-    if (p.fw.identity || p.fw.forgeOffered) { ForgeStore.check(p.fw); return false; }
+    if (p.fw.forgeOffered || (p.fw.identity && p.fw.identity.name.templateId)) { ForgeStore.check(p.fw); return false; }
     FellowForge.open({ p, mode: 'upgrade', done: () => openKeep(slot) }); return true;
   }
 };

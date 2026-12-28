@@ -1,11 +1,12 @@
 'use strict';
 // ===== Collection: everything you have met and won. Warriors and costumes, monsters, records and the jukebox =====
 const Trove = (() => {
-  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS'], ['arms', 'LEGENDARY ARMS'], ['hoard', 'MONSTER LOOT'], ['bossloot', 'BOSS HOARDS'], ['arsenal', 'MYSTIC ARSENAL']];
+  const TILES = [['war', 'WARRIORS'], ['mon', 'MONSTERS'], ['rec', 'RECORDS'], ['juke', 'JUKEBOX'], ['rare', 'RARE SIGHTINGS'], ['arms', 'LEGENDARY ARMS'], ['hoard', 'MONSTER LOOT'], ['bossloot', 'BOSS HOARDS'], ['arsenal', 'MYSTIC ARSENAL'], ['herald', 'HERALDRY']];
   const T = { view: 'hub', cur: 0, war: 0, cos: 0, rec: null };
   function open() { T.view = 'hub'; T.cur = 0; U.screen = 'trove'; sfx('page'); }
   function enter(i) {
     T.cur = i; const k = TILES[i][0];
+    if (k === 'herald') { T.earned = Prestige.gallery(); T.view = 'herald'; T.deed = 0; return sfx('ok'); }
     if (k === 'arsenal') { T.view = 'arsenal'; T.arm = U.world % 17; return sfx('ok'); }
     if (k === 'bossloot') { T.view = 'bossloot'; T.world = 0; return sfx('ok'); }
     if (k === 'hoard') { T.hoard = MonsterLoot.discovered(); T.view = 'hoard'; T.page = 0; return sfx('ok'); }
@@ -26,13 +27,14 @@ const Trove = (() => {
 
   function update() {
     if (Input.pressed('block') || Input.pressed('select')) return back();
+    if (T.view === 'herald') { const d = Input.pressed('left') ? -1 : Input.pressed('right') ? 1 : Input.pressed('up') ? -4 : Input.pressed('down') ? 4 : 0; if (d) { T.deed = (T.deed + d + 12) % 12; sfx('menu'); } return; }
     if (T.view === 'hub') {
       let n = T.cur;
-      // two rows of two, then a row of five
+      // two rows of two, then a row of six
       const low = T.cur >= 4;
-      if (Input.pressed('left') || Input.pressed('right')) n = low ? 4 + ((T.cur - 4 + (Input.pressed('left') ? 4 : 1)) % 5) : T.cur ^ 1;
-      if (Input.pressed('down')) n = low ? (T.cur < 7 ? 0 : 1) : T.cur >= 2 ? (T.cur === 2 ? 4 : 7) : T.cur + 2;
-      if (Input.pressed('up')) n = low ? (T.cur < 7 ? 2 : 3) : T.cur < 2 ? (T.cur === 0 ? 4 : 7) : T.cur - 2;
+      if (Input.pressed('left') || Input.pressed('right')) n = low ? 4 + ((T.cur - 4 + (Input.pressed('left') ? 5 : 1)) % 6) : T.cur ^ 1;
+      if (Input.pressed('down')) n = low ? (T.cur < 7 ? 0 : 1) : T.cur >= 2 ? (T.cur === 2 ? 4 : 9) : T.cur + 2;
+      if (Input.pressed('up')) n = low ? (T.cur < 7 ? 2 : 3) : T.cur < 2 ? (T.cur === 0 ? 4 : 9) : T.cur - 2;
       if (n !== T.cur) { T.cur = n; sfx('menu'); }
       else if (Input.pressed('attack') || Input.pressed('start')) enter(T.cur);
     } else if (T.view === 'war' || T.view === 'arms') {
@@ -83,9 +85,9 @@ const Trove = (() => {
       hit(x, y, 368, 176, () => enter(i));
     });
     TILES.slice(4).forEach(([, label], i) => {
-      const n = i + 4, x = 12 + i * 150, on = T.cur === n; button(x, 434, 144, 76, s, on, '');
-      label.split(' ').forEach((w, j) => fit(w, x + 72, 450 + j * 28, on ? s.l : s.dim, 2, 132, s.pal));
-      hit(x, 434, 144, 76, () => enter(n));
+      const n = i + 4, x = 12 + i * 125, on = T.cur === n; button(x, 434, 119, 76, s, on, '');
+      label.split(' ').forEach((w, j) => fit(w, x + 60, 450 + j * 28, on ? s.l : s.dim, 2, 107, s.pal));
+      hit(x, 434, 119, 76, () => enter(n));
     });
     hints('A: OPEN   B: MAIN MENU', s, 522);
   }
@@ -236,10 +238,29 @@ const Trove = (() => {
     fit(got ? WORLDS[n].name + '     FOUND ' + got.claims + '     UNLEASHED ' + got.releases : 'IT APPEARS IN SOME ROUNDS. HOLD USE TO TAKE IT', VW / 2, 472, s.dim, 2, 712, s.pal);
     hints('B: BACK', s, 522);
   }
+  // twelve prizes: in colour once earned, a shadow until then
+  function herald(s) {
+    const n = T.deed || 0, L = T.earned;
+    banner('HERALDRY', 8, s, 3);
+    fit(L.filter(q => q.on).length + ' OF ' + L.length + ' EARNED', VW / 2, 51, s.gold, 2, 700, s.pal);
+    L.forEach((q, i) => {
+      const x = 14 + (i % 4) * 187, y = 70 + Math.floor(i / 4) * 128, on = i === n, spec = Prestige.art(q.key), banr = spec.kind === 'banner';
+      plate(x, y, 180, 122, on ? s.l : q.on ? s.gold : s.dim, s.bg);
+      const c = q.on ? Heraldry.canvas(spec.kind, spec.her) : Heraldry.shadow(spec.kind, spec.her, s.dim), k = banr ? 1 : 1.5;
+      ctx.drawImage(c, Math.round(x + 90 - c.width * k / 2), y + 4, c.width * k, c.height * k);
+      fit(q.on ? q.reward : '? ? ?', x + 90, y + 108, q.on ? s.l : s.dim, 1, 170, s.pal);
+      if (on) for (const [a, b, w, h] of [[x - 3, y - 3, 186, 4], [x - 3, y + 121, 186, 4], [x - 3, y - 3, 4, 128], [x + 179, y - 3, 4, 128]]) rectF(s.l, a, b, w, h);
+      hit(x, y, 180, 122, () => { T.deed = i; sfx('menu'); });
+    });
+    const q = L[n];
+    fit(q.on ? q.reward + ' IS YOURS' : q.what, VW / 2, 462, q.on ? s.gold : s.l, 3, 720, s.pal);
+    fit(q.on ? q.what + '  -  DONE' : Math.min(q.have, q.need) + ' OF ' + q.need, VW / 2, 494, s.dim, 2, 720, s.pal);
+    hints('B: BACK', s, 522);
+  }
   function draw() {
     const s = shades(U.world);
     ctx.drawImage(backdrop(U.world), 0, 0);
-    ({ hub, war: warriors, rec: records, rare: sights, arms: armory, hoard: hoards, bossloot: bossHoards, arsenal })[T.view](s);
+    ({ hub, war: warriors, rec: records, rare: sights, arms: armory, hoard: hoards, bossloot: bossHoards, arsenal, herald })[T.view](s);
     hit(0, 0, 130, 40, back); T2('< BACK', 10, 14, s.l, 2, s.pal);
   }
   return { open, update, draw, ratings: () => Showcase.ratings(), state: () => T };

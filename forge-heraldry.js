@@ -135,7 +135,33 @@ const Heraldry = {
     Heraldry.cache.set(key, c); return c;
   },
   // x, y: top left. k: size of a pixel. A seal is 48k x 64k
-  draw(spec, x, y, k = 1, kind = 'seal') { const c = Heraldry.canvas(kind, spec); ctx.drawImage(c, Math.round(x), Math.round(y), c.width * k, c.height * k); },
+  draw(spec, x, y, k = 1, kind = 'seal') { const c = Heraldry.canvas(kind, spec); ctx.drawImage(c, Math.round(x), Math.round(y), c.width * k, c.height * k); if (k >= 2 && Heraldry.rich()) Heraldry.shine(spec, Math.round(x), Math.round(y), k, kind, U.menuT); },
+  // Classic stays clean; the richer looks get a glint, unless motion is turned down
+  rich: () => typeof DISP !== 'undefined' && DISP.look !== 'classic' && !(typeof calm === 'function' && calm()),
+  rows: new Map(),
+  // the runs of painted pixels in each row, so light never falls outside the arms
+  runs(kind, spec) {
+    const key = kind + spec.shield + '.' + spec.banner + '.' + spec.crest; let R = Heraldry.rows.get(key); if (R) return R;
+    const g = Heraldry[kind](spec); R = [];
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (g.at(x, y)) { let n = 1; while (x + n < g.w && g.at(x + n, y)) n++; R.push([y, x, x + n]); x += n; }
+    if (Heraldry.rows.size > 80) Heraldry.rows.delete(Heraldry.rows.keys().next().value);
+    Heraldry.rows.set(key, R); return R;
+  },
+  // a slanted bar of light crossing every few seconds. The hundred-expedition crest also sparkles
+  shine(spec, x, y, k, kind, t) {
+    const p = (t % 4) / .9;
+    if (p < 1) { const at = -20 + p * 190; ctx.save(); ctx.globalAlpha = .35; ctx.fillStyle = '#ffffff'; for (const [row, a, b] of Heraldry.runs(kind, spec)) { const l = Math.max(a, Math.round(at - row)), r = Math.min(b, Math.round(at - row) + 5); if (r > l) ctx.fillRect(x + l * k, y + row * k, (r - l) * k, k); } ctx.restore(); }
+    const c = HER.crests[spec.crest];
+    if (kind === 'seal' && c && c[2] === 'hundred') for (let i = 0; i < 3; i++) { const q = Math.floor(t * 5 + i * 2); ctx.fillStyle = '#ffffff'; const sx = x + (16 + (q * 7) % 16) * k, sy = y + (q * 3) % 8 * k; ctx.fillRect(sx - k, sy, k * 3, k); ctx.fillRect(sx, sy - k, k, k * 3); }
+  },
+  // only the shape of something not yet earned
+  shadow(kind, spec, col) {
+    const key = 'shadow' + kind + col + JSON.stringify(spec); let c = Heraldry.cache.get(key); if (c) return c;
+    const g = Heraldry[kind](spec); c = document.createElement('canvas'); c.width = g.w; c.height = g.h; const x2 = c.getContext('2d'); x2.fillStyle = col;
+    for (const [y, a, b] of Heraldry.runs(kind, spec)) x2.fillRect(a, y, b - a, 1);
+    if (Heraldry.cache.size > 80) Heraldry.cache.delete(Heraldry.cache.keys().next().value);
+    Heraldry.cache.set(key, c); return c;
+  },
   mark(spec, x, y, size = 18) { ctx.drawImage(Heraldry.canvas('badge', spec), Math.round(x), Math.round(y), size, size); },
   // ---------- arms suited to a name ----------
   hash(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; },

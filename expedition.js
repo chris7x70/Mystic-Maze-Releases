@@ -233,7 +233,7 @@ const Expedition = {
     const saved = !win && last ? R.loot.map(gearById).sort((a, b) => b.tier - a.tier).slice(0, last.items).map(g => g.id) : []; F.inv.push(...saved);   // a fair finish keeps the best of what was found
     if (typeof Echoes !== 'undefined') for (const n of Echoes.close(p, R, win)) if (rep.loot) rep.loot.push(n);
     if (typeof Records !== 'undefined') { Records.close(F, R, win); Records.arms(F); }
-    if (typeof Prestige !== 'undefined') for (const n of Prestige.close(p, R, win)) if (rep.loot) rep.loot.push(n);
+    if (typeof Prestige !== 'undefined') for (const n of Prestige.close(p, R, win, last ? last.rank : 0)) { if (rep.loot) rep.loot.push(n); (rep.unlocked || (rep.unlocked = [])).push(n); }
     F.total.score += R.score; F.total.best = Math.max(F.total.best, R.score);
     F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world), place: last ? last.rank : 0 }); F.hall.length = Math.min(F.hall.length, 20);
     rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : saved.length;

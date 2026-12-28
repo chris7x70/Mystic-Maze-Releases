@@ -200,7 +200,7 @@ const Breakout = {
     const c = G.brk.cells[i], pal = G.pal, open = c.who < 0, S = cageSprite(G.worldIdx, 1, open, pal), X = c.x * TS - 4, Y = c.y * TS - 15, me = G.players[G.follow !== undefined ? G.follow : G.me || 0]; ctx.drawImage(S.back, X, Y);
     if (!open) { const q = G.players[c.who], up = Math.floor((G.time + q.id * 1.7) / 2) % 3 === 0; ctx.drawImage(Spr.get('warrior', [pal[0], colOf(q), pal[2]], { cls: q.cls, cos: q.cos || 0, dir: 2, frame: up && !Realms.still() ? 1 : 0 }), c.x * TS, c.y * TS - 3); }
     ctx.drawImage(S.front, X, Y);
-    if (!open) { const q = G.players[c.who]; Teams.mark(q.team, c.x * TS + 6, c.y * TS - 22, 1, colOf(q)); if (q.team === me.team) { if (me.pk || !Breakout.needsKey(q)) beacon(c.x * TS + 8, c.y * TS - 16); const say = ['HELP!', 'OVER HERE!', 'GET ME OUT!', 'HURRY!'], n = Math.floor((G.time + q.id * 5) / 9); if ((G.time + q.id * 5) % 9 < 1.6) T2(say[(n + q.id) % 4], c.x * TS + 8, c.y * TS - 34, 2, 1, pal, 'c'); } }
+    if (!open) { const q = G.players[c.who]; const her = G.teams[q.team].her; if (her) { rectF(colOf(q), c.x * TS - 2, c.y * TS - 33, 20, 20); Heraldry.mark(her, c.x * TS - 1, c.y * TS - 32); } else Teams.mark(q.team, c.x * TS + 6, c.y * TS - 22, 1, colOf(q)); if (q.team === me.team) { if (me.pk || !Breakout.needsKey(q)) beacon(c.x * TS + 8, c.y * TS - 16); const say = ['HELP!', 'OVER HERE!', 'GET ME OUT!', 'HURRY!'], n = Math.floor((G.time + q.id * 5) / 9); if ((G.time + q.id * 5) % 9 < 1.6) T2(say[(n + q.id) % 4], c.x * TS + 8, c.y * TS - 34, 2, 1, pal, 'c'); } }
   },
   ground() {
     const B = G.brk, pal = G.pal, me = G.players[G.follow !== undefined ? G.follow : G.me || 0], on = Math.floor(G.time * 4) % 2;
