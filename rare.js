@@ -315,6 +315,9 @@ const Rare = (() => {
     const g = B.got[k] || (B.got[k] = { n: 0, best: took, world: G.worldIdx, exp: F.exp, names: G.players.filter(q => q.team === 0 && !q.ai).map(q => CLASSES[q.cls].name) });
     g.n++; g.best = Math.min(g.best, took);
     let name = null; if (first || Math.random() < .25) { const id = ['u', D.gear, lv, (1 + Math.floor(Math.random() * 2e9)).toString(36)].join('.'), item = gearById(id); if (item) { F.inv.push(id); F.total.legend++; name = item.name; } }
+    // a second, scarcer piece: its own roll, under the same receipt
+    const hoard = typeof MonsterLoot !== 'undefined' && MonsterLoot.rare(p, k, receipt, G.rare.forced);
+    if (hoard) { if (name) floatText(e.x, e.y - 34, name, 2); name = hoard.name; sfx('secret'); }
     SaveManager.save(); sfx('win');
     announce(name ? name + ' IS SAFE AT THE KEEP' : D.wax + ' IS SAFE AT THE KEEP', 3.5);
     floatText(e.x, e.y - 22, name || D.wax, 2);
