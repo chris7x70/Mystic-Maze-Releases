@@ -76,7 +76,7 @@ function cageSprite(w, wide, open, pal) {
   s = { back, front, mark }; cages.set(key, s); return s;
 }
 Object.assign(Jail, {
-  tint: own => own >= 0 && G.pcolors ? [G.pal[0], PCOL[own], G.pal[2]] : G.pal,
+  tint: own => own >= 0 && G.pcolors ? [G.pal[0], pcol(own), G.pal[2]] : G.pal,
   who(m, x, y, up) { const still = Realms.still(), step = up ? !still && Math.floor(G.time * 5 + m.k) % 2 : m.an > 0 ? Math.floor(m.an * 9) % 2 : 0; blit(ctx, Spr.get('captive', Jail.tint(m.own), { k: m.k, d: m.dir === 3 ? 1 : m.dir, f: step, up: up ? 1 : 0 }), x - 8, y - 10, m.dir === 3); },
   // sorted among the warriors
   cage(i) {
@@ -87,7 +87,7 @@ Object.assign(Jail, {
   },
   captive(m) {
     const x = Math.round(m.x), y = Math.round(m.y), pal = G.pal, on = Math.floor(G.time * 4) % 2; Jail.who(m, x, y, m.st === 2);
-    if (m.st === 1) { if (G.pcolors) { rectF(pal[0], x - 2, y - 14, 5, 4); rectF(PCOL[m.own], x - 1, y - 13, 3, 2); } }
+    if (m.st === 1) { if (G.pcolors) { rectF(pal[0], x - 2, y - 14, 5, 4); rectF(pcol(m.own), x - 1, y - 13, 3, 2); } }
     else { rectF(pal[0], x - 2, y - 21, 5, 10); rectF(pal[on ? 2 : 1], x - 1, y - 20, 3, 5); rectF(pal[on ? 2 : 1], x - 1, y - 14, 3, 2); }   // left behind: anyone may lead them
   },
   ground() {

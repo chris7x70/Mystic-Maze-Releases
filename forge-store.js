@@ -19,9 +19,9 @@ const ForgeStore = {
   },
   // the Forge is finished with: S.cur the name, S.her the arms
   found(p, S) {
-    const F = p.fw, was = ForgeStore.check(F), made = S.cur.words.length ? ForgeNames.identity(S.cur) : ForgeStore.plain(S.cur.text), her = Heraldry.clean(FellowForge.arms());
+    const F = p.fw, was = ForgeStore.check(F), made = S.cur.kept && was ? was.name : S.cur.words.length ? ForgeNames.identity(S.cur) : ForgeStore.plain(S.cur.text), her = Heraldry.clean(FellowForge.arms());
     F.identity = was ? Object.assign(was, { name: made, heraldry: her }) : ForgeStore.blank(made, her, S.mode === 'found' ? new Date().toISOString() : null);   // an older campaign's founding day is not known, and is not invented
-    F.name = made.display; F.forgeOffered = true; SaveManager.save();
+    F.name = made.display; F.hue = S.hue; F.forgeOffered = true; SaveManager.save();
   },
   // somewhere to keep the records of a campaign that has not been through the Forge
   hold(F) { if (!F || !F.name) return null; F.identity = ForgeStore.blank(ForgeStore.plain(F.name), Heraldry.suggest(['brotherhood', 'honor'], F.name), null); return F.identity; },

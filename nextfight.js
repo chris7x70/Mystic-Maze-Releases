@@ -71,7 +71,7 @@ const NextFight = (() => {
     const side = T.wins.map((w, i) => ({ w, name: 'P' + (i + 1), i })); if (T.cpu || side.length === 1) side.push({ w: T.cpu, name: 'CPU', i: -1 });
     const best = Math.max(...side.map(q => q.w)), W = Math.min(220, Math.floor(730 / side.length)), x0 = VW / 2 - side.length * W / 2;
     side.forEach((q, k) => {
-      const cx = x0 + k * W + W / 2, lead = best > 0 && q.w === best, col = q.i < 0 ? s.m : U.pcolors === false ? s.m : PCOL[q.i];
+      const cx = x0 + k * W + W / 2, lead = best > 0 && q.w === best, col = q.i < 0 ? s.m : U.pcolors === false ? s.m : pcol(q.i);
       plate(cx - W / 2 + 4, 86, W - 8, 196, lead ? s.l : s.stone, s.lo);
       rectF(col, cx - W / 2 + 14, 92, W - 28, 6);
       if (q.i < 0) ctx.drawImage(Spr.get('brute', s.pal, { f: Math.floor(t * 3) % 2 }), cx - 40, 124, 80, 80);

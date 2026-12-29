@@ -147,7 +147,7 @@ HQD.gear = {
     const G_ = HQD.gear, party = partyOf(p), c = party[H.who], z = H.gz || 'slots', m = Fellow.entry(p, c), place = G_.place(H);
     const L = G_.entries(H, p, c), cur = G_.cur(H, L), e = H.ask ? H.ask.e : L[cur], lit = (x, y, w, h) => { plate(x - 2, y - 2, w + 4, h + 4, s.gold); };
     // ---- who, and where on them ----
-    party.forEach((q, i) => { const x = 8 + i * 72, on = i === H.who; if (on && z === 'who') lit(x, 44, 68, 52); plate(x, 44, 68, 52, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, q, i ? 0 : p.cos, x + 34, 47, 34, PCOL[0]); T2(cname(q), x + 34, 84, on ? s.l : s.dim, 1, s.pal, 'c'); hit(x, 44, 68, 52, () => { if (!H.ask) G_.turn(H, i); }); });
+    party.forEach((q, i) => { const x = 8 + i * 72, on = i === H.who; if (on && z === 'who') lit(x, 44, 68, 52); plate(x, 44, 68, 52, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, q, i ? 0 : p.cos, x + 34, 47, 34, fellowCol(p.fw)); T2(cname(q), x + 34, 84, on ? s.l : s.dim, 1, s.pal, 'c'); hit(x, 44, 68, 52, () => { if (!H.ask) G_.turn(H, i); }); });
     PLACES.forEach((slot, i) => {
       const x = 8 + (i % 2) * 108, y = 102 + Math.floor(i / 2) * 50, on = i === (H.place || 0) && !H.best, g = gearById(m.gear[slot]), col = g ? Equip.rarity(g).c : s.stone;
       if (on && z === 'slots') lit(x, y, 104, 46);
@@ -156,7 +156,7 @@ HQD.gear = {
       if (Gear.better(p, c, slot)) { rectF('#63c96a', x + 92, y + 5, 3, 11); rectF('#63c96a', x + 89, y + 8, 9, 2); rectF('#63c96a', x + 91, y + 6, 5, 2); }   // an arrow up
       hit(x, y, 104, 46, () => { if (H.ask) return; G_.pick(H, i); H.gz = 'list'; });
     });
-    panel(8, 302, 212, 168, s); glow(114, 374, 60, s.m, .35); rectF(s.stone, 70, 412, 88, 6); warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 114, 332, 80, PCOL[0]);
+    panel(8, 302, 212, 168, s); glow(114, 374, 60, s.m, .35); rectF(s.stone, 70, 412, 88, 6); warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 114, 332, 80, fellowCol(p.fw));
     T2(cname(c), 114, 312, s.l, fitK(cname(c), 190, 2), s.pal, 'c'); T2('LEVEL ' + m.level, 114, 426, s.gold, 2, s.pal, 'c'); T2('HEALTH ' + Fellow.maxhp(p, c), 114, 448, s.l, 1, s.pal, 'c');
     // ---- everything that could go there ----
     panel(228, 44, 296, 426, s);

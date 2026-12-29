@@ -72,7 +72,7 @@ const Guide = {
   // a small arrow beside the warrior, pointing at the task. Not when it is close enough to see
   point() {
     if (!Guide.on()) return; const me = G.players[G.follow !== undefined ? G.follow : G.me || 0], g = Guide.now(me); if (!g || !g.to || me.ai && !G.auto && G.follow === undefined) return; const dx = g.to[0] - me.x, dy = g.to[1] - me.y, d = Math.hypot(dx, dy); if (d < GUIDE.near * TS) return;
-    const S = Guide.st[me.id], k = S && S.t > 0 ? 1.25 : .9, pal = G.pal, c = dx / d, s = dy / d, r = 25 + (Realms.still() ? 0 : Math.sin(G.time * 5) * 2), X = Math.round(me.x + c * r), Y = Math.round(me.y - 3 + s * r), col = G.pcolors ? PCOL[me.id] : pal[2];
+    const S = Guide.st[me.id], k = S && S.t > 0 ? 1.25 : .9, pal = G.pal, c = dx / d, s = dy / d, r = 25 + (Realms.still() ? 0 : Math.sin(G.time * 5) * 2), X = Math.round(me.x + c * r), Y = Math.round(me.y - 3 + s * r), col = G.pcolors ? pcol(me.id) : pal[2];
     for (const pass of [0, 1]) for (let y = -11; y <= 11; y++) for (let x = -11; x <= 11; x++) { const u = (x * c + y * s) / k, v = Math.abs(y * c - x * s) / k, o = pass ? 0 : 1.6; if (v <= (8 - u) * .45 + o && u >= -5 + Math.max(0, 4 - v) * .9 - o && u <= 8 + o) rectF(pass ? col : pal[0], X + x, Y + y, 1, 1); }   // a slim arrowhead with a notch
   }
 };

@@ -738,7 +738,7 @@ function drawSeries(s) {
     T2('A: CONTINUE', VW / 2, 500, 2, 2, pal, 'c'); return;
   }
   Verdict.line('ROUND ' + s.r + ' OF ' + s.n + '  -  ' + MODES.find(m => m.id === G.mode).name + (v.sub ? '  -  ' + v.sub : ''), VW / 2, 92, 720, 2, 2, pal, 'c');
-  order.forEach((i, n) => { const y = 126 + n * 70, p = G.players[i]; rectF(s.pts[i] === top ? pal[2] : pal[1], 48, y, 672, 62); rectF(pal[0], 51, y + 3, 666, 56); rectF(PCOL[i], 58, y + 10, 8, 42); Verdict.warrior(p, 100, y + 7, 46, 'place', t); T2((n + 1) + '. ' + tag(i), 140, y + 10, 2, 2, pal); T2((s.pts[i] === top ? 'LEADER' : (top - s.pts[i]) + ' BEHIND') + '   THIS ROUND +' + s.gain[i], 140, y + 36, 1, 2, pal); T2(String(s.pts[i]), 700, y + 18, 2, 4, pal, 'r'); });
+  order.forEach((i, n) => { const y = 126 + n * 70, p = G.players[i]; rectF(s.pts[i] === top ? pal[2] : pal[1], 48, y, 672, 62); rectF(pal[0], 51, y + 3, 666, 56); rectF(pcol(i), 58, y + 10, 8, 42); Verdict.warrior(p, 100, y + 7, 46, 'place', t); T2((n + 1) + '. ' + tag(i), 140, y + 10, 2, 2, pal); T2((s.pts[i] === top ? 'LEADER' : (top - s.pts[i]) + ' BEHIND') + '   THIS ROUND +' + s.gain[i], 140, y + 36, 1, 2, pal); T2(String(s.pts[i]), 700, y + 18, 2, 4, pal, 'r'); });
   if (s.order) Verdict.line('NEXT: ' + MODES.find(m => m.id === s.order[s.r]).name + '  -  ' + WORLDS[s.worlds[s.r]].name, VW / 2, 420, 720, 2, 2, pal, 'c');
   T2('A: ROUND ' + (s.r + 1), VW / 2, 500, 2, 2, pal, 'c');
 }

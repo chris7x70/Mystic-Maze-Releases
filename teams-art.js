@@ -2,7 +2,8 @@
 // ===== Fellowships on screen: who is who, the leaderboard, the introduction and the final standings =====
 const TALLY = { each: 1.1, count: .8, wait: .4 };   // seconds between two places; for a score to count up; before the first
 // a shape for each side, for eyes that do not tell the colors apart: diamond, square, triangle, circle
-const MARKS = ['0010001110111110111000100', '1111111111111111111111111', '0010000100011100111011111', '0111011111111111111101110'];
+const MARKS = ['0010001110111110111000100', '1111111111111111111111111', '0010000100011100111011111', '0111011111111111111101110',
+  '0010000100111110010000100', '1000101010001000101010001', '0111010001100011000101110', '1111101110011100010000100', '1111100000111110000011111'];
 Object.assign(Teams, {
   pics: new Map(),   // every badge is kept as a picture: with twelve warriors they are drawn a dozen times a frame
   bits(s, n, x, y, z, col) {

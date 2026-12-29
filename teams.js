@@ -28,16 +28,42 @@ const formatOf = id => FORMATS.find(f => f.id === id) || FORMATS[0];
 const HUES = ['RED', 'BLUE', 'GREEN', 'YELLOW'], COMRADE = .85;   // the colors by name; how clever a player's own companions are, whatever the difficulty
 const WARORDERS = ['FREE', 'ATTACK', 'DEFEND', 'RELICS'];         // what a player may ask of the companions in Arcade
 const hueOf = t => G && G.teams && G.teams[t] && G.teams[t].hue !== undefined ? G.teams[t].hue : t % 4;   // a side's color and shape
+// ----- team colors: nine to choose from, and no two sides on a board ever wearing ones that look alike -----
+PCOL.push('#FF8A1E', '#A45CFF', '#35E0E0', '#FF6EC7', '#F2F2F2');   // after red, blue, green and yellow
+const HUE_NAMES = ['RED', 'BLUE', 'GREEN', 'YELLOW', 'ORANGE', 'PURPLE', 'CYAN', 'PINK', 'WHITE'];
+const HUE_ARMS = [0, 1, 9, 16, 18, 5, 8, 7, 15];   // the banner colors that go with each
+const HUE_NEAR = [[0, 4], [0, 7], [4, 3], [2, 6], [6, 1], [1, 5], [5, 7], [6, 8]];
+const TeamHue = {
+  near: (a, b) => a === b || HUE_NEAR.some(([x, y]) => x === a && y === b || x === b && y === a),
+  mine: F => F && F.hue >= 0 && F.hue < HUE_NAMES.length ? F.hue | 0 : 0,
+  // rows with a .hue: whoever wears one that can be told from yours and from the others keeps it, the rest are dealt another
+  deal(mine, rows) {
+    const fits = (h, worn) => h !== undefined && !worn.some(w => TeamHue.near(w, h)), all = HUE_NAMES.map((n, i) => i);
+    // fills the rows from k on, never painting itself into a corner; keep: whether a color already worn must stay
+    const fill = (k, worn, keep) => {
+      if (k >= rows.length) return [];
+      const r = rows[k], try_ = keep && fits(r.hue, worn) ? [r.hue] : mrand.shuffle(all.filter(h => fits(h, worn)));
+      for (const h of try_) { const rest = fill(k + 1, worn.concat(h), keep); if (rest) return [h, ...rest]; }
+      return null;
+    };
+    const hues = fill(0, [mine], true) || fill(0, [mine], false); rows.forEach((r, i) => { r.hue = hues[i]; });
+    return rows;
+  }
+};
+const fellowCol = F => PCOL[TeamHue.mine(F)];
+// seat i of the round being played
+const pcol = i => PCOL[G && G.champ && G.champ.hue ? G.champ.hue[i] : G && G.teams && G.players[i] ? hueOf(G.players[i].team) : i % 4];
 // the color of a warrior: their own in a match for four, their side's when Fellowships meet
-const colOf = p => PCOL[G && G.teams ? hueOf(p.team) : G && G.stage && p.team === 0 ? 0 : G && G.champ && G.champ.hue ? G.champ.hue[p.id] : p.id % 4];
+const colOf = p => PCOL[G && G.teams ? hueOf(p.team) : G && G.stage && p.team === 0 ? G.myHue || 0 : G && G.champ && G.champ.hue ? G.champ.hue[p.id] : p.id % 4];
 const lordCol = id => id >= 0 && G.players[id] ? colOf(G.players[id]) : undefined;
 const sideName = p => G.teams ? G.teams[p.team].name : PNAME(p);   // who is said to have done it
 const Teams = {
   // rows: [{ name, style, who: [a warrior already made, or { cls, cos }] }]
   form(rows) {
     const all = []; G.teams = []; G.pcolors = true; if (!G.coop) G.friendly = true;
+    if (G.stage && typeof Expedition !== 'undefined' && Expedition.hero && Expedition.hero.fw) { rows[0].hue = G.myHue = TeamHue.mine(Expedition.hero.fw); TeamHue.deal(rows[0].hue, rows.slice(1)); }
     rows.forEach((r, t) => {
-      G.teams.push({ name: r.name, style: r.style || '', id: r.id, key: r.key, her: r.her, rec: r.rec, pts: 0, place: t + 1, fell: 0, held: 0 }); if (!G.stage) Object.assign(G.teams[t], { hue: r.hue, corner: r.corner, human: r.human, order: r.human ? 0 : undefined });
+      G.teams.push({ name: r.name, style: r.style || '', id: r.id, key: r.key, her: r.her, rec: r.rec, pts: 0, place: t + 1, fell: 0, held: 0 }); if (r.hue !== undefined) G.teams[t].hue = r.hue; if (!G.stage) Object.assign(G.teams[t], { hue: r.hue, corner: r.corner, human: r.human, order: r.human ? 0 : undefined });
       if (TEAMS.lives) G.teams[t].lives = TEAMS.lives; r.who.forEach((m, k) => { const q = m.isPlayer ? m : makePlayer(all.length, m.cls, m.cos || 0, true); q.id = all.length; q.team = t; q.no = k; q.alive = true; q.out = false; if (m.pn) { q.pn = m.pn; q.slot = m.slot; q.ai = !!G.auto; } all.push(q); });
     });
     G.players = all; G.df = all.map(() => null); for (const p of all) { const [x, y] = Teams.home(p); p.x = p.safeX = x * TS + 8; p.y = p.safeY = y * TS + 8; }

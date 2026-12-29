@@ -16,21 +16,21 @@ const Champ = {
   // a new championship: the rivals are chosen now and stay to the end; no curses, the rivals are the hazard
   begin(p) {
     Expedition.begin(p); const F = p.fw, R = F.run, draw = mrand.shuffle(Champ.trials.slice()); R.route.forEach((s, i) => { s.mods = []; if (i < R.route.length - 1) s.type = draw[i]; if (s.type === 'last') s.size = 1 + mrand.int(0, 2); });
-    R.champ = { rivals: Champ.dress(F, Teams.rivals(Fellow.party(p), 3, F.rivals)).map(r => ({ id: r.id, key: r.key, her: r.her, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: [] };
+    R.champ = { rivals: TeamHue.deal(TeamHue.mine(F), Champ.dress(F, Teams.rivals(Fellow.party(p), 3, F.rivals)).map(r => Object.assign(r, { hue: undefined }))).map(r => ({ id: r.id, key: r.key, her: r.her, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: [] };
     SaveManager.save();
   },
   // a road set out on without rivals (the old classic kind) meets them at its next stage. What is behind it scored for nobody
   join(p) {
     const F = p.fw, R = F.run; if (!R || R.champ || !R.route.every((s, i) => i === R.route.length - 1 ? s.type === 'siege' : Champ.trials.includes(s.type))) return;
     R.route.forEach(s => { s.mods = []; if (s.type === 'last') s.size = s.size || 3; });
-    R.champ = { rivals: Champ.dress(F, Teams.rivals(Fellow.party(p), 3, F.rivals)).map(r => ({ id: r.id, key: r.key, her: r.her, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: R.log.map(l => ({ type: l.type, place: [1, 2, 3, 4], pts: [0, 0, 0, 0] })) };
+    R.champ = { rivals: TeamHue.deal(TeamHue.mine(F), Champ.dress(F, Teams.rivals(Fellow.party(p), 3, F.rivals)).map(r => Object.assign(r, { hue: undefined }))).map(r => ({ id: r.id, key: r.key, her: r.her, name: r.name, hue: r.hue, style: r.style, who: r.who.map(m => ({ cls: m.cls, cos: m.cos, hp: 1 })) })), pick: 0, log: R.log.map(l => ({ type: l.type, place: [1, 2, 3, 4], pts: [0, 0, 0, 0] })) };
     SaveManager.save();
   },
   dress: (F, rows) => typeof Houses === 'undefined' ? rows : Houses.dress(F, rows),
   // the rivals as Fellowships of twelve-warrior battles know them
   lineup() { const F = Expedition.hero.fw; return F.run.champ.rivals.map(r => ({ id: r.id, key: r.key, her: r.her, name: r.name, hue: r.hue, style: r.style, rec: F.rivals && F.rivals[r.key || r.id] ? Object.assign({}, F.rivals[r.key || r.id]) : undefined, who: r.who.map(m => ({ cls: m.cls, cos: m.cos })) })); },
   play(p) {
-    const R = p.fw.run, S = R.route[R.stage], C = R.champ; Expedition.hero = p;
+    const R = p.fw.run, S = R.route[R.stage], C = R.champ; Expedition.hero = p; TeamHue.deal(TeamHue.mine(p.fw), C.rivals);
     if (Champ.full(S.type)) return Expedition.play(p);
     // each rival decides from its own people alone: whoever is freshest, give or take
     const foes = C.rivals.map(r => r.who.map((m, i) => [m.hp + Math.random() * .15, i]).sort((a, b) => b[0] - a[0])[0][1]), cls = Fellow.party(p)[C.pick], cos = C.pick ? 0 : p.cos;
@@ -39,7 +39,7 @@ const Champ = {
   // called by newGame() once the Arcade round is laid out
   setup(G, c) {
     const p = Expedition.hero, F = p.fw, R = F.run, C = R.champ, avg = Fellow.party(p).reduce((a, cls) => a + Fellow.maxhp(p, cls), 0) / 3;
-    G.champ = { who: [C.pick, ...c.foes], done: false, hue: [0, ...C.rivals.map(r => r.hue)] }; G.me = 0;
+    G.champ = { who: [C.pick, ...c.foes], done: false, hue: [TeamHue.mine(F), ...C.rivals.map(r => r.hue)] }; G.me = 0; G.myHue = TeamHue.mine(F);
     Expedition.outfit(p, G.players[0], C.pick); G.players[0].ours = true;
     G.ease = questLevel(F); G.hpMul = (G.hpMul || 1) * G.ease.foes; for (const e of G.enemies) e.hp = e.maxhp = Math.max(1, Math.round(e.maxhp * G.ease.foes));
     C.rivals.forEach((r, i) => { const q = G.players[i + 1], m = r.who[c.foes[i]]; Expedition.arm(q, avg, R.stage, F.exp, ((F.rivals || {})[r.key || r.id] || {}).met); q.hp = Math.max(1, Math.round(q.maxhp * m.hp)); q.band = r.name; });
@@ -122,12 +122,12 @@ const Champ = {
     // the standings: every trial, then the sum
     panel(320, 170, 436, 170, s); T2('CHAMPIONSHIP', 332, 180, s.gold, 1, s.pal); for (let k = 0; k < 6; k++) T2(String(k + 1), 578 + k * 24, 180, k === R.stage ? s.l : s.dim, 1, s.pal, 'c'); T2('TOTAL', 744, 180, s.gold, 1, s.pal, 'r');
     Champ.table(C).forEach((t, i) => {
-      const y = 196 + i * 34, hue = t ? C.rivals[t - 1].hue : 0; plate(328, y, 420, 30, t ? s.stone : s.l, s.lo); rectF(PCOL[hue], 332, y + 4, 5, 22); const her = t ? C.rivals[t - 1].her : typeof ForgeStore !== 'undefined' && ForgeStore.arms(Expedition.hero.fw); if (her) Heraldry.mark(her, 340, y + 4, 22); else rectF(PCOL[hue], 340, y + 9, 12, 12);
+      const y = 196 + i * 34, hue = t ? C.rivals[t - 1].hue : TeamHue.mine(F); plate(328, y, 420, 30, t ? s.stone : s.l, s.lo); rectF(PCOL[hue], 332, y + 4, 5, 22); const her = t ? C.rivals[t - 1].her : typeof ForgeStore !== 'undefined' && ForgeStore.arms(Expedition.hero.fw); if (her) Heraldry.mark(her, 340, y + 4, 22); else rectF(PCOL[hue], 340, y + 9, 12, 12);
       const nm = Champ.name(C, t).replace(/^THE /, ''); T2(nm, 368, y + 8, t ? s.l : s.gold, fitK(nm, 200, 2), s.pal);
       for (let k = 0; k < 6; k++) T2(C.log[k] ? String(C.log[k].pts[t]) : '-', 578 + k * 24, y + 11, C.log[k] && C.log[k].pts[t] ? s.l : s.dim, 1, s.pal, 'c'); T2(String(Champ.total(C, t)), 740, y + 7, s.gold, 2, s.pal, 'r');
     });
     party.forEach((cl, i) => {
-      const x = 12 + i * 250, fights = full && !choose || (full ? squad.includes(i) : C.pick === i), hp = S.type === 'toc' ? 1 : R.hp[i]; plate(x, 346, 244, 62, fights ? s.l : s.stone, fights ? s.lo : s.bg); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 32, 352, 46, PCOL[0]);
+      const x = 12 + i * 250, fights = full && !choose || (full ? squad.includes(i) : C.pick === i), hp = S.type === 'toc' ? 1 : R.hp[i]; plate(x, 346, 244, 62, fights ? s.l : s.stone, fights ? s.lo : s.bg); warrior(KEEPPAL, cl, i ? 0 : p.cos, x + 32, 352, 46, fellowCol(Expedition.hero.fw));
       T2(cname(cl), x + 62, 353, s.l, fitK(cname(cl), 120, 2), s.pal); T2('LV ' + Fellow.entry(p, cl).level, x + 234, 355, s.dim, 1, s.pal, 'r'); T2(Math.round(Fellow.maxhp(p, cl) * hp) + ' / ' + Fellow.maxhp(p, cl) + ' HEALTH', x + 62, 372, hp > .5 ? s.dim : s.gold, 1, s.pal);
       T2(fights ? 'FIGHTS' : 'RESTS  +' + Math.round(CHAMP.rest * 100) + '%', x + 62, 388, fights ? s.gold : s.dim, 1, s.pal);
       if (choose) hit(x, 346, 244, 62, () => { C.pick = i; U.abandon = 0; sfx('menu'); });
