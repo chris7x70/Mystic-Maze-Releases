@@ -2,8 +2,8 @@
 // ===== Mystic Keep as a menu headquarters: no walking. Every place is a screen with its own illustrated, animated backdrop. =====
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
 const hqs = () => U.hq || (U.hq = { dest: null, hr: 0, hc: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
-const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.slot = null; H.fresh = null; H.note = null; U.screen = 'hq'; sfx('page'); };
-const backHQ = () => { if (hqs().dest === 'blackmarket' || hqs().dest === 'apothecary') { openHQ('merchant'); return; } if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
+const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.note = null; H.gz = 'slots'; H.gat = 0; H.best = null; H.ask = null; H.sure = null; if (id === 'gear') H.place = H.place || 0; U.screen = 'hq'; sfx('page'); };
+const backHQ = () => { if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);
 const fitK = (t, w, k) => { k = k || 2; while (k > 1 && textW(t, k) > w) k--; return k; };
@@ -92,8 +92,8 @@ function leftWarrior(s, p, H, c) {
   party.forEach((pc, i) => { const x = 20 + i * 62, on = i === H.who; plate(x, 140, 58, 44, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, pc, i ? 0 : p.cos, x + 29, 144, 36, PCOL[0]); hit(x, 140, 58, 44, () => { H.who = i; sfx('menu'); }); });
   glow(114, 236, 70, s.m, .4); rectF(s.stone, 70, 268, 88, 7); rectF(s.gold, 80, 265, 68, 3); warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 114, 190, 78, PCOL[0]);
   T2(cname(c), 114, 282, s.l, fitK(cname(c), 190, 2), s.pal, 'c'); T2('LEVEL ' + m.level + '   ' + Fellow.maxhp(p, c) / 20 + ' HEARTS', 114, 302, s.gold, 1, s.pal, 'c');
-  SLOTS.forEach((slot, i) => { const g = gearById(m.gear[slot]), x = 18 + (i % 2) * 97, y = 318 + (i >> 1) * 47, on = H.dest === 'armory' && H.slot === slot; plate(x, y, 94, 44, on ? s.l : g ? Equip.rarity(g).c : s.stone, on ? s.red : s.lo); gearIcon(s, slot, x + 18, y + 22, g ? Equip.rarity(g).c : s.stone, .62);
-    T2(slot.toUpperCase(), x + 36, y + 9, g ? s.l : s.dim, 1, s.pal); T2(g ? Equip.rarity(g).n : 'EMPTY', x + 36, y + 25, g ? Equip.rarity(g).c : s.dim, 1, s.pal); hit(x, y, 94, 44, () => { if (H.dest !== 'armory') openHQ('armory'); H.slot = slot; H.c.armory = 0; sfx('menu'); }); });
+  SLOTS.forEach((slot, i) => { const g = gearById(m.gear[slot]), x = 18 + (i % 2) * 97, y = 318 + (i >> 1) * 47, on = false; plate(x, y, 94, 44, on ? s.l : g ? Equip.rarity(g).c : s.stone, on ? s.red : s.lo); gearIcon(s, slot, x + 18, y + 22, g ? Equip.rarity(g).c : s.stone, .62);
+    T2(slot.toUpperCase(), x + 36, y + 9, g ? s.l : s.dim, 1, s.pal); T2(g ? Equip.rarity(g).n : 'EMPTY', x + 36, y + 25, g ? Equip.rarity(g).c : s.dim, 1, s.pal); hit(x, y, 94, 44, () => openGear(slot)); });
 }
 // centre list with hit tests; returns the visible slice
 function listPanel(s, H, d, items, rowFn, empty, act) {
@@ -127,7 +127,7 @@ const wrap1 = (t, w) => { const out = []; let l = ''; for (const q of t.split(' 
 const vaultOf = F => F.inv.map((id, i) => ({ i, g: gearById(id) })).filter(o => o.g).sort((a, b) => b.g.tier - a.g.tier || SLOTS.indexOf(a.g.slot) - SLOTS.indexOf(b.g.slot) || b.g.price - a.g.price || a.i - b.i);
 // ---------- the Keep: one screen for a warrior. Their journey, one button to set out, and everything else around it ----------
 // the places behind the tiles, in the order shown; each comes back here
-const TILES = [['fellowship', 'FELLOWSHIP'], ['armory', 'ARMORY'], ['merchant', 'MERCHANT'], ['training', 'TRAINING'], ['vault', 'VAULT'], ['hall', 'RECORDS'], ['bestiary', 'BESTIARY'], ['mystics', 'COLLECTION']];
+const TILES = [['fellowship', 'FELLOWSHIP'], ['gear', 'EQUIPMENT'], ['training', 'TRAINING'], ['vault', 'VAULT'], ['hall', 'RECORDS'], ['bestiary', 'BESTIARY'], ['mystics', 'COLLECTION']];
 function openDest(id) { if (id === 'mystics') return openMystics('keep'); openHQ(id); }
 function embark() { Champ.begin(hero()); openRoad(); }
 function turnLevel(h) { const F = hero().fw; F.diff = ((QUESTLEVELS[F.diff] ? F.diff : 0) + (h || 1) + 3) % 3; SaveManager.save(); sfx('menu'); }
@@ -140,7 +140,7 @@ function hubRows() {
   return [
     [{ id: 'embark', x: 12, y: 316, w: 744, h: 70, go: embark }],
     TILES.slice(0, 4).map(([id, n], i) => ({ id, n, x: 12 + i * 187, y: 394, w: 183, h: 38, go: () => openDest(id) })),
-    TILES.slice(4).map(([id, n], i) => ({ id, n, x: 12 + i * 187, y: 436, w: 183, h: 38, go: () => openDest(id) })),
+    TILES.slice(4).map(([id, n], i) => ({ id, n, x: 12 + i * 249, y: 436, w: 246, h: 38, go: () => openDest(id) })),
     [{ id: 'costume', n: 'COSTUME: ' + COSTUMES[p.cls][p.cos], x: 12, y: 480, w: 262, h: 30, go: () => nextCostume(p) },
     { id: 'spar', n: 'SPARRING: ' + WORLDS[U.world].name, x: 278, y: 480, w: 262, h: 30, go: sparring },
     { id: 'delete', n: H.del ? 'SURE? DELETE' : 'DELETE WARRIOR', x: 544, y: 480, w: 134, h: 30, go: removeWarrior },
@@ -236,115 +236,6 @@ HQD.fellowship = {
 };
 const renameFellowship = p => FellowForge.open({ p, mode: 'edit', done: () => openHQ('fellowship') });
 // ARMORY: eight places; choose one to see what fits there
-HQD.armory = {
-  scene: 'armory', title: 'ARMORY',
-  items(H, p, c) {
-    const m = Fellow.entry(p, c), all = vaultOf(p.fw).filter(o => Fellow.fits(o.g, c));
-    if (H.slot === 'quick') return OUTFITS.map(([id, name, say]) => ({ t: 'outfit', id, name, say, n: Outfit.changes(p, c, id).length })).concat([{ t: 'back' }]);
-    if (!H.slot) return [{ t: 'quick' }].concat(SLOTS.map(slot => ({ t: 'slot', slot, g: gearById(m.gear[slot]), n: all.filter(o => o.g.slot === slot).length })));
-    const w = gearById(m.gear[H.slot]); return (w ? [{ t: 'worn', slot: H.slot, g: w }] : []).concat(all.filter(o => o.g.slot === H.slot).map(o => ({ t: 'inv', i: o.i, g: o.g })), [{ t: 'back' }]);
-  },
-  act(H, p, c, it) {
-    if (!it) return; if (it.t === 'slot') { H.slot = it.slot; H.c.armory = 0; sfx('menu'); return; } if (it.t === 'back') { HQD.armory.out(H); return; }
-    if (it.t === 'quick') { H.slot = 'quick'; H.c.armory = 0; sfx('menu'); return; }
-    if (it.t === 'outfit') { sfx(Outfit.apply(p, c, it.id) ? 'equip' : 'denied'); return; }
-    if (it.t === 'worn') { Fellow.unequip(p, c, it.slot); sfx('menu'); } else { Fellow.equip(p, c, it.i); H.c.armory = 0; sfx('equip'); }
-  },
-  out(H) { H.c.armory = H.slot === 'quick' ? 0 : SLOTS.indexOf(H.slot) + 1; H.slot = null; sfx('menu'); },
-  up(H, p, F, n, lr, A) { const c = partyOf(p)[H.who], it = HQD.armory.items(H, p, c), at = H.c.armory; shopNav(H, 'armory', it.length, n, lr); if (lr && !H.slot) H.c.armory = at; if (A) HQD.armory.act(H, p, c, it[Math.min(H.c.armory || 0, it.length - 1)]); },
-  draw(s, p, F, H) {
-    const c = partyOf(p)[H.who], items = HQD.armory.items(H, p, c); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'armory', items, (it, x, y, w, h, sel) => it.t === 'quick' ? lrow(s, x, y, w, h, sel, 'QUICK EQUIP', 'BEST GEAR IN ONE PRESS') : it.t === 'outfit' ? lrow(s, x, y, w, h, sel, it.name, it.n ? it.say : 'ALREADY WORN', it.n ? String(it.n) : 'OK') : it.t === 'back' ? lrow(s, x, y, w, h, sel, 'ALL EIGHT PLACES', items.length === 1 ? 'NOTHING IN THE VAULT FITS HERE' : 'GO BACK') : it.t === 'slot' ? (it.g ? gearRow(s, x, y, w, h, sel, it.g, it.slot.toUpperCase() + (it.n ? '  ' + it.n + ' MORE IN THE VAULT' : '')) : lrow(s, x, y, w, h, sel, it.slot.toUpperCase(), it.n ? it.n + ' IN THE VAULT' : 'EMPTY')) : gearRow(s, x, y, w, h, sel, it.g, it.t === 'worn' ? 'WORN NOW' : undefined), '', () => HQD.armory.act(H, p, c, items[H.c.armory || 0]));
-    panel(532, 132, 224, 376, s); const it = items[cur];
-    if (it && it.g) itemCard(s, it.g, p, c, it.t !== 'inv');
-    else if (it && it.t === 'outfit') outfitCard(s, p, c, it);
-    else if (it) { T2(it.t === 'slot' ? it.slot.toUpperCase() : 'ARMORY', 644, 250, s.dim, 2, s.pal, 'c'); T2(it.t === 'slot' ? 'NOTHING WORN HERE' : it.t === 'quick' ? 'ATTACK, DEFENSE, MAGIC' : '', 644, 274, s.dim, 1, s.pal, 'c'); if (it.t === 'quick') T2('SPEED OR BALANCED', 644, 288, s.dim, 1, s.pal, 'c'); }
-    if (it) actBtn(s, 544, 454, 200, 46, it.t === 'inv' ? 'EQUIP' : it.t === 'worn' ? 'TAKE OFF' : it.t === 'back' ? 'BACK' : it.t === 'outfit' ? 'EQUIP ALL' : 'CHOOSE', !(it.t === 'outfit' && !it.n), () => HQD.armory.act(H, p, c, it));
-    return H.slot ? 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: DO IT   B: ALL PLACES' : 'UP/DOWN: PLACE   LEFT/RIGHT: WARRIOR   A: CHOOSE   B: BACK';
-  }
-};
-// what one press of a quick outfit would do
-function outfitCard(s, p, c, it) {
-  const m = Fellow.entry(p, c), L = Outfit.changes(p, c, it.id), X = 542; let y = 146;
-  T2(it.name, 644, y, s.gold, fitK(it.name, 200, 2), s.pal, 'c'); y += 30;
-  if (!L.length) { T2('YOU ARE WEARING THE BEST', 644, y + 40, s.l, 1, s.pal, 'c'); T2('YOUR VAULT CAN OFFER', 644, y + 54, s.l, 1, s.pal, 'c'); return; }
-  for (const g of L) { rectF(Equip.rarity(g).c, X, y, 4, 18); T2(g.name, X + 10, y, s.l, fitK(g.name, 190, 1), s.pal); T2(g.slot.toUpperCase(), X + 10, y + 10, s.dim, 1, s.pal); y += 23; }
-  const was = m.gear, base = Fellow.bonus(p, c); m.gear = Object.assign({}, was); for (const g of L) m.gear[g.slot] = g.id; const after = Fellow.bonus(p, c); m.gear = was;
-  rectF(s.stone, X, y + 2, 204, 1); y += 8;
-  KEYS.filter(([k]) => Math.abs(after[k] - base[k]) > 1e-9).slice(0, Math.floor((446 - y) / 12)).forEach(([k, n]) => { T2(n, X, y, s.dim, 1, s.pal); T2(fval(k, base[k]) + ' > ' + fval(k, after[k]), X + 204, y, after[k] > base[k] ? s.gold : s.l, 1, s.pal, 'r'); y += 12; });
-}
-// just bought: put it on someone at once, without a walk to the armory
-function wearNew(H, p) {
-  const g = gearById(H.fresh), i = p.fw.inv.lastIndexOf(H.fresh), c = partyOf(p)[H.who];
-  if (i >= 0 && Fellow.equip(p, c, i)) { H.fresh = null; H.note = { t: cname(c) + ' PUTS IT ON', at: performance.now() }; sfx('equip'); } else sfx('denied');
-}
-function boughtNew(H, p, id) {
-  const g = gearById(id), party = partyOf(p); H.fresh = id; H.note = null;
-  if (!Fellow.fits(g, party[H.who])) { const k = party.findIndex(c => Fellow.fits(g, c)); if (k >= 0) H.who = k; else { H.fresh = null; H.note = { t: 'KEPT IN THE ARMORY', at: performance.now() }; } }
-}
-function freshCard(s, H, p, c) {
-  const g = gearById(H.fresh), fits = Fellow.fits(g, c); itemCard(s, g, p, c);
-  actBtn(s, 544, 454, 200, 46, fits ? 'EQUIP ON ' + cname(c) : 'NOT FOR THE ' + cname(c), fits, () => wearNew(H, p));
-  plate(228, 110, 292, 17, s.gold, s.d); T2('BOUGHT! PICK WHO WEARS IT', 374, 115, s.gold, 1, s.pal, 'c');
-}
-const shopNote = (s, H) => { if (H.note && performance.now() - H.note.at < 2000) { plate(228, 110, 292, 17, s.gold, s.d); T2(H.note.t, 374, 115, s.gold, 1, s.pal, 'c'); } };
-// while something new waits for a wearer: left and right pick, A puts it on, up or down leaves it in the vault
-function freshKeys(H, p, n, lr, A) {
-  if (!H.fresh) return false; if (lr) { H.who = (H.who + lr + 3) % 3; sfx('menu'); } else if (A) wearNew(H, p); else if (n) { H.fresh = null; return false; } return true;
-}
-// MERCHANT: shelves change after every expedition
-HQD.merchant = {
-  scene: 'merchant', title: 'MERCHANT',
-  items(p) { return [null, 'apothecary'].concat(Fellow.stock(p)); },
-  act(H, p, c, g) { if (!g) { openHQ('blackmarket'); return; } if (g === 'apothecary') { openHQ('apothecary'); return; } if (Fellow.buy(p, g.id)) { sfx('buy'); boughtNew(H, p, g.id); } else sfx('denied'); },
-  up(H, p, F, n, lr, A) { if (freshKeys(H, p, n, lr, A)) return; const st = HQD.merchant.items(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
-  draw(s, p, F, H) {
-    const c = partyOf(p)[H.who], st = HQD.merchant.items(p); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => g === 'apothecary' ? lrow(s, x, y, w, h, sel, 'APOTHECARY', 'POTIONS FOR THE ROAD') : g ? gearRow(s, x, y, w, h, sel, g, undefined, String(g.price)) : lrow(s, x, y, w, h, sel, 'BLACK MARKET', 'EXCLUSIVE GEAR AND SET PIECES'), '', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
-    panel(532, 132, 224, 376, s); const g = st[cur]; shopNote(s, H);
-    if (H.fresh) freshCard(s, H, p, c); else if (g === 'apothecary') { T2('APOTHECARY', 644, 220, s.gold, 2, s.pal, 'c'); T2('ONE FLASK A WARRIOR', 644, 258, s.l, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, 'ENTER', true, () => openHQ('apothecary')); }
-    else if (g) { itemCard(s, g, p, c); const own = F.inv.filter(i => i === g.id).length, can = F.bank >= g.price; if (own) T2('YOU OWN ' + own, 644, 443, s.dim, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, can ? 'BUY ' + g.price : 'NEED ' + (g.price - F.bank) + ' MORE', can, () => HQD.merchant.act(H, p, c, g)); }
-    else { T2('BLACK MARKET', 644, 220, s.gold, 2, s.pal, 'c'); T2('NEW STOCK AFTER A WIN', 644, 258, s.l, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, 'ENTER', true, () => openHQ('blackmarket')); }
-    return 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: CHOOSE   B: BACK';
-  }
-};
-// A distinct shop, using the same equipment card and party comparison as the merchant.
-HQD.blackmarket = {
-  scene: 'blackmarket', title: 'BLACK MARKET',
-  act(H, p, row) { if (!row) return; const key = row.id; if (row.sold || p.fw.bank < row.g.price) { H.marketConfirm = null; sfx('denied'); return; } if (H.marketConfirm !== key) { H.marketConfirm = key; sfx('menu'); return; } H.marketConfirm = null; if (BlackMarket.buy(p, key)) { sfx('buy'); boughtNew(H, p, row.g.id); } else sfx('denied'); },
-  up(H, p, F, n, lr, A) { if (freshKeys(H, p, n, lr, A)) return; const rows = BlackMarket.stock(p); if (n || lr) H.marketConfirm = null; shopNav(H, 'blackmarket', rows.length, n, lr); if (A) HQD.blackmarket.act(H, p, rows[Math.min(H.c.blackmarket || 0, rows.length - 1)]); },
-  draw(s, p, F, H) {
-    const c = partyOf(p)[H.who], rows = BlackMarket.stock(p); leftWarrior(s, p, H, c);
-    plate(196, 108, 376, 19, s.gold, s.d); T2('EXCLUSIVES ' + BlackMarket.count(p) + ' OF ' + MARKET_NAMED.length + '   NEW STOCK AFTER A WIN', 384, 114, s.gold, 1, s.pal, 'c');
-    const cur = listPanel(s, H, 'blackmarket', rows, (row, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, row.g, row.sold ? 'SOLD OUT' : row.kind.toUpperCase() + ' / ' + row.g.slot.toUpperCase(), row.sold ? '-' : String(row.g.price)), 'WIN YOUR FIRST EXPEDITION TO OPEN THE BLACK MARKET.', () => HQD.blackmarket.act(H, p, rows[H.c.blackmarket || 0]));
-    panel(532, 132, 224, 376, s); const row = rows[cur]; shopNote(s, H);
-    if (H.fresh) freshCard(s, H, p, c); else if (row) { itemCard(s, row.g, p, c); const can = !row.sold && F.bank >= row.g.price, armed = H.marketConfirm === row.id; actBtn(s, 544, 454, 200, 46, row.sold ? 'SOLD OUT' : !can ? 'NEED ' + (row.g.price - F.bank) + ' MORE' : armed ? 'CONFIRM ' + row.g.price : 'BUY ' + row.g.price, can, () => HQD.blackmarket.act(H, p, row)); }
-    else { T2('LOCKED', 644, 240, s.gold, 2, s.pal, 'c'); T2('COMPLETE AN EXPEDITION', 644, 265, s.l, 1, s.pal, 'c'); T2('THEN RETURN HERE', 644, 281, s.dim, 1, s.pal, 'c'); }
-    return 'UP/DOWN: ITEM   L/R: WARRIOR   A: BUY   B: BACK';
-  }
-};
-// APOTHECARY: buy potions, and choose what each warrior carries
-HQD.apothecary = {
-  scene: 'merchant', title: 'APOTHECARY',
-  buy(p, q) { sfx(Apothecary.buy(p, q.id) ? 'buy' : 'denied'); },
-  carry(p, c, q) { sfx(Apothecary.carry(p, c, q.id) ? 'equip' : 'denied'); },
-  cur: H => POTIONS[Math.min(H.c.apothecary || 0, POTIONS.length - 1)],
-  up(H, p, F, n, lr, A) { const c = partyOf(p)[H.who]; shopNav(H, 'apothecary', POTIONS.length, n, lr); if (Input.pressed('swap')) HQD.apothecary.carry(p, c, HQD.apothecary.cur(H)); else if (A) HQD.apothecary.buy(p, HQD.apothecary.cur(H)); },
-  draw(s, p, F, H) {
-    const c = partyOf(p)[H.who]; leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'apothecary', POTIONS, (q, x, y, w, h, sel) => lrow(s, x, y, w, h, sel, q.n, 'OWN ' + Apothecary.have(F, q.id) + ' OF ' + POTION.max, String(q.price)), '', () => HQD.apothecary.buy(p, HQD.apothecary.cur(H)));
-    panel(532, 132, 224, 376, s); const q = POTIONS[cur], X = 644;
-    wrap(q.n, 200).forEach((l, i) => T2(l, X, 144 + i * 18, s.gold, 2, s.pal, 'c'));
-    wrap1(q.say, 196).forEach((l, i) => T2(l, X, 188 + i * 13, s.l, 1, s.pal, 'c'));
-    T2('THE FELLOWSHIP CARRIES', X, 262, s.dim, 1, s.pal, 'c');
-    partyOf(p).forEach((cl, i) => { const id = Apothecary.carried(F, cl), y = 278 + i * 30; plate(540, y, 208, 26, i === H.who ? s.l : s.stone, s.lo); T2(cname(cl), 548, y + 9, s.dim, 1, s.pal); T2(!id ? 'NOTHING' : potionById(id).short + (Apothecary.have(F, id) ? '' : ' (OUT)'), 740, y + 9, id ? s.gold : s.dim, 1, s.pal, 'r'); hit(540, y, 208, 26, () => { H.who = i; sfx('menu'); }); });
-    T2('ONE DRINK EACH TRIAL', X, 374, s.dim, 1, s.pal, 'c'); T2('IN A TRIAL, HOLD USE', X, 388, s.dim, 1, s.pal, 'c');
-    const on = Apothecary.carried(F, c) === q.id, may = on || !!Apothecary.have(F, q.id), full = Apothecary.have(F, q.id) >= POTION.max;
-    actBtn(s, 544, 406, 200, 42, on ? 'PUT AWAY' : 'CARRY', may, () => HQD.apothecary.carry(p, c, q));
-    actBtn(s, 544, 454, 200, 46, full ? 'SHELF FULL' : F.bank >= q.price ? 'BUY ' + q.price : 'NEED ' + (q.price - F.bank) + ' MORE', Apothecary.can(F, q.id), () => HQD.apothecary.buy(p, q));
-    return 'UP/DOWN: POTION   L/R: WARRIOR   A: BUY   X: CARRY   B: BACK';
-  }
-};
 // TRAINING GROUNDS: the five ranks of a warrior's branch
 HQD.training = {
   scene: 'training', title: 'TRAINING GROUNDS',
@@ -516,8 +407,7 @@ function drawHQ() {
 function updateHQ() {
   const H = hqs(), p = hero(); if (!p || !p.fw) { U.screen = 'quest'; return; } const F = p.fw, D = HQD[H.dest];   // no campaign to stand in: back to the list
   if ((Input.pressed('block') || Input.pressed('select')) && H.dest === 'report') return;
-  if ((Input.pressed('block') || Input.pressed('select')) && H.fresh) { H.fresh = null; sfx('menu'); return; }
-  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'quest'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else if (H.dest === 'armory' && H.slot) HQD.armory.out(H); else backHQ(); return; }
+  if (Input.pressed('block') || Input.pressed('select')) { if (H.dest === 'road') { U.screen = 'quest'; sfx('menu'); return; } if (H.dest === 'fellowship' && H.f.zone === 'grid') { H.f.zone = 'cards'; sfx('menu'); } else if (!(D.back && D.back(H))) backHQ(); return; }
   const n = menuNav(), lr = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0), A = Input.pressed('attack') || Input.pressed('start');
   D.up(H, p, F, n, lr, A);
 }

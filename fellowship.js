@@ -76,6 +76,9 @@ const Fellow = {
   stock(p) {
     const F = p.fw, key = F.exp + ':' + p.cls + ':' + Fellow.party(p).join('-'); if (Fellow.shelf && Fellow.shelf.key === key && Fellow.shelf.F === F) return Fellow.shelf.list;
     const r = new RNG(1009 * (F.exp + 1) + p.cls), lv = Equip.level(p), most = F.exp >= 5 ? 3 : F.exp >= 2 ? 2 : 1, list = []; for (let i = 0; i < 8; i++) list.push(gearById(Equip.find(r, lv, F.exp, { least: i > 5 ? 1 : 0, most })));
+    // and never fewer than two for any place, so that looking for a helmet finds helmets
+    // (relics begin at rare, so the first expedition's shelf has none: they are found)
+    for (const slot of SLOTS) { const least = slot === 'relic' ? 2 : 0; if (most < least) continue; for (let tries = 0; tries < 400 && list.filter(g => g.slot === slot).length < 2; tries++) { const g = gearById(Equip.find(r, lv, F.exp, { most, least })); if (g.slot === slot) list.push(g); } }
     list.sort((a, b) => a.price - b.price); Fellow.shelf = { key, F, list }; return list;
   },
   // found on the way. big: from a boss or a rich chest, never common
