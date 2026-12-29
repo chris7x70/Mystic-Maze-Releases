@@ -117,7 +117,7 @@ const Siege = {
     if (at(1.2)) sfx('gate'); if (at(2.6)) { announce(SHOWS[G.worldIdx].cry, 2.8); sfx('ult_charge'); } if (at(4.2)) sfx('mon_dragon'); if (at(5.3)) sfx('ult_charge');
     if (!at(SIEGE.burst) || S.born) return; const [x, y] = S.breach, X = x * TS + 8, Y = y * TS + 8; S.born = true; G.shake = .8; sfx('ult'); sfx('boom'); sfx('collapse');
     for (const p of G.players) if (p.alive && !p.escaped && Math.hypot(p.x - X, p.y - Y) < 40) knockback(p, X, Y, 2);   // nobody is standing where the lord steps out
-    const e = spawnBoss(G.worldIdx, x, y, !!G.stage && Siege.depth() < 5); if (e) { e.hp = e.maxhp = Math.round(e.maxhp * (G.stage ? 1 : SIEGE.bossHp)); e.shield = 1.6; e.cdB = 2.6; }
+    const e = spawnBoss(G.worldIdx, x, y, !!G.stage && Siege.depth() < 5); if (e) { e.hp = e.maxhp = Math.round(e.maxhp * (G.stage ? (G.ease ? G.ease.lord : 1) : SIEGE.bossHp)); e.shield = 1.6; e.cdB = 2.6; }
   },
   depth: () => { const h = Expedition.hero; return h && h.fw && h.fw.run ? h.fw.run.stage : 0; },
 

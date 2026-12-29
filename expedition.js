@@ -32,6 +32,14 @@ const RISE = [1, 1.1, 1.25, 1.4, 1.6, 1.85], RISE8 = [1, 1.1, 1.2, 1.35, 1.4, 1.
 // what an expedition is called: the number is all that counts, and it never ends
 const RANKS = ['ADVENTURER', 'VETERAN', 'CHAMPION', 'HEROIC', 'LEGENDARY', 'MYTHIC', 'ASCENDANT'], rankOf = exp => RANKS[clamp(exp, 1, RANKS.length) - 1];
 // a rival warrior in Relic Royale: health as a share of your party's, damage and skill. The first stage, more for each stage, the most it can be, more for each expedition
+// how hard the Quest is. HARD is the game as it was tuned before there was a choice. rival: health, damage and wits taken from theirs;
+// foes: monsters' health and numbers; lord: the boss's health; harm: what monsters and traps do to your side; flasks: the first expedition rivals carry potions
+const QUESTLEVELS = [
+  { n: 'EASY', say: 'FOR NEWCOMERS', rival: { hp: .7, dmg: .6, wits: .3 }, foes: .75, harm: .6, lord: .45, flasks: Infinity },
+  { n: 'MEDIUM', say: 'A FAIR FIGHT', rival: { hp: .85, dmg: .8, wits: .15 }, foes: .9, harm: .8, lord: .8, flasks: 3 },
+  { n: 'HARD', say: 'NO MERCY', rival: { hp: 1, dmg: 1, wits: 0 }, foes: 1, harm: 1, lord: 1, flasks: 2 }
+];
+const questLevel = F => QUESTLEVELS[F && QUESTLEVELS[F.diff] ? F.diff : 0];
 const WARBAND = { hp: [.88, .04, 1.25, .05], dmg: [.88, .035, 1.3, .06], skill: [.6, .05], old: .02 };
 const GOALUP = .04, GOALMAX = .32;   // each further expedition asks a little more of every goal that is counted in points
 const ORDERS = ['FOLLOW', 'ATTACK', 'DEFEND', 'CAREFUL', 'HOLD'];
@@ -71,10 +79,11 @@ const Expedition = {
     G.hpMul = 1.3 * (1 + (rise - 1) * .6 + .1 * (exp - 1) + (S.mods.includes('tough') ? .4 : 0));   // 1.3: since auto lock-on blows land about twice as often, so monsters take more of them
     G.spdMul = 1 + Math.min(.25, .02 * (exp - 1)) + (S.mods.includes('swift') ? .2 : 0);
     G.budgetBase = Math.min(70, Math.round(30 * rise) + 3 * (exp - 1) + (S.mods.includes('swarm') ? 16 : 0));
+    G.ease = questLevel(F); G.hpMul *= G.ease.foes; G.budgetBase = Math.round(G.budgetBase * G.ease.foes);
     G.players = [];
     party.forEach((cls, i) => {
       const q = makePlayer(i, cls, i === 0 ? p.cos : 0, i !== 0);
-      q.team = 0; Expedition.outfit(p, q, i); q.aiSkill = .95;
+      q.team = 0; q.ours = true; Expedition.outfit(p, q, i); q.aiSkill = .95;
       q.x = q.safeX = (STARTS[0].x + (i === 2 ? 0 : i)) * TS + 8; q.y = q.safeY = (STARTS[0].y + (i === 2 ? 1 : 0)) * TS + 8;
       G.players.push(q);
     });
@@ -125,7 +134,8 @@ const Expedition = {
     for (const q of G.players) if (q.team) { Expedition.arm(q, avg, n, exp, (G.teams[q.team].rec || {}).met); if (R.champ) q.hp = Math.max(1, Math.round(q.maxhp * R.champ.rivals[q.team - 1].who[q.no].hp)); }   // in a championship they carry their wounds too
   },
   // how strong a rival warrior is at this point of the road, from the average health of your three
-  arm(q, avg, n, exp, met) { const W = WARBAND; q.maxhp = q.hp = Math.round(avg * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1) + W.old * Math.min(6, met || 0)); },
+  arm(q, avg, n, exp, met) { const W = WARBAND; q.maxhp = q.hp = Math.round(avg * Math.min(W.hp[2], W.hp[0] + W.hp[1] * n + W.hp[3] * (exp - 1))); q.dmgMul = Math.min(W.dmg[2], W.dmg[0] + W.dmg[1] * n + W.dmg[3] * (exp - 1)); q.aiSkill = Math.min(.95, W.skill[0] + W.skill[1] * n + W.skill[1] * (exp - 1) + W.old * Math.min(6, met || 0));
+    const L = questLevel(Expedition.hero && Expedition.hero.fw).rival; q.maxhp = q.hp = Math.round(q.maxhp * L.hp); q.dmgMul *= L.dmg; q.aiSkill = Math.max(.25, q.aiSkill - L.wits); },
   // back on their feet
   raise(p, hp, say) {
     p.revT = 0; p.revNeed = 0; p.alive = true; p.out = false; p.hp = Math.round(p.maxhp * hp); p.mana = 50; p.inv = 2.5; p.frozen = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.shieldE = p.shieldMax; p.shieldBreak = 0; p.plan = null; p.aiPath = null; p.aiT = 0;

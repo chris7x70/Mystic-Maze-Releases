@@ -130,6 +130,7 @@ const vaultOf = F => F.inv.map((id, i) => ({ i, g: gearById(id) })).filter(o => 
 const TILES = [['fellowship', 'FELLOWSHIP'], ['armory', 'ARMORY'], ['merchant', 'MERCHANT'], ['training', 'TRAINING'], ['vault', 'VAULT'], ['hall', 'RECORDS'], ['bestiary', 'BESTIARY'], ['mystics', 'COLLECTION']];
 function openDest(id) { if (id === 'mystics') return openMystics('keep'); openHQ(id); }
 function embark() { Champ.begin(hero()); openRoad(); }
+function turnLevel(h) { const F = hero().fw; F.diff = ((QUESTLEVELS[F.diff] ? F.diff : 0) + (h || 1) + 3) % 3; SaveManager.save(); sfx('menu'); }
 function sparring() { const p = hero(); QuestSession.begin(U.qSlot); startMatch({ cls: p.cls, cos: p.cos, quest: true }); }
 function nextCostume(p) { const ok = Experience.unlockedCostumes(p); let c = p.cos; for (let k = 0; k < 4; k++) { c = (c + 1) % 4; if (ok[c]) break; } if (c !== p.cos) { p.cos = c; SaveManager.save(); sfx('menu'); } else sfx('denied'); }
 function removeWarrior() { const H = hqs(); if (!H.del) { H.del = 1; sfx('menu'); return; } H.del = 0; Characters.remove(U.qSlot); U.screen = 'quest'; sfx('hurt'); }
@@ -175,18 +176,21 @@ function drawKeep() {
   hit(282, 44, 474, 264, () => openHQ('hall'));
   // set out
   const on = r === 0;
-  button(12, 316, 744, 70, s, on, ''); T2('EMBARK', 384, 324, s.l, 5, s.pal, 'c');
-  T2('FOUR FELLOWSHIPS, SIX TRIALS, ONE CHAMPION     FOES ' + (10 * (F.exp - 1)) + '% TOUGHER', 384, 368, on ? s.l : s.dim, 1, s.pal, 'c');
+  button(12, 316, 744, 70, s, on, ''); T2('EMBARK', 314, 324, s.l, 5, s.pal, 'c');
+  T2('FOUR FELLOWSHIPS, SIX TRIALS, ONE CHAMPION     FOES ' + (10 * (F.exp - 1)) + '% TOUGHER', 314, 368, on ? s.l : s.dim, 1, s.pal, 'c');
   hit(12, 316, 744, 46, () => { H.hr = 0; embark(); }); hit(12, 362, 744, 24, () => { H.hr = 0; embark(); });
+  // how hard: beside the button that sets out, turned with left and right
+  const D = questLevel(F); plate(590, 322, 158, 58, s.l, s.d); T2('DIFFICULTY', 669, 328, s.dim, 1, s.pal, 'c'); T2('< ' + D.n + ' >', 669, 343, s.gold, 2, s.pal, 'c'); T2(D.say, 669, 366, s.l, 1, s.pal, 'c'); hit(590, 322, 158, 58, () => turnLevel(1));
   const points = party.reduce((a, cl) => a + Legends.waiting(p, cl), 0);
   R.slice(1).forEach((row, j) => row.forEach((b, i) => { const sel = r === j + 1 && c === i; button(b.x, b.y, b.w, b.h, s, sel, b.n, '', fitK(b.n, b.w - 14, 2)); if (b.id === 'training' && points) { plate(b.x + b.w - 28, b.y + 7, 24, 24, s.l, s.red); T2(String(points), b.x + b.w - 16, b.y + 16, s.l, 1, s.pal, 'c'); } hit(b.x, b.y, b.w, b.h, () => { H.hr = j + 1; H.hc = i; b.go(); }); }));
-  hints(r === 0 ? 'A: EMBARK   B: BACK' : at.id === 'spar' ? 'A: FIGHT   X: ANOTHER WORLD   B: BACK' : 'A: OPEN   B: BACK', s, 522);
+  hints(r === 0 ? 'A: EMBARK   LEFT/RIGHT: DIFFICULTY   B: BACK' : at.id === 'spar' ? 'A: FIGHT   X: ANOTHER WORLD   B: BACK' : 'A: OPEN   B: BACK', s, 522);
 }
 function updateKeep() {
   const H = hqs(); if (!hero() || !hero().fw) { U.screen = 'quest'; return; }
   const [R, r, c, at] = hubAt(), v = menuNav(), h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0);
   if (Input.pressed('block') || Input.pressed('select')) { H.del = 0; U.screen = 'quest'; sfx('menu'); return; }
   if (v) { const nr = (r + v + R.length) % R.length, mid = r === 0 ? (H.mx || 100) : at.x + at.w / 2; if (r) H.mx = mid; H.hr = nr; let best = 0; R[nr].forEach((b, i) => { if (Math.abs(b.x + b.w / 2 - mid) < Math.abs(R[nr][best].x + R[nr][best].w / 2 - mid)) best = i; }); H.hc = best; H.del = 0; sfx('menu'); return; }
+  if (r === 0 && (h || Input.pressed('swap'))) { turnLevel(h); return; }
   if (h) { if (r) { H.hc = (c + h + R[r].length) % R[r].length; H.del = 0; sfx('menu'); } return; }
   if (at.id === 'spar' && Input.pressed('swap')) { U.world = (U.world + 1) % WORLDS.length; U.tseed = Math.floor(Math.random() * 99999) + 1; sfx('menu'); return; }
   if (Input.pressed('attack') || Input.pressed('start')) at.go();

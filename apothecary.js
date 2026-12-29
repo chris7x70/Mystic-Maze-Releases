@@ -1,7 +1,7 @@
 'use strict';
 // ===== The Apothecary: potions bought at the Keep, carried one kind per warrior, drunk at most once in each trial (docs/APOTHECARY.md) =====
 // Quest only: a match has potions only when Apothecary.stage() has been called for it (G.potions).
-const POTION = { max: 5, hold: .5, low: .35, rivalsFrom: 2 };
+const POTION = { max: 5, hold: .5, low: .35 };
 const POTIONS = [
   { id: 'heal', n: 'HEALING DRAUGHT', short: 'HEALING', price: 60, say: 'RESTORES 40% OF FULL HEALTH.' },
   { id: 'mana', n: 'MANA TONIC', short: 'MANA', price: 50, say: 'RESTORES 40 MANA.' },
@@ -33,7 +33,7 @@ const Apothecary = {
       q.mine = G.champ ? i === 0 : q.team === 0;
       q.flask = null; q.drank = false; q.sipT = 0; q.swiftT = 0; q.stoneT = 0; q.purgeT = 0;
       if (q.mine) { const id = Apothecary.carried(F, q.cls); if (id && Apothecary.have(F, id)) { q.flask = id; floatText(q.x, q.y - 16, potionById(id).short, 2); } }
-      else if ((G.champ || G.teams) && F.exp >= POTION.rivalsFrom) q.flask = 'heal';
+      else if ((G.champ || G.teams) && F.exp >= questLevel(F).flasks) q.flask = 'heal';
     });
   },
   // taken from the shelf only as it is used; a rival's costs nobody
