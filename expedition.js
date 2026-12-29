@@ -109,6 +109,7 @@ const Expedition = {
     if (S.mods.includes('storm')) G.sched.push([10, 'drop', 'stone'], [45, 'drop', 'stone'], [80, 'drop', 'stone']);
     if (S.mods.includes('burning')) { G.burn = O.dur; G.burnT = 6; }
     G.sched.sort((a, b) => a[0] - b[0]);
+    if (typeof Apothecary !== 'undefined') Apothecary.stage(G, p);
     G.stageKill = (e, owner) => {
       if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e); if (G.jail) Jail.slain(e); if (G.brk) Breakout.slain(e);
       G.killed++; if (e.quarry) G.goal.have = 1;

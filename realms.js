@@ -90,9 +90,9 @@ const Realms = {
   floor: (x, y) => tileAt(x, y) === T.FLOOR && !Realms.gateNear(x, y),
   busy: (x, y) => G.seals.omens.some(o => o.tiles.some(t => t[0] === x && t[1] === y)),
   // everything outside the trouble stays connected to the gate, and everyone alive must keep a road to the gate that is not blocked, burning or sticky, and not much longer than the straight one
-  road(add) {
+  road(add, bare) {
     const E = G.seals.exit, bad = new Set(add.map(t => idx(t[0], t[1]))); for (const o of G.seals.omens) if (o.k === 'pool' || o.k === 'slow' || o.k === 'block') for (const t of o.tiles) bad.add(idx(t[0], t[1]));
-    const open = (x, y) => { const t = tileAt(x, y); return !solidT(x, y) || t === T.CRATE || t === T.BARREL || t === T.GATEC; }, A = bfs(E.x, E.y, open), B = bfs(E.x, E.y, (x, y) => open(x, y) && !bad.has(idx(x, y))), it = Seals.loose(), who = G.players.filter(p => p.alive && !p.escaped).map(p => [tx(p), ty(p)]); if (it) who.push([Math.floor(it.x / TS), Math.floor(it.y / TS)]);
+    const open = (x, y) => { const t = tileAt(x, y); return !solidT(x, y) || t === T.CRATE || t === T.BARREL || t === T.GATEC; }, A = bfs(E.x, E.y, open), B = bfs(E.x, E.y, (x, y) => open(x, y) && !bad.has(idx(x, y))), it = Seals.loose(), who = (bare ? [] : G.players.filter(p => p.alive && !p.escaped)).map(p => [tx(p), ty(p)]); if (it) who.push([Math.floor(it.x / TS), Math.floor(it.y / TS)]);
     for (let i = 0; i < A.dist.length; i++) if (A.dist[i] >= 0 && B.dist[i] < 0 && !bad.has(i)) return false;   // no corner of the maze is ever cut off
     return who.every(([x, y]) => { const a = A.dist[idx(x, y)]; if (a < 0) return true; let b = 1e9; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const d = B.dist[idx(x + i, y + j)]; if (d >= 0) b = Math.min(b, d); } return b <= a + OMEN.detour; });
   },
@@ -126,8 +126,11 @@ const Realms = {
     else if (o.k === 'push') o.t = OMEN.push; else if (o.k === 'slow') o.t = OMEN.slow; else if (o.k === 'pool') { o.t = OMEN.pool; o.grow = .6; }
     else if (o.k === 'volley') { o.shots = ev.n || 1; o.t = .01 + o.shots * .3; o.next = 0; }
     else if (o.k === 'rise') { o.t = .4; for (const [x, y] of o.tiles) { const e = spawnEnemy(mrand.pick(ev.id), x, y, false); if (e) { e.summoned = true; e.aware = true; e.st = 'move'; } } }
-    else if (o.k === 'block') { o.tiles = o.tiles.filter(t => Realms.clear(t[0], t[1])); const keep = o.tiles; o.tiles = []; for (const t of keep) if (Realms.road([t])) { o.tiles.push(t); setTile(t[0], t[1], T.POST); } o.t = o.tiles.length ? OMEN.block : 0; }
+    else if (o.k === 'block') { o.tiles = o.tiles.filter(t => Realms.clear(t[0], t[1])); const keep = o.tiles; o.tiles = []; for (const t of keep) if (Realms.road([t])) { o.tiles.push(t); setTile(t[0], t[1], T.POST); } o.t = o.tiles.length ? OMEN.block : 0; G.seals.recheck = true; }
   },
+  end(o) { if (o.k === 'block' && o.on) for (const [x, y] of o.tiles) { setTile(x, y, T.FLOOR); G.fx.push({ k: 'dust', x: x * TS + 8, y: y * TS + 8, t: .3 }); } G.seals.omens.splice(G.seals.omens.indexOf(o), 1); G.seals.recheck = true; },
+  // trouble that was harmless beside other trouble can shut a corner in once that other one passes: then it passes too
+  reopen() { const S = G.seals; S.recheck = false; for (const o of S.omens.slice()) { if (Realms.road([], true)) return; if (o.k === 'pool' || o.k === 'slow' || o.k === 'block') Realms.end(o); } S.recheck = false; },
   tick(dt) {
     const S = G.seals; if (!S.omens || G.over) return; const R = Realms.of(); if (G.omenCry > 0 && (G.omenCry -= dt) <= 0) announce(R.cry, 2.6);
     if ((G.omenT -= dt) <= 0) {
@@ -143,8 +146,9 @@ const Realms = {
       else if (o.k === 'slow') { for (const p of G.players) if (inside(p) && !p.aw) p.slow = Math.max(p.slow, .25); }
       else if (o.k === 'push') { for (const p of G.players) if (inside(p) && !p.aw) moveEnt(p, DX[o.dir] * 44 * dt, DY[o.dir] * 44 * dt, 5); }
       else if (o.k === 'volley' && o.shots > 0 && (o.next -= dt) <= 0) { o.next = .28; o.shots--; const [x, y] = o.tiles[0], v = ev.slow ? 110 : 150; G.projs.push({ x: x * TS + 8, y: y * TS + 8, vx: DX[o.dir] * v, vy: DY[o.dir] * v, dmg: ev.slow ? 2 : 1, own: null, team: 'e', kind: ev.shot, rng: o.tiles.length * TS, brk: 0 }); if (o.shots) sfx(ev.s); }
-      if (o.t <= 0) { if (o.k === 'block') for (const [x, y] of o.tiles) { setTile(x, y, T.FLOOR); G.fx.push({ k: 'dust', x: x * TS + 8, y: y * TS + 8, t: .3 }); } S.omens.splice(i, 1); }
+      if (o.t <= 0) Realms.end(o);
     }
+    if (S.recheck) Realms.reopen();
   },
   // computer warriors see the warnings too: 1 is wait or step off, 2 is walk around
   danger() { for (const o of G.seals.omens || []) { const v = o.k === 'burst' || o.k === 'volley' ? 1 : o.k === 'rise' || o.k === 'block' ? 0 : 2; if (v && (o.k !== 'burst' || o.on || o.t < .7)) for (const [x, y] of o.tiles) if (v === 1 || !G.haz[idx(x, y)]) G.haz[idx(x, y)] = v; } },

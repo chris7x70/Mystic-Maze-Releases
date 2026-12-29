@@ -3,7 +3,7 @@
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
 const hqs = () => U.hq || (U.hq = { dest: null, hr: 0, hc: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
 const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.slot = null; H.fresh = null; H.note = null; U.screen = 'hq'; sfx('page'); };
-const backHQ = () => { if (hqs().dest === 'blackmarket') { openHQ('merchant'); return; } if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
+const backHQ = () => { if (hqs().dest === 'blackmarket' || hqs().dest === 'apothecary') { openHQ('merchant'); return; } if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);
 const fitK = (t, w, k) => { k = k || 2; while (k > 1 && textW(t, k) > w) k--; return k; };
@@ -291,14 +291,15 @@ function freshKeys(H, p, n, lr, A) {
 // MERCHANT: shelves change after every expedition
 HQD.merchant = {
   scene: 'merchant', title: 'MERCHANT',
-  items(p) { return [null].concat(Fellow.stock(p)); },
-  act(H, p, c, g) { if (!g) { openHQ('blackmarket'); return; } if (Fellow.buy(p, g.id)) { sfx('buy'); boughtNew(H, p, g.id); } else sfx('denied'); },
+  items(p) { return [null, 'apothecary'].concat(Fellow.stock(p)); },
+  act(H, p, c, g) { if (!g) { openHQ('blackmarket'); return; } if (g === 'apothecary') { openHQ('apothecary'); return; } if (Fellow.buy(p, g.id)) { sfx('buy'); boughtNew(H, p, g.id); } else sfx('denied'); },
   up(H, p, F, n, lr, A) { if (freshKeys(H, p, n, lr, A)) return; const st = HQD.merchant.items(p), c = partyOf(p)[H.who]; shopNav(H, 'merchant', st.length, n, lr); if (A) HQD.merchant.act(H, p, c, st[Math.min(H.c.merchant || 0, st.length - 1)]); },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], st = HQD.merchant.items(p); leftWarrior(s, p, H, c);
-    const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => g ? gearRow(s, x, y, w, h, sel, g, undefined, String(g.price)) : lrow(s, x, y, w, h, sel, 'BLACK MARKET', 'EXCLUSIVE GEAR AND SET PIECES'), '', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
+    const cur = listPanel(s, H, 'merchant', st, (g, x, y, w, h, sel) => g === 'apothecary' ? lrow(s, x, y, w, h, sel, 'APOTHECARY', 'POTIONS FOR THE ROAD') : g ? gearRow(s, x, y, w, h, sel, g, undefined, String(g.price)) : lrow(s, x, y, w, h, sel, 'BLACK MARKET', 'EXCLUSIVE GEAR AND SET PIECES'), '', () => HQD.merchant.act(H, p, c, st[H.c.merchant || 0]));
     panel(532, 132, 224, 376, s); const g = st[cur]; shopNote(s, H);
-    if (H.fresh) freshCard(s, H, p, c); else if (g) { itemCard(s, g, p, c); const own = F.inv.filter(i => i === g.id).length, can = F.bank >= g.price; if (own) T2('YOU OWN ' + own, 644, 443, s.dim, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, can ? 'BUY ' + g.price : 'NEED ' + (g.price - F.bank) + ' MORE', can, () => HQD.merchant.act(H, p, c, g)); }
+    if (H.fresh) freshCard(s, H, p, c); else if (g === 'apothecary') { T2('APOTHECARY', 644, 220, s.gold, 2, s.pal, 'c'); T2('ONE FLASK A WARRIOR', 644, 258, s.l, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, 'ENTER', true, () => openHQ('apothecary')); }
+    else if (g) { itemCard(s, g, p, c); const own = F.inv.filter(i => i === g.id).length, can = F.bank >= g.price; if (own) T2('YOU OWN ' + own, 644, 443, s.dim, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, can ? 'BUY ' + g.price : 'NEED ' + (g.price - F.bank) + ' MORE', can, () => HQD.merchant.act(H, p, c, g)); }
     else { T2('BLACK MARKET', 644, 220, s.gold, 2, s.pal, 'c'); T2('NEW STOCK AFTER A WIN', 644, 258, s.l, 1, s.pal, 'c'); actBtn(s, 544, 454, 200, 46, 'ENTER', true, () => openHQ('blackmarket')); }
     return 'UP/DOWN: ITEM   LEFT/RIGHT: WARRIOR   A: CHOOSE   B: BACK';
   }
@@ -316,6 +317,28 @@ HQD.blackmarket = {
     if (H.fresh) freshCard(s, H, p, c); else if (row) { itemCard(s, row.g, p, c); const can = !row.sold && F.bank >= row.g.price, armed = H.marketConfirm === row.id; actBtn(s, 544, 454, 200, 46, row.sold ? 'SOLD OUT' : !can ? 'NEED ' + (row.g.price - F.bank) + ' MORE' : armed ? 'CONFIRM ' + row.g.price : 'BUY ' + row.g.price, can, () => HQD.blackmarket.act(H, p, row)); }
     else { T2('LOCKED', 644, 240, s.gold, 2, s.pal, 'c'); T2('COMPLETE AN EXPEDITION', 644, 265, s.l, 1, s.pal, 'c'); T2('THEN RETURN HERE', 644, 281, s.dim, 1, s.pal, 'c'); }
     return 'UP/DOWN: ITEM   L/R: WARRIOR   A: BUY   B: BACK';
+  }
+};
+// APOTHECARY: buy potions, and choose what each warrior carries
+HQD.apothecary = {
+  scene: 'merchant', title: 'APOTHECARY',
+  buy(p, q) { sfx(Apothecary.buy(p, q.id) ? 'buy' : 'denied'); },
+  carry(p, c, q) { sfx(Apothecary.carry(p, c, q.id) ? 'equip' : 'denied'); },
+  cur: H => POTIONS[Math.min(H.c.apothecary || 0, POTIONS.length - 1)],
+  up(H, p, F, n, lr, A) { const c = partyOf(p)[H.who]; shopNav(H, 'apothecary', POTIONS.length, n, lr); if (Input.pressed('swap')) HQD.apothecary.carry(p, c, HQD.apothecary.cur(H)); else if (A) HQD.apothecary.buy(p, HQD.apothecary.cur(H)); },
+  draw(s, p, F, H) {
+    const c = partyOf(p)[H.who]; leftWarrior(s, p, H, c);
+    const cur = listPanel(s, H, 'apothecary', POTIONS, (q, x, y, w, h, sel) => lrow(s, x, y, w, h, sel, q.n, 'OWN ' + Apothecary.have(F, q.id) + ' OF ' + POTION.max, String(q.price)), '', () => HQD.apothecary.buy(p, HQD.apothecary.cur(H)));
+    panel(532, 132, 224, 376, s); const q = POTIONS[cur], X = 644;
+    wrap(q.n, 200).forEach((l, i) => T2(l, X, 144 + i * 18, s.gold, 2, s.pal, 'c'));
+    wrap1(q.say, 196).forEach((l, i) => T2(l, X, 188 + i * 13, s.l, 1, s.pal, 'c'));
+    T2('THE FELLOWSHIP CARRIES', X, 262, s.dim, 1, s.pal, 'c');
+    partyOf(p).forEach((cl, i) => { const id = Apothecary.carried(F, cl), y = 278 + i * 30; plate(540, y, 208, 26, i === H.who ? s.l : s.stone, s.lo); T2(cname(cl), 548, y + 9, s.dim, 1, s.pal); T2(!id ? 'NOTHING' : potionById(id).short + (Apothecary.have(F, id) ? '' : ' (OUT)'), 740, y + 9, id ? s.gold : s.dim, 1, s.pal, 'r'); hit(540, y, 208, 26, () => { H.who = i; sfx('menu'); }); });
+    T2('ONE DRINK EACH TRIAL', X, 374, s.dim, 1, s.pal, 'c'); T2('IN A TRIAL, HOLD USE', X, 388, s.dim, 1, s.pal, 'c');
+    const on = Apothecary.carried(F, c) === q.id, may = on || !!Apothecary.have(F, q.id), full = Apothecary.have(F, q.id) >= POTION.max;
+    actBtn(s, 544, 406, 200, 42, on ? 'PUT AWAY' : 'CARRY', may, () => HQD.apothecary.carry(p, c, q));
+    actBtn(s, 544, 454, 200, 46, full ? 'SHELF FULL' : F.bank >= q.price ? 'BUY ' + q.price : 'NEED ' + (q.price - F.bank) + ' MORE', Apothecary.can(F, q.id), () => HQD.apothecary.buy(p, q));
+    return 'UP/DOWN: POTION   L/R: WARRIOR   A: BUY   X: CARRY   B: BACK';
   }
 };
 // TRAINING GROUNDS: the five ranks of a warrior's branch

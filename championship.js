@@ -43,6 +43,7 @@ const Champ = {
     Expedition.outfit(p, G.players[0], C.pick);
     C.rivals.forEach((r, i) => { const q = G.players[i + 1], m = r.who[c.foes[i]]; Expedition.arm(q, avg, R.stage, F.exp, ((F.rivals || {})[r.key || r.id] || {}).met); q.hp = Math.max(1, Math.round(q.maxhp * m.hp)); q.band = r.name; });
     // on a road's first trial an old rival is named (in the battles of Fellowships the maze does that itself)
+    if (typeof Apothecary !== 'undefined') Apothecary.stage(G, p);
     if (!R.stage && !G.teams) { const old = C.rivals.map(r => ({ r, h: (F.rivals || {})[r.key || r.id] })).filter(q => q.h && q.h.met).sort((a, b) => b.h.behind - a.h.behind)[0]; if (old) announce(old.r.name + ' RETURNS!', 2.6); }
   },
   // who finished where, and whether they achieved anything at all: [yours, rival, rival, rival]
