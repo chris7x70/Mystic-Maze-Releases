@@ -187,6 +187,7 @@ function drawKeep() {
 }
 function updateKeep() {
   const H = hqs(); if (!hero() || !hero().fw) { U.screen = 'quest'; return; }
+  Fellow.refundPotions(hero());
   const [R, r, c, at] = hubAt(), v = menuNav(), h = (Input.pressed('right') ? 1 : 0) - (Input.pressed('left') ? 1 : 0);
   if (Input.pressed('block') || Input.pressed('select')) { H.del = 0; U.screen = 'quest'; sfx('menu'); return; }
   if (v) { const nr = (r + v + R.length) % R.length, mid = r === 0 ? (H.mx || 100) : at.x + at.w / 2; if (r) H.mx = mid; H.hr = nr; let best = 0; R[nr].forEach((b, i) => { if (Math.abs(b.x + b.w / 2 - mid) < Math.abs(R[nr][best].x + R[nr][best].w / 2 - mid)) best = i; }); H.hc = best; H.del = 0; sfx('menu'); return; }

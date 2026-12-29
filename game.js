@@ -136,7 +136,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (opt && opt.cap) d = Math.min(opt.cap, Math.round(d * (opt.mul || 1)));
     if (!env) { const held = t.rg && (t.blocking || t.armor > 0), full = d; d = defend(t, d, sx, sy, owner, (opt && opt.cat) || 'normal'); if (held && d < full) Rare.blocked(t, kind); if (d <= 0) { t.inv = Math.max(t.inv, .2); return false; } }
     if (owner && owner.dmgMul && !(opt && opt.cap)) d = Math.round(d * owner.dmgMul); if (G.teams) d = Math.max(1, Math.round(d * (owner && owner.isPlayer ? TEAMS.duel : 1) / TEAMS.guard));
-    if (env && t.envDr) d = Math.max(1, Math.round(d * (1 - t.envDr))); if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (t.stoneT > 0) d = Math.max(1, Math.round(d * (1 - Apothecary.skin(t)))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
+    if (env && t.envDr) d = Math.max(1, Math.round(d * (1 - t.envDr))); if (t.dr) d = Math.max(1, Math.round(d * (1 - t.dr))); if (G.legend) { d = Legends.taken(t, d, env); if (d <= 0) { t.inv = Math.max(t.inv, CFG.hitGrace); return false; } }
     if (t.rg) d = Rare.taken(t, d, env, owner, kind, sx, sy);
     if (G.ease && t.ours && !(owner && owner.isPlayer)) d = Math.max(1, Math.round(d * G.ease.harm));
     if (G.royale && !G.stage) d = Math.max(1, Math.round(d / ROYALE.tough[G.teams ? 'war' : 'free']));
@@ -150,7 +150,6 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
 function addScore(p, n, label) { if (!p || !p.isPlayer) return; p.score += n; if (label) floatText(p.x, p.y - 14, '+' + n, 2); }
 function killPlayer(p, owner, kind) {
   if (G.legend && Legends.spared(p, kind)) return;
-  if (G.potions && Apothecary.rise(p, kind)) return;
   p.alive = false; p.hp = 0; p.stats.deaths++; if (G.runes) clearGuard(p); { const k = owner && owner.isPlayer ? "warrior" : kind || "other"; (G.causes || (G.causes = {}))[k] = (G.causes[k] || 0) + 1; } endAwaken(p, true); for (; p.stones > 0; p.stones--) placeStone(p.x, p.y, p); sfx('die'); if (G.quest && p.id === 0) QuestSession.onDeath(p); p.opening = null;
   G.fx.push({ k: 'dust', x: p.x, y: p.y, t: .5 }); if (typeof Finale !== 'undefined') Finale.fell(p.x, p.y);
   if (owner && owner.isPlayer && owner !== p) { addScore(owner, 300, true); owner.stats.kills++; }
@@ -372,7 +371,7 @@ function updatePlayer(p, dt) {
     mx = Math.sign(mx); my = Math.sign(my);
     if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
     if (!p.blocking && !p.aimLock) p.dir = nd;
-    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.swiftT > 0 ? 1.2 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.rg ? Rare.drag(p) : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (G.legend ? Legends.stride(p) : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
+    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.rg ? Rare.drag(p) : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (G.legend ? Legends.stride(p) : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
     const ox = p.x, oy = p.y;
     moveEnt(p, mx * sp * dt, my * sp * dt, 5);
     // lane assist: in a corridor, ease onto the lane centre so you never snag on a wall edge
@@ -385,7 +384,6 @@ function updatePlayer(p, dt) {
   combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap && !(G.coop && !p.ai)) cycleWeapon(p, ctl.swap);
   p.useHeld = canAct && !!ctl.interact;
-  if (G.potions) Apothecary.tick(p, !!ctl.use, dt);
   if (G.hunt) Hunter.hand(p, ctl, canAct, dt); else if (canAct && ctl.interact && !(typeof MysticArms !== 'undefined' && MysticArms.near(p))) { if (!(G.surprise && typeof Surprise !== 'undefined' && Surprise.use(p)) && !(G.secret && Secrets.use(p)) && !(G.echo && Echoes.use(p))) interact(p); }
   if (p.opening && p.opening.c.seal !== undefined) Seals.turning(p); if (p.opening && p.opening.c.cell !== undefined) Jail.turning(p); if (p.opening && p.opening.c.brk !== undefined) Breakout.turning(p);
   if (p.opening) { p.opening.t -= dt; if (p.opening.t <= 0) { const c = p.opening.c; p.opening = null; if (c.seal !== undefined) Seals.turned(p, c.seal); else if (c.cell !== undefined) Jail.turned(p, c.cell); else if (c.brk !== undefined) Breakout.turned(p, c.brk); else openChest(p, c); } }

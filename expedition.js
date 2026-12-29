@@ -33,11 +33,11 @@ const RISE = [1, 1.1, 1.25, 1.4, 1.6, 1.85], RISE8 = [1, 1.1, 1.2, 1.35, 1.4, 1.
 const RANKS = ['ADVENTURER', 'VETERAN', 'CHAMPION', 'HEROIC', 'LEGENDARY', 'MYTHIC', 'ASCENDANT'], rankOf = exp => RANKS[clamp(exp, 1, RANKS.length) - 1];
 // a rival warrior in Relic Royale: health as a share of your party's, damage and skill. The first stage, more for each stage, the most it can be, more for each expedition
 // how hard the Quest is. HARD is the game as it was tuned before there was a choice. rival: health, damage and wits taken from theirs;
-// foes: monsters' health and numbers; lord: the boss's health; harm: what monsters and traps do to your side; flasks: the first expedition rivals carry potions
+// foes: monsters' health and numbers; lord: the boss's health; harm: what monsters and traps do to your side
 const QUESTLEVELS = [
-  { n: 'EASY', say: 'FOR NEWCOMERS', rival: { hp: .7, dmg: .6, wits: .3 }, foes: .75, harm: .6, lord: .45, flasks: Infinity },
-  { n: 'MEDIUM', say: 'A FAIR FIGHT', rival: { hp: .85, dmg: .8, wits: .15 }, foes: .9, harm: .8, lord: .8, flasks: 3 },
-  { n: 'HARD', say: 'NO MERCY', rival: { hp: 1, dmg: 1, wits: 0 }, foes: 1, harm: 1, lord: 1, flasks: 2 }
+  { n: 'EASY', say: 'FOR NEWCOMERS', rival: { hp: .7, dmg: .6, wits: .3 }, foes: .75, harm: .6, lord: .45 },
+  { n: 'MEDIUM', say: 'A FAIR FIGHT', rival: { hp: .85, dmg: .8, wits: .15 }, foes: .9, harm: .8, lord: .8 },
+  { n: 'HARD', say: 'NO MERCY', rival: { hp: 1, dmg: 1, wits: 0 }, foes: 1, harm: 1, lord: 1 }
 ];
 const questLevel = F => QUESTLEVELS[F && QUESTLEVELS[F.diff] ? F.diff : 0];
 const WARBAND = { hp: [.88, .04, 1.25, .05], dmg: [.88, .035, 1.3, .06], skill: [.6, .05], old: .02 };
@@ -118,7 +118,6 @@ const Expedition = {
     if (S.mods.includes('storm')) G.sched.push([10, 'drop', 'stone'], [45, 'drop', 'stone'], [80, 'drop', 'stone']);
     if (S.mods.includes('burning')) { G.burn = O.dur; G.burnT = 6; }
     G.sched.sort((a, b) => a[0] - b[0]);
-    if (typeof Apothecary !== 'undefined') Apothecary.stage(G, p);
     G.stageKill = (e, owner) => {
       if (G.seals) Seals.fallen(e, owner); if (G.rush) Vaults.slain(e); if (G.jail) Jail.slain(e); if (G.brk) Breakout.slain(e);
       G.killed++; if (e.quarry) G.goal.have = 1;

@@ -70,7 +70,7 @@ function hudWeapon(p, i, x, y, s, pal, withUses) {
 // five steps of power, lit one by one
 function hudPips(p, x, y, w, h, pal) { const r = powerOf(p); for (let k = 0; k < CFG.power.max; k++) rectF(k < r ? pal[r >= CFG.power.max && Math.floor(G.time * 6) % 2 ? 1 : 2] : pal[1], x + k * (w + 1), k < r ? y : y + (h > 2 ? 1 : 0), w, k < r ? h : Math.max(1, h - 2)); }
 function hudStones(p, x, y, pal) { for (let k = 0; k < CFG.stones.need; k++) drawDiamond(x + k * 11, y, k < p.stones ? pal[2] : pal[1], k < p.stones ? pal[0] : null); }
-function hudBuffs(p) { const tm = []; if (p.sh > 0) tm.push('SHIELD ' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HASTE ' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FRENZY ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MAGNET ' + Math.ceil(p.magnet)); if (p.swiftT > 0) tm.push('SWIFT ' + Math.ceil(p.swiftT)); if (p.stoneT > 0) tm.push('STONE ' + Math.ceil(p.stoneT)); return tm; }
+function hudBuffs(p) { const tm = []; if (p.sh > 0) tm.push('SHIELD ' + Math.ceil(p.sh)); if (p.haste > 0) tm.push('HASTE ' + Math.ceil(p.haste)); if (p.frenzy > 0) tm.push('FRENZY ' + Math.ceil(p.frenzy)); if (p.magnet > 0) tm.push('MAGNET ' + Math.ceil(p.magnet)); return tm; }
 
 // ---------- one card per warrior: name, score and runes on the first line, health and mana, then weapons and stats ----------
 const CARD_W = 300, CARD_H = 50, CARD_X = [4, 464];
@@ -92,7 +92,6 @@ function drawCard(p, x, y, hi) {
     hudIcon('mana', x + 41, y + 27, pal[2], pal); hudBar(x + 52, y + 26, 140, 10, p.mana / 100, pal[2], pal, Math.round(p.mana) + ' / 100');
     rectF(pal[1], x + 52, y + 38, 140, 2); rectF(p.shieldBreak > 0 ? pal[0] : pal[2], x + 52, y + 38, Math.round(140 * Math.min(1, p.shieldE / p.shieldMax)), 2);
     const tm = hudBuffs(p), lv = hudLevel(p), line = tm.length ? tm.slice(0, 2).join('  ') : G.teams && p.job && p.ai && (G.stage || G.teams[p.team].human) ? JOBNAME[p.job] : lv ? 'LEVEL ' + lv : '';
-    if (G.potions && p.flask && !p.drank && !tm.length) { const t = potionById(p.flask).short, w = textW(t, 1); T2(t, x + 192 - w, y + 41, 2, 1, pal); }
     if (line) T2(line, x + 41, y + 41, 1, 1, pal);
   }
   // second half: weapons, then what you have gathered

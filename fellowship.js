@@ -64,6 +64,13 @@ const Fellow = {
   maxhp(p, cls) { return Math.max(60, Math.min(200, Experience.maxhp(Fellow.entry(p, cls).level) * 10) + Fellow.bonus(p, cls).hp); },
   train(p, cls) { const m = Fellow.entry(p, cls); if (Legends.has(cls) || m.rank >= 5 || m.sp < 1) return false; m.sp--; m.rank++; SaveManager.save(); return true; },
   buy(p, id) { const g = gearById(id), F = p.fw; if (!g || F.run || F.bank < g.price || !Fellow.stock(p).some(o => o.id === id)) return false; F.bank -= g.price; F.inv.push(id); if (g.tier >= 5) F.total.legend++; SaveManager.save(); return true; },
+  // potions were sold in 9.59 to 9.61 and then taken out of the game: what was never drunk is paid back, once
+  refundPotions(p) {
+    const F = p.fw; if (!F.potions && !F.flasks) return 0;
+    const paid = { heal: 60, mana: 50, purge: 60, swift: 80, stone: 110, phoenix: 320 }; let gold = 0;
+    for (const id in F.potions || {}) gold += (paid[id] || 0) * Math.max(0, Math.min(5, F.potions[id] | 0));
+    F.bank += gold; p.gold = F.bank; delete F.potions; delete F.flasks; SaveManager.save(); return gold;
+  },
   sell(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!g) return; F.bank += Fellow.value(g); F.inv.splice(i, 1); SaveManager.save(); },
   // move an item from the vault onto a warrior; whatever was in that slot goes back
   equip(p, cls, i) { const F = p.fw, g = gearById(F.inv[i]), m = Fellow.entry(p, cls); if (!g || !Fellow.fits(g, cls)) return false; F.inv.splice(i, 1); if (m.gear[g.slot]) F.inv.push(m.gear[g.slot]);
