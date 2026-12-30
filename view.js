@@ -32,23 +32,57 @@ const View = (() => {
     for (let y = 0; y < height; y += 20) for (let x = -((y / 20) % 2) * 20, i = 0; x < width; x += 40, i++) { const k = hash(i * 131 + y * 7 + w); r(mix(s.d, s.m, .06 + k * .09), x + 1, y + 1, 38, 18); r(mix(s.d, s.m, .16 + k * .09), x + 1, y + 1, 38, 2); }
     if (SIDES.size > 6) SIDES.clear(); SIDES.set(key, c); return c;
   }
+  // what is happening to a warrior right now, the most pressing first
+  function states(p) {
+    const L = [];
+    if (p.aw) L.push('AWAKENED'); if (p.frozen > 0) L.push('FROZEN'); if (p.poison > 0) L.push('POISONED'); if (p.root > 0) L.push('ROOTED'); if (p.slow > 0 || p.chill > 0) L.push('SLOWED'); if (p.shieldBreak > 0) L.push('GUARD BROKE');
+    return L.concat(hudBuffs(p));
+  }
+  // lines that belong to the game being played, at most three
+  function facts(p) {
+    const L = [];
+    const C = (G.champ || G.championship) && typeof Expedition !== 'undefined' && Expedition.hero && Expedition.hero.fw.run && Expedition.hero.fw.run.champ;
+    if (C) { const t = G.champ ? p.id : p.team, order = Champ.table(C), pts = Champ.total(C, t); L.push(['CUP ' + pts + (pts === 1 ? ' PT' : ' PTS'), 2]); if (C.log.length) L.push(['STANDS ' + ORDINAL[order.indexOf(t) + 1], 1]); }
+    if (G.rush) L.push(['CARRY ' + thousands(p.pouch || 0), p.pouch ? 2 : 1]);
+    if (G.hunt) L.push(['EMPTIES ' + (p.xtal || 0), p.xtal ? 2 : 1], ['CAUGHT ' + (p.sec || 0), 2]);
+    if (G.jail) L.push(['FREED ' + (p.freed || 0), 2]);
+    if (G.seals) L.push(['SEALS ' + (p.seals || 0), 2]);
+    if (p.key) L.push([p.key === 'gold' ? 'GOLD KEY!' : 'MYSTIC KEY!', Math.floor(G.time * 4) % 2 ? 2 : 1]);
+    if (G.teams && !G.stage) { const crew = Teams.crew(p.team).filter(q => !q.benched); if (crew.length > 1) L.push(['ALLIES UP ' + crew.filter(q => q !== p && q.alive && !q.out).length + '/' + (crew.length - 1), 1]); }
+    return L.slice(0, 3);
+  }
+  // one warrior beside the maze: who, how they are, what they hold and what they have done
+  function card(p, cx, y, cw, h) {
+    const pal = G.pal, s = shades(G.worldIdx), col = G.pcolors ? colOf(p) : pal[2], down = !p.alive || p.out || p.escaped, x = cx - cw / 2, L = states(p), blink = Math.floor(G.time * 5) % 2;
+    const say = (t, yy, c, big) => T2(t, cx, yy, c, big && textW(t, 2) <= cw - 10 ? 2 : 1, pal, 'c');
+    const bar = (yy, f, c) => { rectF(s.lo, x + 8, yy, cw - 16, 7); rectF(c, x + 8, yy, Math.round((cw - 16) * clamp(f, 0, 1)), 7); };
+    plate(x, y, cw, h, p.aw && blink ? pal[2] : s.stone, s.bg);
+    rectF(col, x + 8, y + 5, cw - 16, 17); T2(p.pn ? 'P' + p.pn : p.ai ? 'CPU' : 'P' + (p.id + 1), cx, y + 7, 0, 2, pal, 'c');
+    // the portrait wears what is happening: a glow when awakened, a flicker when poisoned, ice when frozen
+    if (p.aw && !down) { const r = 27 + Math.round(3 * Math.sin(G.time * 8)); ctx.globalAlpha = .3; rectF(pal[2], cx - r, y + 50 - r, r * 2, r * 2); ctx.globalAlpha = 1; for (let i = 0; i < 6; i++) { const a = G.time * 2 + i * 1.047; rectF(pal[2], Math.round(cx + Math.cos(a) * 30) - 1, Math.round(y + 50 + Math.sin(a) * 26) - 1, 3, 3); } }
+    if (p.frozen > 0) { rectF(pal[2], cx - 28, y + 24, 56, 54); rectF(pal[0], cx - 25, y + 27, 50, 48); }
+    const sick = p.poison > 0 && blink;
+    ctx.globalAlpha = down ? .35 : 1; ctx.drawImage(Spr.get('warrior', [pal[0], sick ? pal[1] : col, pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: Math.floor(G.time * 2) % 2 }), Math.round(cx - 24), y + 26, 48, 48); ctx.globalAlpha = 1;
+    say(CLASSES[p.cls].name, y + 79, s.l, true);
+    if (down) say(p.escaped ? 'ESCAPED' : p.out ? 'OUT' : p.respawnT > 0 ? 'BACK IN ' + Math.ceil(p.respawnT) : 'FALLEN', y + 96, pal[1]);
+    else if (L.length) say(L[Math.floor(G.time / 1.2) % L.length], y + 96, blink ? pal[2] : pal[1]);
+    bar(y + 107, down ? 0 : p.hp / p.maxhp, col); bar(y + 116, down ? 0 : p.mana / 100, pal[1]);
+    say(thousands(G.ms || G.rush ? p.ms : p.score), y + 128, s.gold, true);
+    say('KILLS ' + p.stats.kills + (cw >= 120 ? '   FALLS ' + p.stats.deaths : ''), y + 147, s.l); if (cw < 120) say('FALLS ' + p.stats.deaths, y + 156, s.dim);
+    // the two weapons, the one in hand lit, with what is left in it
+    [0, 1].forEach(i => hudWeapon(p, i, cx - 33 + i * 35, y + 168, 31, pal, false));
+    if (p.weapons[1] !== undefined && p.uses > 0) T2(String(p.uses), cx + 17, y + 202, 2, 1, pal, 'c');
+    hudStones(p, cx - 16, y + 208, pal);
+    facts(p).forEach(([t, c], i) => T2(t, cx, y + 219 + i * 10, c, 1, pal, 'c'));
+  }
   // x, width: one side of the maze. who: the warriors shown on it
   function side(x, width, who, inner) {
-    const w = G.worldIdx, s = shades(w), pal = G.pal;
+    const w = G.worldIdx, s = shades(w);
     ctx.drawImage(stone(w, width, FH), x, OY);
     rectF(s.gold, inner, OY, 4, FH);
     if (width < 96 || (window.Modern && Modern.on)) return;   // under the glass controls: plain stone
-    const cx = x + width / 2, cw = Math.min(150, width - 16);
-    torch(cx, OY + 34, s, inner % 3, 1);
-    who.forEach((p, i) => {
-      const y = OY + 90 + i * Math.floor((FH - 100) / 2), col = G.pcolors ? colOf(p) : pal[2], down = !p.alive || p.out;
-      plate(cx - cw / 2, y, cw, 160, s.stone, s.bg);
-      rectF(col, cx - cw / 2 + 8, y + 6, cw - 16, 20); T2(p.pn ? 'P' + p.pn : p.ai ? 'CPU' : 'P' + (p.id + 1), cx, y + 9, 0, 2, pal, 'c');
-      ctx.globalAlpha = down ? .35 : 1; ctx.drawImage(Spr.get('warrior', [pal[0], col, pal[2]], { cls: p.cls, cos: p.cos || 0, dir: 2, frame: Math.floor(G.time * 2) % 2 }), Math.round(cx - 32), y + 32, 64, 64); ctx.globalAlpha = 1;
-      const name = CLASSES[p.cls].name; T2(name, cx, y + 102, s.l, textW(name, 2) > cw - 8 ? 1 : 2, pal, 'c');
-      rectF(s.lo, cx - cw / 2 + 12, y + 122, cw - 24, 8); if (!down) rectF(col, cx - cw / 2 + 12, y + 122, Math.round((cw - 24) * clamp(p.hp / p.maxhp, 0, 1)), 8);
-      T2(String(G.ms || G.rush ? p.ms : p.score), cx, y + 138, s.gold, 2, pal, 'c');
-    });
+    const cx = x + width / 2, cw = Math.min(150, width - 12), h = Math.floor((FH - 12) / 2);
+    who.forEach((p, i) => card(p, cx, OY + 4 + i * (h + 4), cw, h));
   }
   // called with the maze already drawn in the window (vx, vy, vw, vh): fill what is left of the screen
   function surround(vx, vy, vw, vh) {

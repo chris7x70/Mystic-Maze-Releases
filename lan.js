@@ -490,7 +490,7 @@ function drawPadFace() {
   rectF(pal[0], 0, 0, VW, VH); rectF(col, 0, 0, VW, 12); rectF(col, 0, VH - 12, VW, 12);
   T2('PLAYER ' + (p.pn || p.id + 1), mid, 34, 2, 6, pal, 'c'); T2(CLASSES[p.cls].name, mid, 92, 1, 4, pal, 'c');
   const spr = Spr.get('warrior', [pal[0], col, pal[2]], { cls: p.cls, cos: p.cos, dir: 2, frame: 0 }); ctx.drawImage(spr, mid - spr.width * 4, 140, spr.width * 8, spr.height * 8);
-  if (U.screen === 'results') T2(G.hunt && G.hunt.result ? 'A: NEXT CRYSTAL   LEFT: BACK' : 'ROUND OVER   A: NEXT', mid, 310, 2, 3, pal, 'c');
+  if (U.screen === 'results') T2(G.hunt && G.hunt.result ? 'A: SHOW THE RESULT   LEFT: AGAIN' : 'ROUND OVER   A: NEXT', mid, 310, 2, 3, pal, 'c');
   else if (!p.alive) T2(p.escaped ? 'ESCAPED' : C.lobby && C.lobby.quest && !(p.respawnT > 0) ? 'FALLEN' : 'BACK IN ' + Math.ceil(p.respawnT || 0), mid, 310, 2, 4, pal, 'c');
   else { hudBar(134, 306, 500, 26, p.hp / p.maxhp, col, pal); hudBar(134, 340, 500, 16, p.mana / 100, pal[2], pal); }
   T2('LOOK AT THE BIG SCREEN', mid, 392, 1, 3, pal, 'c'); T2('SCORE ' + (p.ms || p.score || 0), mid, 434, 2, 3, pal, 'c'); NET.badge(pal, mid - 70, 480);

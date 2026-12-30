@@ -853,7 +853,7 @@ function updateUI(dt) {
     if (Input.pressed('attack')) { if (k === 'resume') U.screen = 'game'; else if (k === 'settings') { openPauseSettings(); return; } else if (k === 'hud') { toggleHud(); return; } else if (G.champ && !U.quitAll) { U.quitAll = 1; sfx('menu'); return; } else { if (G.champ) { U.quitAll = 0; Champ.finish(true); openReport(); } else if (G.quest) { QuestSession.finish(G); U.screen = 'qsheet'; } else { U.screen = G.quick ? 'quick' : 'title'; U.series = null; if (G.quick) ModeSelect.open(); } } sfx('ok'); }
   } else if (U.screen === 'results') {
     if (G.teams) { if (Input.pressed('attack') || Input.pressed('start')) Teams.press(); return; }
-    if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block')) { if (!Hunter.beat().done) Hunter.skip(); else if (!G.stage) return openMystics('results'); } else if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('right')) Hunter.next(); else if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }
+    if (G.hunt && G.hunt.result && Hunter.showing()) { if (Input.pressed('block')) { if (!Hunter.beat().done) Hunter.skip(); else if (!G.stage) return openMystics('results'); } else if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('right')) Hunter.next(); else if (Input.pressed('up') || Input.pressed('down')) Hunter.scroll(Input.pressed('up') ? -1 : 1); else if (Input.pressed('attack') || Input.pressed('start')) Hunter.press(); return; }
     if (Input.pressed('attack') || Input.pressed('start')) leaveResults();
   }
 }

@@ -4,7 +4,7 @@
 // G.hunt is what everyone may know (it is sent to other devices). G.huntPlan stays on the host: the potency of every creature, what comes next,
 // and the record of every crystal. Computer warriors read only G.hunt and what stands in the maze.
 const HUNT = {
-  note: 7, show: [3.4, 3.4, 4.4, 6], hand: 14, wild: 8, shake: .9,   // seconds: a catch on the screen, each crystal of the appraisal by rarity, after a page was turned by hand, the page of those not caught, the crystal before it opens
+  note: 7, lead: .9, cash: [.35, .35, .5, .9], rows: 9,   // seconds: a catch on the screen, the leaderboard before the first crystal is cashed, each one after that by rarity; lines on the board
   start: 1, cap: 3, floor: 4, supply: 45, supplyTo: 3, chest: .35, crate: .05, elite: .5, air: 70,            // empty crystals
   flight: .4, radius: 24, bind: .8, reform: 1, tap: 3, far: 5, aimAt: .16, aimUp: 3, bump: 9, gap: .35,        // the throw
   ready: .5, low: .25, pot: [.95, 1.05], pure: [1, .75, .5, .25, .15, .1], more: .6, bond: 1.15, legendKill: 800, pay: 2,   // what it is worth

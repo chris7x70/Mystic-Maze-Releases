@@ -40,7 +40,9 @@ function banner(text, y, s, size) {
   for (const d of [-1, 1]) { const ex = d < 0 ? x - 40 : x + w; rectF(s.hi, ex, y + h / 2 - 2, 40, 4); rectF(s.gold, d < 0 ? ex : ex + 30, y + h / 2 - 5, 10, 10); }
   plate(x, y, w, h, s.gold, s.red); T2(text, VW / 2, y + 10, s.l, k, s.pal, 'c');
 }
-function hints(text, s, y) { T2(text, VW / 2, y || 522, s.dim, 2, s.pal, 'c'); }
+// menus are written for a controller; at a keyboard they name the keys that do the same (on a keyboard X means BACK, so this matters)
+const keyHint = t => typeof Input !== 'undefined' && Input.device && Input.device() === 'kb' ? t.replace(/\bA:/g, 'ENTER:').replace(/\bB:/g, 'ESC:').replace(/\bX:/g, 'C:').replace(/\bY:/g, 'V:') : t;
+function hints(text, s, y) { const t = keyHint(text); T2(t, VW / 2, y || 522, s.dim, textW(t, 2) > VW - 12 ? 1 : 2, s.pal, 'c'); }
 
 // ---------- the dungeon behind every menu ----------
 const BACKS = new Map();
