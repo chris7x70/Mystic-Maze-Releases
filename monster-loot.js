@@ -4,7 +4,7 @@ const MonsterLoot = {
   // Family tier comes from the base monster, not an elite's inflated tier.
   BASE: [0,.006,.008,.010,.015,.022],
   CAP: 2,
-  odds(e) { return Math.min(.04, (this.BASE[BEST[e.id]?.tier] || 0) * (e.guardian ? 2.5 : e.elite ? 2 : 1)); },
+  odds(e) { return Math.min(.04, (this.BASE[BEST[e.id]?.tier] || 0) * (e.guardian ? 2.5 : e.elite ? 2 : 1) * (e.lv ? SMART.drop[e.lv] : 1)); },
   chaseOdds(id) { return RARE[id]?.apex ? .25 : .15; },
   rng(p, tag) { return new RNG(parseInt(SaveManager._hash(p.id + ':monsterloot:' + tag),36) >>> 0); },
   allowed() {

@@ -65,7 +65,7 @@ const Hunter = {
   arrive(legend, id, at) {
     const P = G.huntPlan, n = id !== undefined ? id : legend ? G.worldIdx * 6 + 5 : Hunter.draw(), S = SPECIES[n], q = at || Hunter.spot(); if (!q) return null;
     const rate = G.eliteRate; G.eliteRate = 0; const e = spawnEnemy(S.base, q[0], q[1], false); G.eliteRate = rate; if (!e) return null;
-    const B = BEST[S.base]; e.b = Object.assign({}, B, { armor: 0, frontArmor: 0, shieldCycle: 0, phase: 0, regen: 0, contact: 0, fleeHurt: 0, smash: 0, thief: 0, fireWeak: 0, heavyWeak: 0, loot: 0, sz: 1 });
+    delete e.lv; const B = BEST[S.base]; e.b = Object.assign({}, B, { armor: 0, frontArmor: 0, shieldCycle: 0, phase: 0, regen: 0, contact: 0, fleeHurt: 0, smash: 0, thief: 0, fireWeak: 0, heavyWeak: 0, loot: 0, sz: 1 });
     e.my = n; e.mid = ++P.n; e.sz = 1; e.hw = Math.max(5, Math.min(7, B.hw)); e.hp = e.maxhp = Math.round(S.hp * Math.min(1.25, G.hpMul || 1)); e.dmg = 1; e.tier = [2, 3, 4, 5][S.rare]; e.pts = [100, 200, 300, 800][S.rare]; e.spd = P.slow; e.st = 'move'; e.aware = false; e.home = { x: e.ttx, y: e.tty };
     e.mood = 'calm'; e.moodT = 0; e.runT = 0; e.burstCd = 0; e.skillCd = 0; e.brace = 0; e.quiet = 9; e.lost = 0;
     P.pot.set(e.mid, HUNT.pot[0] + Math.random() * (HUNT.pot[1] - HUNT.pot[0])); P.last.unshift([e.ttx, e.tty]); P.last.length = Math.min(3, P.last.length); P.log.spawn++; G.hunt.came++; P.seen.push({ mid: e.mid, sp: n, f: 0 });

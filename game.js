@@ -325,7 +325,7 @@ function updatePlayer(p, dt) {
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
   p.mana = Math.min(100, p.mana + p.regen * dt);
   p.envCd = Math.max(0, p.envCd - dt); combatTimers(p, dt);
-  if (p.poison > 0) { p.poison -= dt / (p.rg && p.rg.has('wild17') ? .65 : 1); p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { p.hp -= G.teams ? 2 : 3; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
+  if (p.poison > 0) { p.poison -= dt / (p.rg && p.rg.has('wild17') ? .65 : 1); p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { const bite = G.teams ? 2 : 3; p.hp -= G.ease && p.ours ? Math.max(1, Math.round(bite * G.ease.harm)) : bite; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt * (p.rg ? Rare.mend(p) : 1)); }
   const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
   if (!p.ai) useHand(p, ctl);
@@ -792,6 +792,7 @@ function newGame(o) {
   if (typeof Secrets !== 'undefined') Secrets.setup(o.stage);
   if (typeof Echoes !== 'undefined') Echoes.setup(o.stage);
   unstick();
+  if (typeof Smart !== 'undefined') Smart.start();
   return G;
 }
 // pillars, cells and the like are built after the monsters are placed: nobody starts a match shut inside one
@@ -824,6 +825,7 @@ function updateGame(dt) {
   if (!G.adv) updateDirector(dt); updateTraps(dt); updateSpawners(dt);
   for (const p of G.players) updatePlayer(p, dt);
   for (const e of G.enemies.slice()) if (!G.adv || Adventure.awake(e)) updateEnemy(e, dt);
+  if (G.smart) Smart.world(dt);
   updateCombat(dt); if (G.runes) updateRunes(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }
   // end conditions
