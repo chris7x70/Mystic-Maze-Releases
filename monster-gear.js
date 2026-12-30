@@ -1,10 +1,10 @@
 'use strict';
 // Exclusive monster loot. Never enters NAMED, merchants or ordinary chest selection.
 const MonsterGear = (() => {
-  const family = Object.create(null), chase = Object.create(null), by = Object.create(null);
+  const family = Object.create(null), chase = Object.create(null), apex = Object.create(null), by = Object.create(null), from = Object.create(null);
   // N_ accepts the existing capped lasting modifiers and combat hooks.
   function add(pool, source, name, slot, rank, st, K, txt, fx) {
-    const id = (pool === family ? 'beast_' : 'hoard_') + source;
+    const id = (pool === family ? 'beast_' : pool === apex ? 'apex_' : 'hoard_') + source;
     const g = N_(id, name, slot, rank, 'FOUND ONLY IN A MONSTER HOARD', st, K || [], txt || [], undefined, fx);
     pool[source] = g; by[id] = g;
   }
@@ -78,6 +78,14 @@ const MonsterGear = (() => {
   H(40,'THE HEART OF THE GROVE','amulet',{hp:20},[nth(5,'heal',{hp:8})],['EVERY 5TH HIT HEALS YOU AND NEARBY COMPANIONS 8']);
   H(41,'THE GLASS EYE','ring',{res:.09},[['crit','all',.08]]);
   H(42,'THE TRUE VEIN','relic',{chest:.12},[['gold','',4]]);
+  // Six pieces that only a veteran or master of its kind carries. from: the lowest level that can drop it
+  const A = (source, lv, name, slot, rank, st, K, txt) => { from[source] = lv; add(apex, source, name, slot, rank, st, K, txt); };
+  A('bat',5,'BLOODFANG PENDANT','amulet',3,{res:.06},[['kill','',{mana:4}]],['A KILL GIVES 4 MANA']);
+  A('wolf',4,'ALPHAS TREADS','boots',3,{speed:.045},[['kill','',{haste:2}]],['A KILL MAKES YOU FAST FOR 2 SEC']);
+  A('skeleton',5,'BONEGUARD AEGIS','armor',3,{guard:18,dr:.03},[['bane','',{v:.18}]],['BLOWS FROM THE UNDEAD HURT 18% LESS']);
+  A('dragon',5,'CATACLYSM PLATE','armor',4,{dr:.06,env:.3},[['thorns','',7]],['FOES WHO STRIKE YOU TAKE 7']);
+  A('reaper',5,'SOULHARVESTER','weapon',4,{dmg:.1},[['kill','',{mana:6}]],['A KILL GIVES 6 MANA']);
+  A('golem',5,'TITANS GAUNTLETS','gloves',3,{guard:10},[['dmg','charged',{v:.18,when:'armored'}]],['+18% CHARGED DAMAGE TO ARMORED FOES']);
   EXTRA_NAMED.push(...Object.values(by));   // so the vault, the Keep and old saves know them by name
-  return { family, chase, byId:id=>by[id], all:()=>Object.values(by) };
+  return { family, chase, apex, from, byId:id=>by[id], all:()=>Object.values(by) };
 })();

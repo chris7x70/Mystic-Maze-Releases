@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14080a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MM Guide">
+<meta property="og:title" content="Mystic Maze: The Strategy Guide">
+<meta property="og:description" content="Warriors, skill trees, monsters, bosses, weapons and secrets of Mystic Maze.">
+<title>Mystic Maze: The Strategy Guide</title>
+<style>
+  :root { --bg: #14080a; --card: #241013; --card2: #31161a; --line: #5a262b; --ink: #f4e3c4; --dim: #c0a188; --gold: #ffcf5a; --red: #e8504a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow-wrap: break-word; }
+  a { color: var(--gold); text-decoration: none; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; background: #1c0b0e; border-bottom: 3px solid var(--line); }
+  header a { min-width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--line); background: var(--card); font: 700 14px/1 ui-monospace, Menlo, Consolas, monospace; }
+  header input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; background: #0e0506; border: 2px solid var(--line); border-radius: 0; color: var(--ink); font-size: 16px; }
+  main { max-width: 720px; margin: 0 auto; padding: 14px 12px calc(40px + env(safe-area-inset-bottom)); }
+  h1, h2, h3, h4 { font-family: ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; line-height: 1.25; margin: 0; }
+  h1 { font-size: 25px; color: var(--gold); margin: 4px 0 8px; }
+  h2 { font-size: 19px; color: var(--gold); margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 3px solid var(--line); }
+  h3 { font-size: 16px; }
+  h4 { font-size: 13px; color: var(--dim); margin: 12px 0 4px; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 20px; }
+  li { margin: 4px 0; }
+  .dim { color: var(--dim); } .gold { color: var(--gold); } .small { font-size: 13px; }
+  .card { background: var(--card); border: 2px solid var(--line); padding: 12px; margin: 10px 0; }
+  .tip { border-left: 6px solid var(--gold); }
+  .head { display: flex; gap: 12px; align-items: center; }
+  .head > div { min-width: 0; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; flex: none; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (min-width: 560px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; text-align: center; min-height: 64px; padding: 12px 6px; background: var(--card); border: 2px solid var(--line); color: var(--ink); font: 700 13px/1.3 ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; }
+  .tile small { font: 400 12px/1.3 -apple-system, "Segoe UI", sans-serif; color: var(--dim); text-transform: none; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin: 10px 0; }
+  dl div { background: var(--card2); padding: 6px 8px; }
+  dt { font-size: 11px; color: var(--dim); text-transform: uppercase; }
+  dd { margin: 0; font-weight: 700; }
+  .row { padding: 8px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row b { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; margin: 2px 4px 0 0; border: 1px solid var(--line); color: var(--dim); }
+  details { background: var(--card); border: 2px solid var(--line); margin: 8px 0; }
+  summary { padding: 12px; min-height: 44px; cursor: pointer; font-weight: 700; }
+  details > div { padding: 0 12px 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--dim); font-size: 11px; text-transform: uppercase; }
+  .jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .jump button { min-height: 40px; padding: 6px 10px; background: var(--card2); border: 2px solid var(--line); color: var(--ink); font: 700 12px/1.2 ui-monospace, Menlo, Consolas, monospace; }
+  .nextprev { display: flex; gap: 8px; margin-top: 28px; }
+  .nextprev a { flex: 1; padding: 12px; background: var(--card); border: 2px solid var(--line); font-weight: 700; }
+  .nextprev a:last-child { text-align: right; }
+</style>
+</head>
+<body>
+<header>
+  <a href="#" aria-label="Contents">&#9776;</a>
+  <input id="find" type="search" placeholder="Search the guide" autocomplete="off" aria-label="Search the guide">
+  <a href="index.html">PLAY</a>
+</header>
+<main id="page"><p>Opening the guide...</p><noscript><p>The guide needs JavaScript.</p></noscript></main>
+
+<!-- the game's own rules and pictures: every number in the guide is read from these, so it cannot fall behind -->
+<script src="core.js"></script>
+<script src="world.js"></script>
+<script src="sprites.js"></script>
+<script src="game.js"></script>
+<script src="teams.js"></script>
+<script src="monsters.js"></script>
+<script src="smart.js"></script>
+<script src="boss-art.js"></script>
+<script src="bosses.js"></script>
+<script src="modes.js"></script>
+<script src="seals.js"></script>
+<script src="realms.js"></script>
+<script src="vaults.js"></script>
+<script src="jail.js"></script>
+<script src="breakout.js"></script>
+<script src="laststand.js"></script>
+<script src="siege.js"></script>
+<script src="royale.js"></script>
+<script src="hunter-data.js"></script>
+<script src="hunter.js"></script>
+<script src="collection.js"></script>
+<script src="roster.js"></script>
+<script src="abilities.js"></script>
+<script src="combat.js"></script>
+<script src="maximum.js"></script>
+<script src="ascension.js"></script>
+<script src="modifiers.js"></script>
+<script src="legends.js"></script>
+<script src="legends-data.js"></script>
+<script src="quest.js"></script>
+<script src="equipment.js"></script>
+<script src="secrets.js"></script>
+<script src="echoes.js"></script>
+<script src="monster-gear.js"></script>
+<script src="boss-gear.js"></script>
+<script src="fellowship.js"></script>
+<script src="black-market.js"></script>
+<script src="surprise.js"></script>
+<script src="expedition.js"></script>
+<script src="championship.js"></script>
+<script src="forge-prestige.js"></script>
+<script src="rare.js"></script>
+<script src="monster-loot.js"></script>
+<script src="mystic-weapons.js"></script>
+<script src="mystic.js"></script>
+<script>var HQD = { training: {} };   /* the tree pictures live beside a game screen the guide does not have */</script>
+<script src="legends-art.js"></script>
+<script src="legends-more.js"></script>
+<script src="wiki.js"></script>
+</body>
+</html>

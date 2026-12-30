@@ -35,7 +35,7 @@ const PROPS = [
   ['THORNS', 'armor gloves', ['thorns', ''], 3, 7], ['FEATHERS', 'boots amulet', ['dodge', ''], .015, .035], ['PLENTY', 'relic amulet', ['gold', ''], 1, 3]
 ];
 const PLOOK = [['THE WALL', 'boots armor', 'steady', .15, .35], ['MIRRORS', 'armor relic', 'reflect', .12, .3], ['THE HEALER', 'amulet helmet', 'heart', 3, 7], ['FELLOWSHIP', 'amulet relic', 'share', .15, .35], ['THE SHEPHERD', 'boots relic', 'revive', .1, .2]];   // effects that count once
-const WHENTXT = { big: 'TO BOSSES AND GIANTS', far: 'TO FOES 4 TILES AWAY', near: 'TO FOES BESIDE YOU', held: 'TO SLOWED OR HELD FOES', undead: 'TO UNDEAD', weak: 'TO FOES BELOW 35%', crowd: 'AMONG 3 OR MORE FOES', hurt: 'BELOW HALF HEALTH', mana: 'ABOVE 60 MANA', sick: 'TO POISONED FOES' };
+const WHENTXT = { big: 'TO BOSSES AND GIANTS', far: 'TO FOES 4 TILES AWAY', near: 'TO FOES BESIDE YOU', held: 'TO SLOWED OR HELD FOES', undead: 'TO UNDEAD', weak: 'TO FOES BELOW 35%', crowd: 'AMONG 3 OR MORE FOES', hurt: 'BELOW HALF HEALTH', mana: 'ABOVE 60 MANA', sick: 'TO POISONED FOES', armored: 'TO ARMORED FOES' };
 const ONTXT = { all: '', blow: 'WEAPON ', spell: 'SPELL ', charged: 'CHARGED ', normal: 'QUICK ', attack: '' };
 // the special effect of an epic piece: [slots, kind, for which attacks, strength, words]
 const SPECIALS = [

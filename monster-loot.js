@@ -5,6 +5,8 @@ const MonsterLoot = {
   BASE: [0,.006,.008,.010,.015,.022],
   CAP: 2,
   odds(e) { return Math.min(.04, (this.BASE[BEST[e.id]?.tier] || 0) * (e.guardian ? 2.5 : e.elite ? 2 : 1) * (e.lv ? SMART.drop[e.lv] : 1)); },
+  // the six high-level pieces: rarer still, and only from a monster grown enough to carry one
+  apexOdds(e) { const at = MonsterGear.from[e.id]; return at && e.lv >= at ? Math.min(.05, (e.lv >= 5 ? .025 : .012) * (e.guardian || e.elite ? 2 : 1)) : 0; },
   chaseOdds(id) { return RARE[id]?.apex ? .25 : .15; },
   rng(p, tag) { return new RNG(parseInt(SaveManager._hash(p.id + ':monsterloot:' + tag),36) >>> 0); },
   allowed() {
@@ -36,8 +38,9 @@ const MonsterLoot = {
     if (L.length >= this.CAP || L.includes(e.id)) return null;
     const n = G.monsterLootRolls || (G.monsterLootRolls = {});
     const k = n[e.id] = (n[e.id] || 0)+1, r = this.rng(p,tag+':'+e.id+':'+k);
-    if (!r.chance(this.odds(e))) return null;
-    const g = this.record(p,MonsterGear.family[e.id],r); if (!g) return null;
+    const rare = this.apexOdds(e), a = rare ? this.rng(p,tag+':apex:'+e.id+':'+k) : null, top = !!a && a.chance(rare);
+    if (!top && !r.chance(this.odds(e))) return null;
+    const g = this.record(p,top ? MonsterGear.apex[e.id] : MonsterGear.family[e.id],top ? a : r); if (!g) return null;
     L.push(e.id); SaveManager.save();
     sfx('secret'); floatText(e.x,e.y-22,g.name,2); announce(g.name+' IS SAFE AT THE KEEP',3);
     return g;
@@ -60,5 +63,5 @@ const MonsterLoot = {
     }
     return Object.entries(items).map(([id,n])=>({q:MonsterGear.byId(id),n})).sort((a,b)=>b.q.rar-a.q.rar || a.q.n.localeCompare(b.q.n));
   },
-  source(q) { const [kind,id] = q.id.split('_'); return kind==='beast' ? BEST[id].name : RARE[id].name; }
+  source(q) { const [kind,id] = q.id.split('_'); return kind==='beast' ? BEST[id].name : kind==='apex' ? BEST[id].name+' LV'+MonsterGear.from[id]+(MonsterGear.from[id]<5?'+':'') : RARE[id].name; }
 };

@@ -387,18 +387,33 @@ HQD.bestiary = {
   list() { return Object.keys(BEST).filter(id => !/^(boss|portal)/.test(id)).map(id => ({ id, B: BEST[id], boss: false })).concat(BOSSES.map((B, i) => ({ id: i, B, boss: true }))); },
   known(e) { const r = SaveManager.data.meta.bestiary[e.B.name]; return e.boss || !!r; },
   up(H, p, F, n) { const L = HQD.bestiary.list(); if (n) { H.c.bestiary = ((H.c.bestiary || 0) + n + L.length) % L.length; sfx('menu'); } if (Input.pressed('left') || Input.pressed('right')) { H.c.bestiary = Math.max(0, Math.min(L.length - 1, (H.c.bestiary || 0) + (Input.pressed('right') ? 6 : -6))); sfx('menu'); } },
+  // a standard monster's record: the levels met, what each one does, and what it has given up
+  record(e, s, meta) {
+    const B = e.B, r = meta[B.name], W = SMART.who[e.id], top = Math.max(1, Smart.top(r)), lv = r && r.lv || 0;
+    T2(W.mood + '   THREAT ' + B.tier + '   HEALTH ' + B.hp * 12 + '   DEFEATED ' + (r ? r.kills : 0), 538, 318, s.dim, 1, s.pal, 'c');
+    for (let i = 0; i < 5; i++) {
+      const y = 334 + i * 22, seen = !!(lv & 1 << i), know = i < top;
+      plate(334, y, 26, 20, seen ? s.l : s.stone, s.lo); T2(String(i + 1), 347, y + 6, seen ? s.gold : s.dim, 1, s.pal, 'c');
+      T2(know ? W.moves[i] : '???', 370, y + 6, know ? s.l : s.dim, 1, s.pal); T2(Math.round(B.hp * 12 * SMART.hp[i + 1]) + ' HP', 740, y + 6, s.dim, 1, s.pal, 'r');
+    }
+    const found = new Set(MonsterLoot.discovered().map(q => q.q.id)), drops = [MonsterGear.family[e.id], MonsterGear.apex[e.id]].filter(Boolean);
+    drops.forEach((q, i) => { const has = found.has(q.id); T2((has ? q.n : 'UNDISCOVERED PIECE') + (i ? '  (LV' + MonsterGear.from[e.id] + ' ONLY)' : ''), 334, 450 + i * 13, has ? s.gold : s.dim, 1, s.pal); });
+    const at = WORLDS.filter((w, i) => WPOP[i] && WPOP[i].p.concat(WPOP[i].e, WPOP[i].b || []).includes(e.id)).map(w => w.name);
+    if (at.length) T2(at.slice(0, 3).join(', ') + (at.length > 3 ? ' +' + (at.length - 3) : ''), 538, 484, s.dim, fitK(at.slice(0, 3).join(', '), 420, 1), s.pal, 'c');
+  },
   draw(s, p, F, H) {
     const L = HQD.bestiary.list(), cur = Math.min(H.c.bestiary || 0, L.length - 1), vis = 8, f = win(L.length, cur, vis), meta = SaveManager.data.meta.bestiary, seen = L.filter(e => !e.boss && meta[e.B.name]).length, e = L[cur], kn = HQD.bestiary.known(e), pal = WORLDS[KEEPPAL].pal;
     panel(12, 132, 300, 376, s); T2(seen + ' OF ' + Object.keys(BEST).filter(id => !/^(boss|portal)/.test(id)).length + ' MONSTERS MET', 162, 140, s.gold, 1, s.pal, 'c');
     for (let i = f; i < Math.min(L.length, f + vis); i++) { const it = L[i], y = 156 + (i - f) * 43, ok = HQD.bestiary.known(it); lrow(s, 20, y, 284, 40, i === cur, ok ? it.B.name : '???', '', it.boss ? 'BOSS' : ok ? 'x' + meta[it.B.name].kills : ''); hit(20, y, 284, 40, () => { H.c.bestiary = i; sfx('menu'); }); }
     scrollMarks(s, 292, 148, 496, f, vis, L.length);
-    panel(320, 132, 436, 376, s); glow(538, 250, 110, s.m, .4); rectF(s.stone, 468, 336, 140, 10); const bob = Math.round(Math.sin(U.menuT * 2) * 3);
+    panel(320, 132, 436, 376, s); if (kn && !e.boss && SMART.who[e.id]) { glow(538, 222, 80, s.m, .4); const px = [0, 16, 20, 24][e.B.sz] * 5; ctx.drawImage(Spr.get('m_' + e.id, pal, { f: Math.floor(U.menuT * 2) % 2 }), 538 - px / 2, 262 - px, px, px); T2(e.B.name, 538, 278, s.l, fitK(e.B.name, 410, 3), s.pal, 'c'); HQD.bestiary.record(e, s, meta); return 'UP/DOWN: BROWSE   LEFT/RIGHT: PAGE   B: BACK'; }
+    glow(538, 250, 110, s.m, .4); rectF(s.stone, 468, 336, 140, 10); const bob = Math.round(Math.sin(U.menuT * 2) * 3);
     if (e.boss) { const sb = shades(e.B.w); ctx.drawImage(bossSprite(e.B.w, sb.pal), 454, 170 + bob, 168, 168); }
     else { const px = [0, 16, 20, 24][e.B.sz] * 7, sil = [s.stone, s.stone, s.stone]; ctx.drawImage(Spr.get('m_' + e.id, kn ? pal : sil, { f: Math.floor(U.menuT * 2) % 2 }), 538 - px / 2, 340 - px + bob, px, px); }
     T2(kn ? e.B.name : '???', 538, 350, s.l, fitK(e.B.name, 410, 3), s.pal, 'c');
     const lines = [];
     if (!kn) lines.push('NOT MET YET. DEFEAT ONE IN QUEST MODE TO RECORD IT.');
-    else if (e.boss) lines.push('REALM: ' + WORLDS[e.B.w].name, 'WEAK TO ' + e.B.weakText.toUpperCase(), 'HEALTH ' + e.B.hp + '   STRIKES FOR ' + e.B.atk);
+    else if (e.boss) lines.push('REALM: ' + WORLDS[e.B.w].name, 'WEAK TO ' + e.B.weakText.toUpperCase(), 'HEALTH ' + e.B.hp, String(e.B.atk).toUpperCase());
     else { const B = e.B; lines.push('THREAT TIER ' + B.tier + '   HEALTH ' + B.hp + '   SPEED ' + B.spd, 'ATTACK: ' + String(B.at || 'TOUCH').toUpperCase() + (B.atk >= 2 ? ' (HEAVY)' : ''), 'FOUND AROUND ' + String(B.spawn || 'THE MAZE').toUpperCase()); const w = [B.fireWeak && 'WEAK TO FIRE', B.poisonImm && 'IMMUNE TO POISON', B.fireImm && 'IMMUNE TO FIRE', B.freezeImm && 'IMMUNE TO ICE', B.armor && 'ARMORED', B.fly && 'FLIES', B.thief && 'STEALS'].filter(Boolean); if (w.length) lines.push(w.join(', ')); lines.push('DEFEATED BY YOU: ' + (meta[B.name] ? meta[B.name].kills : 0)); }
     lines.forEach((l, i) => wrap(l, 400).forEach((t, j) => T2(t, 538, 390 + i * 24 + j * 12, i === 1 && kn ? s.gold : s.l, 1, s.pal, 'c')));
     return 'UP/DOWN: BROWSE   LEFT/RIGHT: PAGE   B: BACK';

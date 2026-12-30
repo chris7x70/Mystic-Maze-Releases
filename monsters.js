@@ -168,7 +168,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   return true;
 }
 function killEnemy(e, owner) {
-  const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1); if (e.lv) Smart.dying(e);
+  const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1); if (e.lv) { Smart.dying(e); if (owner && owner.isPlayer && !owner.ai) Smart.note(e, true); }
   if (G.quest && owner && owner.isPlayer && owner.id === 0) QuestSession.onKill(e);
   if (e.rare) return Rare.fallen(e, owner);
   if (owner && owner.rg) Rare.wages(owner, e);
@@ -238,7 +238,7 @@ function tryStartAttack(e, tg) {
   e.dir = dir; e.st = 'warn'; e.stT = ATKT[B.at].w; e.tele = area; e.x = x * TS + 8; e.y = y * TS + 8; return true;
 }
 // a monster's blow on a warrior; an army's lord is told when it was the last one
-function maul(e, p, dmg) { const r = hurt(p, dmg, e.x, e.y, null, 'melee'); if (e.lord >= 0 && !p.alive) Royale.credit(e.lord, p); return r; }
+function maul(e, p, dmg) { G.striker = e.id; const r = hurt(p, dmg, e.x, e.y, null, 'melee'); G.striker = null; if (e.lord >= 0 && !p.alive) Royale.credit(e.lord, p); return r; }
 function hitTiles(e, tiles, dmg) {
   const B = e.b; if (G.royale) for (const o of G.enemies.slice()) if (Royale.feud(e, o) && tiles.some(([a, b]) => overTile(o, a, b))) Royale.claw(e, o, dmg);
   for (const [a, b] of tiles) for (const p of G.players) if (p.alive && !p.escaped && tx(p) === a && ty(p) === b && !ours(p, e)) {

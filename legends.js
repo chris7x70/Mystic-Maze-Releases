@@ -51,7 +51,7 @@ const NOSKILL = [], SHAPED = new WeakMap(), RING8 = [0, 4, 1, 5, 2, 6, 3, 7];
 // the moments a conditional skill waits for: p the warrior, e the foe
 const WHEN = {
   avenge: p => Legends.party().some(q => q !== p && !q.alive && !q.escaped && q.id < 3), far: (p, e) => Math.hypot(e.x - p.x, e.y - p.y) >= 4 * TS - 4, near: (p, e) => Math.hypot(e.x - p.x, e.y - p.y) <= 2 * TS + 8,
-  big: (p, e) => !!(e.boss || e.guardian || e.sz >= 2), held: (p, e) => e.stun > 0 || e.frz > 0 || e.root > 0 || e.chill > 0, back: (p, e) => e.dir >= 0 && e.dir < 4 && DX[e.dir] * (p.x - e.x) + DY[e.dir] * (p.y - e.y) < 0,
+  big: (p, e) => !!(e.boss || e.guardian || e.sz >= 2), armored: (p, e) => !!(e.b && (e.b.armor || e.b.frontArmor || e.b.projRes) || e.fortT > 0 || e.guardUp > 0), held: (p, e) => e.stun > 0 || e.frz > 0 || e.root > 0 || e.chill > 0, back: (p, e) => e.dir >= 0 && e.dir < 4 && DX[e.dir] * (p.x - e.x) + DY[e.dir] * (p.y - e.y) < 0,
   pack: p => Legends.near(p, 4).length > 0 || G.minions.some(m => m.own === p && Math.hypot(m.x - p.x, m.y - p.y) <= 4 * TS), mana: p => p.mana >= 60, rich: p => p.richT > 0, hurt: p => p.hp < p.maxhp * .5, crowd: p => Legends.foes(p, 3).length >= 3,
   undead: (p, e) => !!UNDEAD[e.id], weak: (p, e) => e.hp < e.maxhp * .35, sick: (p, e) => !!(e.wound || e.holyB)
 };
@@ -271,6 +271,7 @@ const Legends = {
       if (!env) for (const q of Legends.K(t, 'dodge')) if (Math.random() < q.v) { floatText(t.x, t.y - 14, 'MISSED', 2); G.fx.push({ k: 'dust', x: t.x, y: t.y, t: .25 }); sfx('swing'); return 0; }
       if (!env) for (const q of Legends.K(t, 'ward')) if (Legends.ready(t, q.id, q.v)) { floatText(t.x, t.y - 14, 'UNBROKEN', 2); G.fx.push({ k: 'ring', x: t.x, y: t.y, t: .35 }); sfx('perfect_block'); return 0; }
       for (const q of Legends.K(t, 'armor')) if (SAFER[q.on](t)) k *= 1 - q.v;
+      if (G.striker && UNDEAD[G.striker]) for (const q of Legends.K(t, 'bane')) k *= 1 - q.v.v;
       for (const q of Legends.K(t, 'manashield')) { const n = Math.min(t.mana, Math.round(d * q.v)); if (n > 0) { t.mana -= n; d -= n; if (d <= 0) return 0; } }
     } if (t.tl && t.tl.stand && t.hp < t.maxhp * .35) k *= 1 - t.tl.stand;
     if (t.aegT > G.time) k *= 1 - t.aegV;

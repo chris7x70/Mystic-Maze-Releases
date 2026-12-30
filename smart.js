@@ -179,7 +179,7 @@ const Smart = {
     const shot = (kind, rng, dmg) => G.projs.push({ x: e.x, y: e.y, vx: DX[e.dir] * 115, vy: DY[e.dir] * 115, dmg, own: null, lord: e.lord, team: 'e', kind, rng: rng * TS, brk: 0 });
     const inside = p => tiles.some(([a, b]) => tx(p) === a && ty(p) === b), prey = G.players.filter(p => p.alive && !p.escaped && !p.aw && !(p.sh > 0) && !ours(p, e) && inside(p));
     const slow = (p, t) => { p.slow = Math.max(p.slow, t * (1 - (p.res || 0))); };
-    floatText(e.x, e.y - 18, SHOUTS[name] || '', 2);
+    floatText(e.x, e.y - 18, SHOUTS[name] || '', 2); if (name !== 'rain' && G.players.some(p => !p.ai && p.alive && Math.hypot(p.x - e.x, p.y - e.y) < 9 * TS)) Smart.note(e);
     switch (name) {
       case 'screech': for (const p of prey) slow(p, 1.4); G.fx.push({ k: 'ring', x: e.x, y: e.y, t: .35 }); sfx('mon_bat'); return;
       case 'howl': for (const o of G.enemies) if (o.id === 'wolf' && o.lv && Math.abs(o.x - e.x) + Math.abs(o.y - e.y) < 6 * TS) { o.howlT = 4; if (o.dmg0 === undefined) o.dmg0 = o.dmg; o.dmg = Math.max(o.dmg0, 2); o.aware = true; } G.fx.push({ k: 'ring', x: e.x, y: e.y, t: .5 }); sfx('mon_wolf'); return;
@@ -337,6 +337,18 @@ const Smart = {
     }
     G.webs = G.webs.filter(w => w.t > 0);
   },
+
+  // ---------- the Bestiary ----------
+  // a warrior has seen this monster at work, or put it down: its level is written in the Bestiary. Real play only
+  note(e, felled) {
+    if (G.auto || G.tv || G.lab || typeof SaveManager === 'undefined' || !SaveManager.data || typeof LAN !== 'undefined' && LAN.view || !G.players.some(p => !p.ai)) return;
+    const all = SaveManager.data.meta.bestiary, name = BEST[e.id].name, rec = all[name] || (all[name] = { seen: 1, kills: 0 }), had = rec.lv || 0, was = Smart.top(rec);
+    rec.lv = had | 1 << (e.lv - 1); if (felled && !G.quest) rec.kills++;   // the old quest counts its own
+    if (rec.lv === had) return;
+    if (e.lv > was && e.lv > 1) announce('BESTIARY: ' + name + ' LV' + e.lv + ' - ' + SMART.who[e.id].moves[e.lv - 1], 2.5);
+    SaveManager.save();
+  },
+  top: rec => rec && rec.lv ? 32 - Math.clz32(rec.lv) : 0,
 
   // ---------- how a level shows ----------
   drawWebs(pal) {
