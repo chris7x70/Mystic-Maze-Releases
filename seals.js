@@ -48,8 +48,8 @@ const Seals = {
   fallen(e, owner) {
     if (!e.sg || !G.seals) return;
     const S = G.seals, x = Math.floor(e.x / TS), y = Math.floor(e.y / TS), [a, b] = nearestOpen(x, y) || [x, y]; S.down++;
-    tileItem('power', a, b, true); tileItem('gem', a, b, true); tileItem('gold', a, b, true); if (G.stage) { tileItem('heart', a, b, true); tileItem('crystal', a, b, true); } else tileItem(mrand.pick(['heart', 'crystal']), a, b, true); tileItem('w:' + mrand.pick(WPICKS), a, b, true);
-    if (canStone() && e.tier < 4) placeStone(e.x, e.y); if (G.stage) { G.stageGold += 15; if (mrand.chance(.1)) G.stageFind = (G.stageFind || 0) + 1; }
+    tileItem(scarce('power'), a, b, true); tileItem('gem', a, b, true); tileItem('gold', a, b, true); if (G.stage) { tileItem('heart', a, b, true); tileItem('crystal', a, b, true); } else tileItem(mrand.pick(['heart', 'crystal']), a, b, true); tileItem('w:' + mrand.pick(WPICKS), a, b, true);
+    if (canStone() && e.tier < 4 && spare()) placeStone(e.x, e.y); if (G.stage) { G.stageGold += 15; if (mrand.chance(.1)) G.stageFind = (G.stageFind || 0) + 1; }
     if (e.mk && S.act === 1 && !S.free) { announce('THE MYSTIC KEY! TAKE IT!', 3); Seals.drop(e.x, e.y); }
     else if (S.act === 1) announce('NO KEY ON THIS ONE!  ' + S.down + ' OF ' + S.need, 2.2);
   },

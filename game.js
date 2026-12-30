@@ -83,12 +83,25 @@ function spawnItem(type, x, y, extra) { if (G.rush) type = Vaults.mint(type); if
 const canRefill = () => G.players.some(p => { const e = p.alive && p.weapons[1] && EQUIP[p.weapons[1]]; return e && e.ammo && p.uses < e.uses * 2; });
 // runes lying about: in the whole arena, or near this spot in an adventure
 const looseRunes = (x, y) => G.items.filter(i => i.type === 'power' && (!G.adv || Math.abs(i.x / TS - x) + Math.abs(i.y / TS - y) < 24)).length;
+// ---------- scarcity: how much of the maze's power is left in it ----------
+// G.lean is the share of Mystic Stones, Power Runes and power-ups that appear: LEAN.arcade, or the quest difficulty's own. 1 is the old plenty
+const LEAN = { arcade: .75, thin: { power: 1, haste: 1, frenzy: 1, magnet: 1, shieldrune: 1, divine: 1, boots: 1 } };
+const lean = () => G.lean === undefined ? 1 : G.lean;
+const spare = () => lean() >= 1 || mrand.next() < G.lean;   // one more piece of power may appear
+const scarce = t => LEAN.thin[t] && !spare() ? 'gold' : t;
+const stoneRoom = () => 4 + Math.round(4 * lean());
+// once the maze is laid out: take away what it can spare. The runes by the starting corners are the last to go
+function thinPower() {
+  if (lean() >= 1) return;
+  for (const t of Object.keys(LEAN.thin).concat('stone')) { const all = G.items.filter(i => i.type === t), keep = t === 'stone' ? Math.floor(all.length * G.lean + .01) : Math.ceil(all.length * G.lean - .01);
+    if (keep < all.length) { const gone = new Set(all.slice(keep)); G.items = G.items.filter(i => !gone.has(i)); } }
+}
 function tileItem(type, tx_, ty_, jitter) { if (type === 'power' && G.runes && looseRunes(tx_, ty_) >= CFG.power.loose) type = 'crystal'; return spawnItem(type, tx_ * TS + 8 + (jitter ? (mrand.next() - .5) * 6 : 0), ty_ * TS + 8 + (jitter ? (mrand.next() - .5) * 6 : 0)); }
 const WPICKS = ['sword', 'axe', 'bow', 'crossbow', 'lightning', 'fire', 'ice', 'orb', 'dagger'];
 function lootDrop(x, y, big) {
   const r = mrand.next(), tx_ = Math.floor(x / TS), ty_ = Math.floor(y / TS);
-  if (big) { tileItem(mrand.pick(['gem', 'heart', 'arrows', 'crystal', 'boots', 'power', 'haste', 'frenzy', 'magnet']), tx_, ty_); return; }
-  if (r < .45) tileItem('gold', tx_, ty_); else if (r < .6) tileItem(G.runes && r < .55 ? 'power' : 'arrows', tx_, ty_); else if (r < .72) tileItem('heart', tx_, ty_); else if (r < .82) tileItem('crystal', tx_, ty_); else if (r < .9) tileItem('gem', tx_, ty_);
+  if (big) { tileItem(scarce(mrand.pick(['gem', 'heart', 'arrows', 'crystal', 'boots', 'power', 'haste', 'frenzy', 'magnet'])), tx_, ty_); return; }
+  if (r < .45) tileItem('gold', tx_, ty_); else if (r < .6) tileItem(G.runes && r < .55 ? scarce('power') : 'arrows', tx_, ty_); else if (r < .72) tileItem('heart', tx_, ty_); else if (r < .82) tileItem('crystal', tx_, ty_); else if (r < .9) tileItem('gem', tx_, ty_);
 }
 function breakTile(x, y, own) {
   const t = tileAt(x, y);
@@ -96,7 +109,7 @@ function breakTile(x, y, own) {
     setTile(x, y, T.FLOOR); sfx(t === T.CRACK ? 'wall_break' : 'crate');
     G.fx.push({ k: 'dust', x: x * TS + 8, y: y * TS + 8, t: .35 });
     if (t === T.BARREL) { blast(x, y, 1, 2, own, true); }
-    else if (t === T.CRATE) { if (own && own.rg) Rare.crate(own); if (canStone() && mrand.chance(CFG.stones.crate)) placeStone(x * TS + 8, y * TS + 8); else if (mrand.chance(.38)) lootDrop(x * TS + 8, y * TS + 8); if (G.brk) Breakout.chance(x * TS + 8, y * TS + 8, BRK.crate); if (G.rush) Vaults.source(() => false, x * TS + 8, y * TS + 8, RUSH.keyCrate); if (G.jail) Jail.chance(x * TS + 8, y * TS + 8, JAIL.keyCrate); if (G.hunt) Hunter.spill(x * TS + 8, y * TS + 8, HUNT.crate); }
+    else if (t === T.CRATE) { if (own && own.rg) Rare.crate(own); if (canStone() && mrand.chance(CFG.stones.crate * lean())) placeStone(x * TS + 8, y * TS + 8); else if (mrand.chance(.38)) lootDrop(x * TS + 8, y * TS + 8); if (G.brk) Breakout.chance(x * TS + 8, y * TS + 8, BRK.crate); if (G.rush) Vaults.source(() => false, x * TS + 8, y * TS + 8, RUSH.keyCrate); if (G.jail) Jail.chance(x * TS + 8, y * TS + 8, JAIL.keyCrate); if (G.hunt) Hunter.spill(x * TS + 8, y * TS + 8, HUNT.crate); }
     return true;
   }
   return false;
@@ -164,7 +177,7 @@ function killPlayer(p, owner, kind) {
 }
 // falling costs the larger half of your power; from rank 2 on, one rune lies where you fell for anyone to take
 function losePower(p) {
-  const r = powerOf(p); p.power = r >> 1; if (r < 2 || looseRunes(tx(p), ty(p)) >= CFG.power.loose) return;
+  const r = powerOf(p); p.power = r >> 1; if (r < 2 || looseRunes(tx(p), ty(p)) >= CFG.power.loose || !spare()) return;
   const safe = (x, y) => !solidT(x, y) && tileAt(x, y) !== T.PIT && !G.W.traps.some(t => t.x === x && t.y === y) && !(G.haz[idx(x, y)] >= 1);
   let spot = null; for (const [x, y] of [[tx(p), ty(p)], [Math.floor(p.safeX / TS), Math.floor(p.safeY / TS)]]) if (!spot) { if (safe(x, y)) spot = [x, y]; else if (!solidT(x, y)) { const R = bfs(x, y, (a, b) => !solidT(a, b), 8); let bd = 99; for (let b = Math.max(1, y - 8); b < Math.min(MH - 1, y + 9); b++) for (let a = Math.max(1, x - 8); a < Math.min(MW - 1, x + 9); a++) { const d = R.dist[idx(a, b)]; if (d >= 0 && d < bd && safe(a, b)) { bd = d; spot = [a, b]; } } } }
   if (!spot) return; tileItem('power', spot[0], spot[1]).lockT = .4; floatText(p.x, p.y - 22, 'POWER RUNE DROPPED', 2);
@@ -172,19 +185,19 @@ function losePower(p) {
 // arrows nobody wants turn into runes; every 20 seconds the maze grows back towards four runes within reach
 function updateRunes(dt) {
   const W = CFG.power;
-  for (const it of G.items) if (it.type === 'arrows') { if (!it.due) it.due = G.time + W.arrowT; if (G.time >= it.due && looseRunes(it.x / TS, it.y / TS) < W.loose) { it.type = 'power'; G.fx.push({ k: 'ring', x: it.x, y: it.y, t: .35 }); } }
+  for (const it of G.items) if (it.type === 'arrows') { if (!it.due) it.due = G.time + W.arrowT / lean(); if (G.time >= it.due && looseRunes(it.x / TS, it.y / TS) < W.loose) { it.type = 'power'; G.fx.push({ k: 'ring', x: it.x, y: it.y, t: .35 }); } }
   if (G.lab || G.bossFight || G.frenzy) return;
-  G.runeT = (G.runeT === undefined ? W.checkT : G.runeT) - dt; if (G.runeT > 0) return; G.runeT = W.checkT;
+  G.runeT = (G.runeT === undefined ? W.checkT / lean() : G.runeT) - dt; if (G.runeT > 0) return; G.runeT = W.checkT / lean();
   const here = G.players.filter(p => p.alive && !p.escaped && !p.out); if (!here.some(p => powerOf(p) < W.max)) return;
   const reach = here.filter(p => !G.adv || p.team === 0).map(p => bfs(tx(p), ty(p), (x, y) => !solidT(x, y) && tileAt(x, y) !== T.PIT, G.adv ? 22 : 200).dist), can = (x, y) => reach.some(d => d[idx(x, y)] >= 0);
-  const have = G.items.filter(i => i.type === 'power' && can(Math.floor(i.x / TS), Math.floor(i.y / TS))).length; let n = Math.min(W.wave, W.want - have, W.loose - looseRunes(tx(here[0]), ty(here[0]))); if (n <= 0) return;
+  const have = G.items.filter(i => i.type === 'power' && can(Math.floor(i.x / TS), Math.floor(i.y / TS))).length; let n = Math.min(W.wave, Math.round(W.want * lean()) - have, W.loose - looseRunes(tx(here[0]), ty(here[0]))); if (n <= 0) return;
   const taken = new Set(G.items.map(i => idx(Math.floor(i.x / TS), Math.floor(i.y / TS))));
   const pool = dropPool(false).filter(([x, y]) => can(x, y) && !taken.has(idx(x, y)) && !(G.haz[idx(x, y)] > 0) && G.players.every(p => !p.alive || Math.abs(tx(p) - x) + Math.abs(ty(p) - y) > 5) && !G.W.spawners.some(s => Math.abs(s.x - x) + Math.abs(s.y - y) < 3) && !G.fields.some(f => f.tiles.some(t => t[0] === x && t[1] === y)));
   for (; n > 0 && pool.length; n--) { const [x, y] = pool.splice(mrand.int(0, pool.length - 1), 1)[0]; tileItem('power', x, y); G.fx.push({ k: 'ring', x: x * TS + 8, y: y * TS + 8, t: .35 }); }
 }
 // back from a fall with little power: a rune waits a few steps away, unless one already does. It is taken from the next wave, so dying never adds runes to the maze
 function homeRune(p) {
-  if (!G.runes || G.adv || G.lab || G.bossFight || G.frenzy || powerOf(p) > 1 || looseRunes(tx(p), ty(p)) >= CFG.power.loose) return;
+  if (!G.runes || G.adv || G.lab || G.bossFight || G.frenzy || powerOf(p) > 1 || looseRunes(tx(p), ty(p)) >= CFG.power.loose || !spare()) return;
   const [lo, hi] = CFG.power.home, D = bfs(tx(p), ty(p), (x, y) => !solidT(x, y) && tileAt(x, y) !== T.PIT, 14).dist, at = i => D[idx(Math.floor(i.x / TS), Math.floor(i.y / TS))];
   if (G.items.some(i => i.type === 'power' && at(i) >= 0 && at(i) <= hi)) return;
   const busy = new Set(G.items.map(i => idx(Math.floor(i.x / TS), Math.floor(i.y / TS))).concat(G.W.traps.map(t => idx(t.x, t.y)), G.W.chests.map(c => idx(c.x, c.y)))), spots = [];
@@ -261,8 +274,8 @@ function openChest(p, c) {
   if (p.rg) Rare.chest(p);
   c.state = 2; addScore(p, G.royale ? 25 : 250, !G.rush); p.stats.chests++; sfx('chest'); G.haul += 4; if (G.rush) Vaults.chest(p, c); Hour.chest(c); if (G.jail) Jail.chance(c.x * TS + 8, c.y * TS + 8, JAIL.keyChest); if (G.brk) Breakout.chance(c.x * TS + 8, c.y * TS + 8, BRK.chest); if (G.hunt) Hunter.spill(c.x * TS + 8, c.y * TS + 8, HUNT.chest); if (Royale.opened(c)) return;
   const cx = c.x, cy = c.y; if (c.kind !== 'royal' && c.kind !== 'secret' && typeof MysticArms !== 'undefined') MysticArms.chance(cx * TS + 8, cy * TS + 8);
-  if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest))) tileItem('stone', cx, cy, true);
-  const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(type, cx, cy, true); };
+  if (canStone() && (c.kind === 'secret' || mrand.chance(CFG.stones.chest * lean()))) tileItem('stone', cx, cy, true);
+  const put = (type, n) => { for (let i = 0; i < (n || 1); i++) tileItem(scarce(type), cx, cy, true); };
   if (c.kind === 'royal') { put('w:' + mrand.pick(['lightning', 'orb', 'crossbow', 'fire']), 1); put('power'); put(G.runes ? 'crystal' : 'range'); put('gem', 2); put('heart'); }
   else if (c.kind === 'secret') { put('gem', 3); put('w:' + relicPick(mrand.pick(WPICKS))); put('gold', 2); }
   else {
@@ -541,11 +554,11 @@ function dropPool(near) {
 function dropContent(kind) {
   const pick = a => mrand.pick(a);
   switch (kind) {
-    case 'supply': return [pick(['arrows', 'heart', 'crystal']), pick(['arrows', 'heart', 'crystal'])].map(t => t === 'arrows' && G.runes && !canRefill() ? 'power' : t);
+    case 'supply': return [pick(['arrows', 'heart', 'crystal']), pick(['arrows', 'heart', 'crystal'])].map(t => t === 'arrows' && G.runes && !canRefill() ? scarce('power') : t);
     case 'weapon': return ['w:' + pick(WPICKS)];
     case 'treasure': { const r = ['gold', 'gold', 'gem', 'gem']; if (mrand.chance(.2)) r.push('relic'); return r; }
-    case 'armor': return ['shieldrune', 'shieldrune'];
-    case 'legendary': return ['w:' + pick(['lightning', 'orb', 'crossbow']), 'power', G.runes ? 'crystal' : 'range'];
+    case 'armor': return ['shieldrune', scarce('shieldrune')];
+    case 'legendary': return ['w:' + pick(['lightning', 'orb', 'crossbow']), scarce('power'), G.runes ? 'crystal' : 'range'];
     case 'stone': return ['stone'];
     case 'key': return ['key:gold'];
     case 'mystic': return ['key:mystic'];
@@ -597,7 +610,7 @@ function updateDirector(dt) {
   while (G.sched.length && G.time >= G.sched[0][0]) directorEvent(G.sched.shift());
   if (G.burn > 0) { G.burn -= dt; G.burnT -= dt; if (G.burnT <= 0) { G.burnT = 1.6; const pl = dropPool(false); if (pl.length) { const [x, y] = mrand.pick(pl); G.fires.push({ tx: x, ty: y, t: 3, delay: 1.0, own: null }); } if (G.burn <= 0) for (const t of G.W.traps) t.hot = false; } }
   G.extraDropT -= dt; if (G.extraDropT <= 0 && G.time > 15) { G.extraDropT = 26 + mrand.next() * 16; addDrop(mrand.pick(['supply', 'treasure', 'weapon', 'supply', 'mystery']), false); }
-  G.stoneT -= dt; if (G.stoneT <= 0) { G.stoneT = CFG.stones.dropMin + mrand.next() * (CFG.stones.dropMax - CFG.stones.dropMin); if (canStone()) { addDrop('stone', mrand.chance(.5)); announce('MYSTIC STONE INCOMING!', 2.2); sfx('stone_fall'); } }
+  G.stoneT -= dt; if (G.stoneT <= 0) { G.stoneT = (CFG.stones.dropMin + mrand.next() * (CFG.stones.dropMax - CFG.stones.dropMin)) / lean(); if (canStone()) { addDrop('stone', mrand.chance(.5)); announce('MYSTIC STONE INCOMING!', 2.2); sfx('stone_fall'); } }
   // keep a minimum population
   G.popT -= dt; if (G.popT <= 0) { G.popT = 6; if ((G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams ? ROYALE.war.few : 5)) { const s = G.W.spawners.filter(s => !s.sealed && s.state === 'dormant'); if (s.length) mrand.pick(s).t = 0; } }
 }
@@ -791,6 +804,8 @@ function newGame(o) {
   if (typeof Surprise !== 'undefined') Surprise.setup();
   if (typeof Secrets !== 'undefined') Secrets.setup(o.stage);
   if (typeof Echoes !== 'undefined') Echoes.setup(o.stage);
+  // the trial of awakening is about the stones, so it keeps them all; labs and adventures are as they were
+  G.lean = o.lab || o.adv || o.stage && o.stage.type === 'awaken' ? 1 : G.ease ? G.ease.lean : LEAN.arcade; thinPower();
   unstick();
   if (typeof Smart !== 'undefined') Smart.start();
   return G;

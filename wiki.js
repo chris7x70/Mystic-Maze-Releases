@@ -96,7 +96,8 @@
   chapter('combat', 'Combat and Power', 'Runes, awakening, blocking and charges', () => [
     h2('Power Runes'),
     table(['Rank', 'Name', 'vs monsters', 'vs warriors'], CFG.power.names.map((n, r) => [r, nice(n), '+' + r * CFG.power.mon + '%', '+' + r * CFG.power.pvp + '%'])),
-    '<p>Runes also give arrows and beams more reach, widen shots and draw the weapon larger. Ranks 3 and 5 add something new for each warrior. You lose them when you fall.</p>',
+    '<p>Runes also give arrows and beams more reach, widen shots and draw the weapon larger. Ranks 3 and 5 add something new for each warrior. Falling costs you the larger half of your ranks.</p>',
+    '<p>Runes, Mystic Stones and power-ups are rare on purpose, and rarer on the harder quest levels, so full power is something to earn.</p>',
     tip('A warrior at rank 5 glows for all to see. They are the one to beat, and beating them takes their power away. If that warrior is you, fight from behind your guard.'),
     h2('Awakening'),
     '<p>Collect ' + CFG.stones.need + ' Mystic Stones to awaken for ' + CFG.awaken.time + ' seconds: faster, stronger moves, cheaper guard and one Ultimate. Rivals and monsters run from you.</p>',
@@ -211,7 +212,7 @@
     return [
       '<p>Lead a Fellowship of three warriors through six trials: each signature mode once, with Dungeon Siege last. Win it and a harder expedition opens.</p>',
       tip('Start on Easy. You can change the difficulty on the Mystic Keep at any time and it applies from the next trial. The rewards are the same on all three.'),
-      h2('Difficulty'), table(['', 'Easy', 'Medium', 'Hard'], [['Rival health', q => pct(q.rival.hp)], ['Rival damage', q => pct(q.rival.dmg)], ['Monsters', q => pct(q.foes)], ['Harm to you', q => pct(q.harm)], ['Final boss health', q => pct(q.lord)]].map(([n, f]) => [n, ...QUESTLEVELS.map(f)])),
+      h2('Difficulty'), table(['', 'Easy', 'Medium', 'Hard'], [['Rival health', q => pct(q.rival.hp)], ['Rival damage', q => pct(q.rival.dmg)], ['Monsters', q => pct(q.foes)], ['Harm to you', q => pct(q.harm)], ['Stones and power-ups', q => pct(q.lean)], ['Final boss health', q => pct(q.lord)]].map(([n, f]) => [n, ...QUESTLEVELS.map(f)])),
       h2('Championship'), '<p>A second kind of expedition: four Fellowships, six trials, points by place (' + CHAMP.points.join(' / ') + ') and a finale worth ' + CHAMP.finale.join(' / ') + '. Rest your champions: a warrior who sits out returns healthier.</p>',
       h2('Levels'), '<p>Experience comes from monsters and stages. Each level gives ' + QCFG.spPerLevel + ' skill point, with an extra one every ' + QCFG.spBonusEvery + 'th level. A heart is added every ' + QCFG.hpStepEvery + ' levels. Level ' + QCFG.maxLevel + ' is the top.</p>',
       fold('Every level up, 1 to ' + QCFG.maxLevel, table(['Level', 'XP to next', 'XP so far', 'Hearts', 'Points'], rows.map(r => [r[0], r[1], r[2], r[3] / 2, r[4]]))),

@@ -491,7 +491,7 @@ function stonesInPlay() {
   for (const p of G.players) n += p.stones;
   return n;
 }
-const canStone = () => stonesInPlay() < CFG.stones.max;
+const canStone = () => stonesInPlay() < Math.min(CFG.stones.max, stoneRoom());
 function stoneTile(x, y) { // a safe tile a warrior can actually walk to from where the stone came loose
   const pass = (a, b) => !solidT(a, b) && tileAt(a, b) !== T.PIT;
   const R = bfs(x, y, pass, 5), near = [], far = [];

@@ -191,7 +191,7 @@ function killEnemy(e, owner) {
     else if (B.loot === 'mana') tileItem('crystal', tX, tY); else if (B.loot === 'crystal') { tileItem('gem', tX, tY, true); tileItem('crystal', tX, tY, true); }
     else lootDrop(e.x, e.y, e.tier >= 4);
   }
-  if (e.tier >= 4) { lootDrop(e.x, e.y, true); if ((e.elite || e.guardian) && canStone()) placeStone(e.x, e.y); }
+  if (e.tier >= 4) { lootDrop(e.x, e.y, true); if ((e.elite || e.guardian) && canStone() && spare()) placeStone(e.x, e.y); }
   if (e.guardian && !e.boss) { if (!G.seals) announce(G.siege ? 'A GUARDIAN HAS FALLEN!' : 'THE GUARDIAN HAS FALLEN!', 2.5); G.budget = Math.max(36, G.budget - TIERTHREAT[e.tier]); }
 }
 

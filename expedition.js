@@ -35,9 +35,9 @@ const RANKS = ['ADVENTURER', 'VETERAN', 'CHAMPION', 'HEROIC', 'LEGENDARY', 'MYTH
 // how hard the Quest is. HARD is the game as it was tuned before there was a choice. rival: health, damage and wits taken from theirs;
 // foes: monsters' health and numbers; lord: the boss's health; harm: what monsters and traps do to your side
 const QUESTLEVELS = [
-  { n: 'EASY', say: 'FOR NEWCOMERS', rival: { hp: .7, dmg: .6, wits: .3 }, foes: .75, harm: .6, lord: .45 },
-  { n: 'MEDIUM', say: 'A FAIR FIGHT', rival: { hp: .85, dmg: .8, wits: .15 }, foes: .9, harm: .8, lord: .8 },
-  { n: 'HARD', say: 'NO MERCY', rival: { hp: 1, dmg: 1, wits: 0 }, foes: 1, harm: 1, lord: 1 }
+  { n: 'EASY', say: 'FOR NEWCOMERS', rival: { hp: .7, dmg: .6, wits: .3 }, foes: .75, harm: .6, lord: .45, lean: .75 },
+  { n: 'MEDIUM', say: 'A FAIR FIGHT', rival: { hp: .85, dmg: .8, wits: .15 }, foes: .9, harm: .8, lord: .8, lean: .65 },
+  { n: 'HARD', say: 'NO MERCY', rival: { hp: 1, dmg: 1, wits: 0 }, foes: 1, harm: 1, lord: 1, lean: .55 }
 ];
 const questLevel = F => QUESTLEVELS[F && QUESTLEVELS[F.diff] ? F.diff : 0];
 const WARBAND = { hp: [.88, .04, 1.25, .05], dmg: [.88, .035, 1.3, .06], skill: [.6, .05], old: .02 };

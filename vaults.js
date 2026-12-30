@@ -226,7 +226,7 @@ const Vaults = {
   },
   loot(p, i) {
     const R = G.rush, v = R.vaults[i], K = RUSH.tiers[v.tier], own = Math.round(K.chest * RUSH.share); v.looted = true; v.at = G.time; R.best = Math.max(R.best, v.tier); G.vaultPlan.ledger.vault += own; Vaults.gain(p, own); Vaults.scatter(i, K.chest - own); addScore(p, 250, true); p.stats.chests++; sfx('chest');
-    const s = [v.cx + (v.side === 1 ? 1 : v.side === 3 ? -1 : 0), v.cy + (v.side === 2 ? 1 : v.side === 0 ? -1 : 0)]; for (let k = 0; k < K.runes; k++) tileItem('power', s[0], s[1], true); for (let k = 0; k < K.stones; k++) if (canStone()) placeStone(s[0] * TS + 8, s[1] * TS + 8);
+    const s = [v.cx + (v.side === 1 ? 1 : v.side === 3 ? -1 : 0), v.cy + (v.side === 2 ? 1 : v.side === 0 ? -1 : 0)]; for (let k = 0; k < Math.max(1, Math.round(K.runes * lean())); k++) tileItem('power', s[0], s[1], true); for (let k = 0; k < K.stones; k++) if (canStone()) placeStone(s[0] * TS + 8, s[1] * TS + 8);
     if (v.tier === 2) { R.jackpot = p.id; p.favor = RUSH.favor; announce('LEGENDARY JACKPOT!  ' + PNAME(p) + ' WEARS THE CROWN', 3); sfx('win'); G.shake = .3; } else announce(PNAME(p) + ' OPENED THE ' + K.name + ' CHEST!', 2);
   },
 

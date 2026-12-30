@@ -88,7 +88,7 @@ const Siege = {
     if (!e.grade) { if (owner && owner.isPlayer && !e.summoned) owner.ms += pay.foe; return; }
     const S = G.siege, g = e.grade > 1, left = Siege.left().length; S.down++; share(e, g ? pay.gate : pay.portal, () => 1, owner); G.shake = .4; sfx('boom'); sfx('collapse'); G.fx.push({ k: 'boom', x: e.x, y: e.y, t: .3 }, { k: 'ring', x: e.x, y: e.y, t: .5 });
     Hour.give(e.x, e.y, g ? 30 : 20, true); for (const t of g ? ['heart', 'heart', 'crystal', 'crystal', G.runes ? 'power' : 'range', 'power'] : ['heart', 'crystal', 'crystal', 'power']) tileItem(t, tx(e), ty(e), true);
-    if (mrand.chance(g ? 1 : .5)) tileItem('w:' + mrand.pick(['sword', 'axe', 'bow', 'crossbow', 'lightning', 'fire']), tx(e), ty(e), true); if (canStone() && mrand.chance(g ? 1 : .4)) placeStone(e.x, e.y);
+    if (mrand.chance(g ? 1 : .5)) tileItem('w:' + mrand.pick(['sword', 'axe', 'bow', 'crossbow', 'lightning', 'fire']), tx(e), ty(e), true); if (canStone() && mrand.chance((g ? 1 : .4) * lean())) placeStone(e.x, e.y);
     if (left) announce(g ? 'ONE GATE LEFT!' : left === 1 ? 'ONE PORTAL LEFT!' : 'A PORTAL FALLS!', 2);
   },
 
