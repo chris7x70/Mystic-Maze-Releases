@@ -41,7 +41,7 @@ const Champ = {
     const p = Expedition.hero, F = p.fw, R = F.run, C = R.champ, avg = Fellow.party(p).reduce((a, cls) => a + Fellow.maxhp(p, cls), 0) / 3;
     G.champ = { who: [C.pick, ...c.foes], done: false, hue: [TeamHue.mine(F), ...C.rivals.map(r => r.hue)] }; G.me = 0; G.myHue = TeamHue.mine(F);
     Expedition.outfit(p, G.players[0], C.pick); G.players[0].ours = true;
-    G.ease = questLevel(F); G.hpMul = (G.hpMul || 1) * G.ease.foes; for (const e of G.enemies) e.hp = e.maxhp = Math.max(1, Math.round(e.maxhp * G.ease.foes));
+    G.ease = questLevel(F); G.hpMul = (G.hpMul || 1) * G.ease.foes; G.spdMul = G.spdMul || 1; for (const e of G.enemies) e.hp = e.maxhp = Math.max(1, Math.round(e.maxhp * G.ease.foes));
     C.rivals.forEach((r, i) => { const q = G.players[i + 1], m = r.who[c.foes[i]]; Expedition.arm(q, avg, R.stage, F.exp, ((F.rivals || {})[r.key || r.id] || {}).met); q.hp = Math.max(1, Math.round(q.maxhp * m.hp)); q.band = r.name; });
     // on a road's first trial an old rival is named (in the battles of Fellowships the maze does that itself)
     if (!R.stage && !G.teams) { const old = C.rivals.map(r => ({ r, h: (F.rivals || {})[r.key || r.id] })).filter(q => q.h && q.h.met).sort((a, b) => b.h.behind - a.h.behind)[0]; if (old) announce(old.r.name + ' RETURNS!', 2.6); }

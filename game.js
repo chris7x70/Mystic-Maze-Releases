@@ -791,7 +791,16 @@ function newGame(o) {
   if (typeof Surprise !== 'undefined') Surprise.setup();
   if (typeof Secrets !== 'undefined') Secrets.setup(o.stage);
   if (typeof Echoes !== 'undefined') Echoes.setup(o.stage);
+  unstick();
   return G;
+}
+// pillars, cells and the like are built after the monsters are placed: nobody starts a match shut inside one
+function unstick() {
+  for (const e of G.enemies) {
+    if (e.portal || e.altar || e.rare || !solidT(Math.floor(e.x / TS), Math.floor(e.y / TS))) continue;
+    const w = nearestOpen(Math.floor(e.x / TS), Math.floor(e.y / TS)); if (!w) continue;
+    e.ttx = w[0]; e.tty = w[1]; e.x = w[0] * TS + 8; e.y = w[1] * TS + 8; e.home = { x: w[0], y: w[1] };
+  }
 }
 function computeFields() {
   // more than four warriors take turns, so that no single step has to look at everybody

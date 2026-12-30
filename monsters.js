@@ -86,7 +86,7 @@ function spawnEnemy(id, x, y, elite) {
     tier: Math.min(5, B.tier + (elite ? 1 : 0)), elite: !!elite, st: B.idle === 'ambush' ? 'dormant' : 'move', stT: 0, stun: 0, frz: 0, flash: 0, hc: {}, f: 0, ft: 0, dir: 2, cdA: 1 + Math.random(), cdC: 0, aware: false, loot: [],
     noHurt: 0, shT: 2 + Math.random() * 3, shield: 0, fleeT: 0, fled: 0, phasing: false, phT: 2 + Math.random() * 4, pauseT: 0, drained: 0, tele: null, dashSteps: 0, dashHit: false, guardian: false
   };
-  if (G.hpMul) { e.hp = e.maxhp = Math.round(e.maxhp * G.hpMul); e.spd *= G.spdMul; }
+  if (G.hpMul) { e.hp = e.maxhp = Math.round(e.maxhp * G.hpMul); e.spd *= G.spdMul || 1; }
   G.enemies.push(e); G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .3 }); return e;
 }
 function worldPop() { return WPOP[G.worldIdx] || WPOP[0]; }
