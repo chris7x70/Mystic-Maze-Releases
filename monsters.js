@@ -148,27 +148,27 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   if (e.shield > 0) { sfx('block'); G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .15 }); return false; }
   if ((kind === 'fire') && B.fireImm) return false;
   if (kind === 'fire' && B.fireWeak) dmg += 24;
-  if (B.dormantRes && asleep) dmg = Math.max(0, dmg - 12);   // stone still: the blow that wakes it lands softer
+  if (B.dormantRes && asleep && !(e.lv < 2)) dmg = Math.max(0, dmg - 12);   // stone still: the blow that wakes it lands softer
   if ((kind === 'arrow' || kind === 'bolt') && B.projRes) dmg = Math.max(0, dmg - 8);
   if (kind === 'heavy' && B.heavyWeak) dmg += 12;
   if (B.armor && e.st !== 'recover') dmg = Math.max(6, dmg - 8);
   if (B.frontArmor && sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) > 0) dmg = Math.max(0, dmg - 8);
   const oc = owner && owner.isPlayer ? owner.cl : null;
   if (oc && oc.undead && UNDEAD[e.id] && !(opt && opt.cap)) dmg = Math.round(dmg * 1.25);
-  if (e.lv) dmg = Smart.soak(e, dmg, sx, sy, kind);
+  if (e.lv) dmg = Smart.soak(e, dmg, sx, sy, kind, owner);
   if (dmg <= 0) { sfx('block'); return false; } if (e.my !== undefined) dmg = Hunter.soften(e, dmg);
-  if (stunT) e.stun = Math.max(e.stun, stunT);
+  if (stunT && !(e.lv && Smart.sturdy(e))) e.stun = Math.max(e.stun, stunT);
   if (opt && opt.hard !== undefined) dmg = Math.min(dmg, opt.hard);   // a Mystic Weapon: no weakness or bonus carries it past its limit
   if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (typeof BossLoot !== 'undefined') BossLoot.hit(e, owner, got); if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }
   G.fx.push({ k: 'hit', x: e.x, y: e.y, t: .18 }); if (dmg >= 24 || e.hp <= dmg) { G.stop = e.hp <= dmg ? .06 : .035; }
   e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx(kind === 'heavy' ? 'hammer' : kind === 'melee' && owner && owner.isPlayer ? 'sword_hit' : 'hit');
   if (freeze && !B.freezeImm && !B.slowImm) e.frz = Math.max(e.frz, freeze);
-  if (B.fleeHurt && !e.fled && e.hp <= e.maxhp / 2 && e.hp > 0) { e.fled = 1; e.fleeT = 3; }
-  if (e.hp <= 0) killEnemy(e, owner); else if (e.my !== undefined) Hunter.struck(e, owner); else if (e.lv) Smart.struck(e);
+  if (B.fleeHurt && !(e.lv < 2) && !e.fled && e.hp <= e.maxhp / 2 && e.hp > 0) { e.fled = 1; e.fleeT = 3; }
+  if (e.hp <= 0) { if (!(e.lv && Smart.rises(e, kind, owner))) killEnemy(e, owner); } else if (e.my !== undefined) Hunter.struck(e, owner); else if (e.lv) Smart.struck(e, sx, sy);
   return true;
 }
 function killEnemy(e, owner) {
-  const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1);
+  const i = G.enemies.indexOf(e); if (i < 0) return; G.enemies.splice(i, 1); if (e.lv) Smart.dying(e);
   if (G.quest && owner && owner.isPlayer && owner.id === 0) QuestSession.onKill(e);
   if (e.rare) return Rare.fallen(e, owner);
   if (owner && owner.rg) Rare.wages(owner, e);
@@ -197,7 +197,7 @@ function killEnemy(e, owner) {
 
 // ---------- movement and behaviors ----------
 // trolls and Guardians walk straight through crates and barrels
-const smashes = e => e.b.smash || e.guardian;
+const smashes = e => e.b.smash && !(e.lv < 2) || e.guardian;
 function monsterCanEnter(e, x, y) {
   if (x < 0 || y < 0 || x >= MW || y >= MH) return false; const B = e.b, t = tileAt(x, y), interior = x > 0 && y > 0 && x < MW - 1 && y < MH - 1;
   if (SOLID[t]) {
@@ -214,7 +214,7 @@ function targetInfo(e) {
     const p = G.players[i]; if (!p || !p.alive || p.escaped || unseen(p) || p.hideT > 0) continue; const df = G.df[i]; let d = df ? df.dist[idx(x, y)] : -1;
     const man = Math.abs(tx(p) - x) + Math.abs(ty(p) - y);
     if (d < 0) { if (e.phasing || e.b.phase) d = man; else d = e.guardian ? 999 + man : 999; }   // a Guardian still goes for whoever is closest
-    if (!best || d < best.dist) best = { i, p, dist: d, man };
+    const rank = e.lv ? d - Smart.appeal(e, p, i) : d; if (!best || rank < best.rank) best = { i, p, dist: d, man, rank };
   }
   return best;
 }
@@ -244,7 +244,7 @@ function hitTiles(e, tiles, dmg) {
   for (const [a, b] of tiles) for (const p of G.players) if (p.alive && !p.escaped && tx(p) === a && ty(p) === b && !ours(p, e)) {
     if (maul(e, p, dmg)) {
       if (e.lv) Smart.bit(e, p);
-      if (B.poisonHit) p.poison = 3 * (1 - (p.res || 0)); if (B.slowHit) p.slow = 2.5 * (1 - (p.res || 0));
+      if (B.poisonHit) p.poison = Math.max(p.poison, 3 * (1 - (p.res || 0))); if (B.slowHit) p.slow = 2.5 * (1 - (p.res || 0));
       if (B.drain && !e.drained) { e.drained = 1; e.hp = Math.min(e.maxhp, e.hp + 12); floatText(e.x, e.y - 12, '+1', 2); }
       if (B.at === 'punch') { const nx = a + DX[e.dir], ny = b + DY[e.dir]; if (!solidT(nx, ny)) { p.x = nx * TS + 8; p.y = ny * TS + 8; } }
     }
@@ -252,14 +252,14 @@ function hitTiles(e, tiles, dmg) {
 }
 function resolveAttack(e) {
   const B = e.b, k = B.at, at = ATKT[k], warned = e.tele; e.tele = null; e.cdA = 1.2 + Math.random() * .8;
-  if (k === 'proj') { G.projs.push({ x: e.x, y: e.y, vx: DX[e.dir] * 105, vy: DY[e.dir] * 105, dmg: e.dmg, own: null, lord: e.lord, team: 'e', kind: B.pk === 'bolt' ? 'bolt' : B.pk === 'water' ? 'ice' : 'ball', rng: 9 * TS, brk: 0 }); sfx('shoot'); e.st = 'recover'; e.stT = at.r; return; }
+  if (k === 'proj') { G.projs.push({ x: e.x, y: e.y, vx: DX[e.dir] * 105, vy: DY[e.dir] * 105, dmg: e.dmg, own: null, lord: e.lord, team: 'e', kind: B.pk === 'bolt' ? 'bolt' : B.pk === 'water' ? 'ice' : 'ball', rng: 9 * TS, brk: 0 }); sfx('shoot'); e.st = 'recover'; e.stT = at.r; if (e.lv) Smart.after(e, warned); return; }
   if (k === 'lunge') { e.st = 'dash'; e.dashSteps = 2; e.dashSpd = e.spd * 2.6; e.dashHit = false; e.after = at.r; e.ttx = e.ttx; return; }
   if (k === 'charge') { e.st = 'dash'; e.dashSteps = 14; e.dashSpd = 96; e.dashHit = false; e.after = at.r; e.charge = true; sfx('rush'); return; }
-  if (k === 'breath') { const tiles = warned || areaFor(e, 'breath', e.dir); G.fx.push({ k: 'flame', tiles, t: .6 }); sfx('fire'); hitTiles(e, tiles, e.dmg); for (const [a, b] of tiles) if (tileAt(a, b) === T.CRATE) breakTile(a, b, null); e.st = 'recover'; e.stT = at.r; return; }
+  if (k === 'breath') { const tiles = warned || areaFor(e, 'breath', e.dir); G.fx.push({ k: 'flame', tiles, t: .6 }); sfx('fire'); hitTiles(e, tiles, e.dmg); for (const [a, b] of tiles) if (tileAt(a, b) === T.CRATE) breakTile(a, b, null); e.st = 'recover'; e.stT = at.r; if (e.lv) Smart.after(e, tiles); return; }
   if (k === 'slam') { G.shake = .25; sfx('slam'); }
   hitTiles(e, warned || areaFor(e, k, e.dir), e.dmg); sfx('swing');   // what was warned of is what is struck
   G.fx.push({ k: 'spark', x: e.x + DX[e.dir] * 12, y: e.y + DY[e.dir] * 12, t: .15 });
-  e.st = 'recover'; e.stT = at.r;
+  e.st = 'recover'; e.stT = at.r; if (e.lv) Smart.after(e, warned);
 }
 function updateEnemy(e, dt) {
   const B = e.b;
@@ -275,7 +275,7 @@ function updateEnemy(e, dt) {
   if (e.root > 0) e.root -= dt;
   e.noHurt += dt; if (B.regen && e.noHurt > 5 && e.hp < e.maxhp) { e.hp = Math.min(e.maxhp, e.hp + 12); e.noHurt = 3; }
   if (B.shieldCycle) { e.shT -= dt; if (e.shT <= 0) { e.shield = e.shield > 0 ? 0 : 2; e.shT = e.shield > 0 ? 2 : 4.5; } }
-  if (B.phase) { e.phT -= dt; if (e.phT <= 0 && !(e.phasing && solidT(e.ttx, e.tty))) { e.phasing = !e.phasing; e.phT = e.phasing ? 2.5 : 4; } }
+  if (B.phase && !(e.id === 'ghost' && e.lv < 2)) { e.phT -= dt; if (e.phT <= 0 && !(e.phasing && solidT(e.ttx, e.tty))) { e.phasing = !e.phasing; e.phT = e.phasing ? 2.5 : 4; } }
   if (e.phasing && !solidT(e.ttx, e.tty) && e.phT < 0) e.phasing = false;
   if (e.my !== undefined) return Hunter.live(e, dt);
   if (e.lv) Smart.tick(e, dt);
@@ -289,13 +289,13 @@ function updateEnemy(e, dt) {
   if (e.st === 'dormant') { const tg = targetInfo(e); if (tg && tg.dist <= (e.lv ? Smart.det(e) : B.det)) { e.st = 'move'; e.aware = true; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .2 }); sfx(voiceOf(e)); } return; }
   const dashing = e.st === 'dash';
   const cx = e.ttx * TS + 8, cy = e.tty * TS + 8, dx = cx - e.x, dy = cy - e.y, dist = Math.hypot(dx, dy), sp = (e.root > 0 ? 0 : (dashing ? e.dashSpd : e.spd * (e.fleeT > 0 ? 1.6 : 1) * (G.frenzy ? 1.1 : 1) * (e.lv ? Smart.pace(e) : 1)) * (e.chill > 0 ? .75 : 1)), step = sp * dt;
-  if (dist > step) { e.x += dx / dist * step; e.y += dy / dist * step; if (!dashing) e.dir = dirOf(dx, dy); if (dashing && !e.dashHit && G.royale) for (const o of G.enemies.slice()) if (Royale.feud(e, o) && Math.abs(o.x - e.x) < e.hw + o.hw && Math.abs(o.y - e.y) < e.hw + o.hw) { Royale.claw(e, o, e.dmg); e.dashHit = true; break; } if (dashing && !e.dashHit) for (const p of G.players) if (p.alive && !p.escaped && !ours(p, e) && Math.abs(p.x - e.x) < e.hw + 4 && Math.abs(p.y - e.y) < e.hw + 4) { if (maul(e, p, e.dmg)) { e.dashHit = true; if (e.lv) Smart.bit(e, p); if (B.poisonHit) p.poison = 3 * (1 - (p.res || 0)); } } }
+  if (dist > step) { e.x += dx / dist * step; e.y += dy / dist * step; if (!dashing) e.dir = dirOf(dx, dy); if (dashing && !e.dashHit && G.royale) for (const o of G.enemies.slice()) if (Royale.feud(e, o) && Math.abs(o.x - e.x) < e.hw + o.hw && Math.abs(o.y - e.y) < e.hw + o.hw) { Royale.claw(e, o, e.dmg); e.dashHit = true; break; } if (dashing && !e.dashHit) for (const p of G.players) if (p.alive && !p.escaped && !ours(p, e) && Math.abs(p.x - e.x) < e.hw + 4 && Math.abs(p.y - e.y) < e.hw + 4) { if (maul(e, p, e.dmg)) { e.dashHit = true; if (e.lv) Smart.bit(e, p); if (B.poisonHit) p.poison = Math.max(p.poison, 3 * (1 - (p.res || 0))); } } }
   else {
     e.x = cx; e.y = cy;
     if (dashing) {
       e.dashSteps--; const nx = e.ttx + DX[e.dir], ny = e.tty + DY[e.dir];
       if (e.dashSteps > 0 && monsterCanEnter(e, nx, ny)) { e.ttx = nx; e.tty = ny; }
-      else { if (e.charge && e.dashSteps > 0) { e.stun = 1.5; G.shake = .2; sfx('boom'); G.fx.push({ k: 'dust', x: e.x + DX[e.dir] * 8, y: e.y + DY[e.dir] * 8, t: .35 }); } e.charge = false; e.st = 'recover'; e.stT = e.after || .8; }
+      else { if (e.charge && e.lv) Smart.charged(e); if (e.charge && e.dashSteps > 0) { e.stun = 1.5; G.shake = .2; sfx('boom'); G.fx.push({ k: 'dust', x: e.x + DX[e.dir] * 8, y: e.y + DY[e.dir] * 8, t: .35 }); } e.charge = false; e.st = 'recover'; e.stT = e.after || .8; }
       return;
     }
     if (tileAt(e.ttx, e.tty) === T.PIT && stepOut(e)) return;
@@ -321,7 +321,7 @@ function chooseStep(e) {
   const B = e.b, x = e.ttx, y = e.tty, tg = targetInfo(e);
   if (tg) { const lim = e.aware ? (e.lv ? Smart.lose(e) : B.lose || B.det * 1.8) : e.lv ? Smart.det(e) : B.det; if (tg.dist <= lim && B.det > 0) { if (!e.aware && !(e.voT > G.time)) { e.voT = G.time + 8; sfx(voiceOf(e)); } e.aware = true; } else if (e.aware && tg.dist > (e.lv ? Math.max(Smart.lose(e), B.det * 2.2) : B.lose || B.det * 2.2)) e.aware = false; } else e.aware = false;
   if (tg && tg.sure || e.guardian && tg && !e.lurk) e.aware = true;
-  if (e.lv && e.aware && tg && Smart.act(e, tg)) return;
+  if (e.lv && (e.aware || e.id === 'blob') && tg && Smart.act(e, tg)) return;
   if (e.aware && tg && tryStartAttack(e, tg)) return;
   const opts = []; for (let d = 0; d < 4; d++) if (monsterCanEnter(e, x + DX[d], y + DY[d])) opts.push(d);
   if (!opts.length || e.lv && Smart.settle(e, opts)) return;
@@ -331,7 +331,7 @@ function chooseStep(e) {
   const cur = tg && tg.field ? tg.field : tg && e.guardian && !e.lurk ? bfs(tx(tg.p), ty(tg.p), (a, b) => monsterCanEnter(e, a, b)).dist : tg && tg.dist < 999 ? (G.df[tg.i] ? G.df[tg.i].dist : null) : null;
   const val = (d) => { const nx = x + DX[d], ny = y + DY[d]; if (e.phasing || B.phase && !cur) return Math.abs(tx(tg.p) - nx) + Math.abs(ty(tg.p) - ny); const v = cur ? cur[idx(nx, ny)] : -1; return v < 0 ? 999 : v; };
   const farFromHome = (d) => { const h = e.home; return Math.abs(x + DX[d] - h.x) + Math.abs(y + DY[d] - h.y); };
-  let d = -1;
+  let d = e.lv && mode !== 'flee' ? Smart.seek(e, tg) : -1; if (d >= 0 && opts.includes(d)) { e.dir = d; e.ttx = x + DX[d]; e.tty = y + DY[d]; return; } d = -1;
   const wander = () => { if (B.pauses && Math.random() < .3) { e.pauseT = .5 + Math.random() * .9; } const keep = opts.includes(e.dir) && Math.random() < (B.erratic ? 1 - B.erratic - .15 : .7); return keep ? e.dir : opts[Math.floor(Math.random() * opts.length)]; };
   const smashIf = (dd) => { const t = tileAt(x + DX[dd], y + DY[dd]); if (smashes(e) && (t === T.CRATE || t === T.BARREL)) breakTile(x + DX[dd], y + DY[dd], null); };
   switch (mode) {
@@ -347,7 +347,8 @@ function chooseStep(e) {
     case 'guard': { const R = B.R || 5; const inside = opts.filter(o => farFromHome(o) <= R); d = inside.length ? (inside.includes(e.dir) && Math.random() < .5 ? e.dir : inside[Math.floor(Math.random() * inside.length)]) : opts.reduce((a, b) => farFromHome(b) < farFromHome(a) ? b : a); break; }
     case 'flee': {
       let thr = tg && tg.dist <= 6; if (!thr) { d = wander(); break; }
-      d = opts.reduce((a, b) => { const va = val(a) >= 999 ? 50 : val(a), vb = val(b) >= 999 ? 50 : val(b); return vb > va ? b : a; }); break;
+      const cover = o => (val(o) >= 999 ? 50 : val(o)) + (e.id === 'gremlin' && e.lv >= 4 && x + DX[o] !== tx(tg.p) && y + DY[o] !== ty(tg.p) ? 1.5 : 0);
+      d = opts.reduce((a, b) => cover(b) > cover(a) ? b : a); break;
     }
     case 'ranged': {
       if (tg.dist <= (e.lv ? Smart.shy(e) : 3)) d = opts.reduce((a, b) => { const va = val(a) >= 999 ? 50 : val(a), vb = val(b) >= 999 ? 50 : val(b); return vb > va ? b : a; });
@@ -357,7 +358,7 @@ function chooseStep(e) {
     case 'charge': {
       const lineP = tg && (tx(tg.p) === x || ty(tg.p) === y) && lineClear(x, y, tx(tg.p), ty(tg.p)) && tg.man <= B.det;
       if (lineP) { const dir0 = dirTo(x, y, tx(tg.p), ty(tg.p)); if (e.cdA <= 0 && monsterCanEnter(e, x + DX[dir0], y + DY[dir0])) { e.dir = dir0; e.st = 'warn'; e.stT = ATKT.charge.w; e.tele = areaFor(e, 'charge', dir0); return; } }
-      if ((e.guardian || tg && tg.sure) && tg) { d = opts.reduce((a, b) => val(b) < val(a) ? b : a); break; }
+      if ((e.guardian || tg && tg.sure || e.lv >= 2 && e.aware) && tg) { d = opts.reduce((a, b) => val(b) < val(a) ? b : a); break; }
       const inside = opts.filter(o => farFromHome(o) <= (B.R || 6)); d = inside.length ? inside[Math.floor(Math.random() * inside.length)] : opts[0]; break;
     }
     case 'intercept': case 'chase': default: {

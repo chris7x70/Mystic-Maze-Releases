@@ -206,7 +206,7 @@ function respawn(p) {
     if (!near) for (const q of G.players) if (q !== p && q.team === 0 && q.alive && !q.escaped) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < nd) { nd = d; near = q; } }
     if (near) { p.x = near.x; p.y = near.y; G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); }
   }
-  const c = CLASSES[p.cls]; p.weapons = c.start.slice(); p.wi = 0; p.mana = 60; p.uses = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.armor = 0; p.bark = 0; p.stoneCd = 0; p.key = null; p.shieldE = p.shieldMax; p.safeX = p.x; p.safeY = p.y;
+  const c = CLASSES[p.cls]; p.weapons = c.start.slice(); p.wi = 0; p.mana = 60; p.uses = 0; p.hex = 0; p.vnm = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.root = 0; p.armor = 0; p.bark = 0; p.stoneCd = 0; p.key = null; p.shieldE = p.shieldMax; p.safeX = p.x; p.safeY = p.y;
   homeRune(p);
 }
 
@@ -235,7 +235,7 @@ function collect(p, it) {
   if (t === 'relic') { G.haul += 8; G.relics++; addScore(p, 750, true); announce(PNAME(p) + ' TOOK THE RELIC!', 2.5); sfx('chest'); return true; }
   if (t === 'stone') return takeStone(p, it);
   if (t === 'artifact') return Royale.take(p);
-  if (t === 'heart') { if (G.legend) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + Math.round(20 * (p.rg ? Rare.famine(p) : 1))); if (p.rg && typeof Echoes !== 'undefined') Echoes.heart(p); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
+  if (t === 'heart') { if (G.legend) return Legends.heart(p); if (p.hp >= p.maxhp) return false; p.hp = Math.min(p.maxhp, p.hp + Math.round(20 * (p.vnm > 0 ? .5 : 1) * (p.rg ? Rare.famine(p) : 1))); if (p.rg && typeof Echoes !== 'undefined') Echoes.heart(p); sfx('heart'); floatText(p.x, p.y - 14, '+HEART', 2); return true; }
   if (t === 'boots') { if (p.boots >= 3) { addScore(p, 20); return true; } p.boots++; sfx('pick'); floatText(p.x, p.y - 14, 'SPEED UP', 2); return true; }
   if (t === 'arrows') { const eq = p.weapons[1] && EQUIP[p.weapons[1]]; if (!eq || !eq.ammo || p.uses >= eq.uses * 2) return false; p.uses += 8; sfx('pick'); floatText(p.x, p.y - 14, '+ARROWS', 2); return true; }
   if (t === 'mcrystal') return !!G.hunt && Hunter.take(p);
@@ -323,7 +323,7 @@ function updatePlayer(p, dt) {
   p.inv = Math.max(0, p.inv - dt); p.cd = Math.max(0, p.cd - dt); p.atkT = Math.max(0, p.atkT - dt); p.flash = Math.max(0, p.flash - dt); if (p.powT > 0) p.powT = Math.max(0, p.powT - dt); if (p.rangeB && G.runes) migratePower(p);
   p.frenzy = Math.max(0, p.frenzy - dt); p.magnet = Math.max(0, p.magnet - dt); p.atkBuf = Math.max(0, p.atkBuf - dt); if (p.cl.slowDecay && p.slow > 0) p.slow = Math.max(0, p.slow - dt * p.cl.slowDecay);
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
-  p.mana = Math.min(100, p.mana + p.regen * dt);
+  if (p.vnm > 0) p.vnm -= dt; if (p.hex > 0) p.hex -= dt; else p.mana = Math.min(100, p.mana + p.regen * dt);   // a haunting or a curse stops mana coming back
   p.envCd = Math.max(0, p.envCd - dt); combatTimers(p, dt);
   if (p.poison > 0) { p.poison -= dt / (p.rg && p.rg.has('wild17') ? .65 : 1); p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { const bite = G.teams ? 2 : 3; p.hp -= G.ease && p.ours ? Math.max(1, Math.round(bite * G.ease.harm)) : bite; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt * (p.rg ? Rare.mend(p) : 1)); }

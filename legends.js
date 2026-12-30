@@ -363,7 +363,7 @@ const Legends = {
   // a heart touched by someone with these skills. False: nobody here needs it
   heart(p) {
     let part = p.tl && p.tl.share || 0; if (p.team === 0) for (const q of Legends.party()) if (q.graftT > 0 && q.alive) part = Math.max(part, q.graftV);   // the better of the two, never both
-    const n = Math.round((20 + (p.tl && p.tl.heart || 0)) * (p.rg ? Rare.famine(p) : 1)), L = part ? Legends.near(p, 8).filter(q => q.hp < q.maxhp) : []; if (p.hp >= p.maxhp && !L.length) return false;
+    const n = Math.round((20 + (p.tl && p.tl.heart || 0)) * (p.vnm > 0 ? .5 : 1) * (p.rg ? Rare.famine(p) : 1)), L = part ? Legends.near(p, 8).filter(q => q.hp < q.maxhp) : []; if (p.hp >= p.maxhp && !L.length) return false;
     if (Legends.K(p, 'noheart').length && !L.length) return false; if (!Legends.K(p, 'noheart').length) Legends.mend(p, n, 1, true); for (const q of L) if (Legends.mend(q, n * part, 1, true)) Legends.glow(q); sfx('heart'); return true;
   },
   reviveT: q => 2 * (1 - (q && q.tl && q.tl.revive || 0)),

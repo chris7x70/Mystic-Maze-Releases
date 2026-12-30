@@ -163,6 +163,7 @@ function knockAside(atk, e) {   // out of the way of the shot, to whichever side
 function knockback(e, sx, sy, tiles) {
   const dx = e.x - sx, dy = e.y - sy, hx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0, hy = hx ? 0 : Math.sign(dy);
   if (e.rare) return;
+  if (!e.isPlayer && e.lv && Smart.sturdy(e)) return;
   if (e.isPlayer) {
     if (e.aw || e.stance || (e.blocking && defOf(e).noKb)) return;
     const ox = e.x, oy = e.y;
@@ -534,7 +535,7 @@ function awaken(p) {
 function endAwaken(p, quiet) { if (!p.aw) return; p.aw = null; p.atkBuf = 0; p.spBuf = 0; p.charge = 0; p.sCharge = 0; p.chLock = true; p.sLock = true; if (!quiet) { sfx('aw_end'); floatText(p.x, p.y - 14, 'AWAKENING ENDS', 2); } }
 
 // ---------- invincibility ----------
-function cleanse(p) { p.poison = 0; p.slow = 0; p.chill = 0; p.frozen = 0; p.root = 0; p.ccRes = 0; if (p.shieldBreak > 0) { p.shieldBreak = 0; p.shieldE = p.shieldMax; } }
+function cleanse(p) { p.hex = 0; p.vnm = 0; p.poison = 0; p.slow = 0; p.chill = 0; p.frozen = 0; p.root = 0; p.ccRes = 0; if (p.shieldBreak > 0) { p.shieldBreak = 0; p.shieldE = p.shieldMax; } }
 // an awakened warrior who meets a pit or a closing gate is set back on safe ground, unharmed
 function rescue(p) {
   const ok = (x, y) => x > 0 && y > 0 && x < MW - 1 && y < MH - 1 && !solidT(x, y) && tileAt(x, y) !== T.PIT;
