@@ -465,9 +465,14 @@ HQD.road = {
 HQD.report = {
   scene: 'hall',
   get title() { const r = G.report; return r.done ? (r.win ? r.champ ? 'CHAMPIONS' : 'VICTORY' : r.adv ? 'HOME AGAIN' : 'DEFEAT') : r.champ ? 'TRIAL OVER' : r.win ? 'STAGE CLEARED' : 'STAGE LOST'; },
-  go() { const r = G.report; if (r.standings && !r.page) { r.page = 1; r.at = U.menuT; return sfx('page'); } if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
+  go() { const r = G.report; if (r.recap && !r.home) { if (!Homecoming.press()) { r.home = 1; G.verdT = undefined; sfx('page'); } return; } if (r.standings && !r.page) { r.page = 1; r.at = U.menuT; return sfx('page'); } if (r.done) { U.keep = null; openKeep(U.qSlot); } else openRoad(); },
   up(H, p, F, n, lr, A) { if (A) HQD.report.go(); },
   draw(s, p, F, H) {
+    const rec = G.report;
+    if (rec.recap && !rec.home) {   // won: first the walk home
+      HITS.length = 0; Homecoming.draw(rec, s.pal); hit(0, 0, VW, VH, () => HQD.report.go());
+      const t = Homecoming.done() ? 'A: CONTINUE' : 'A: SKIP AHEAD', w = textW(t, 2) + 20; rectF('#0c0818', VW - w - 12, VH - 34, w, 26); T2(t, VW - w / 2 - 12, VH - 28, 2, 2, ['#0c0818', '#e0a850', '#fff6dc'], 'c'); return '';
+    }
     // the whole screen: how it ended first, then what was won, one line to a thing
     const r = G.report, ch = r.champ, t = Verdict.time(), next = 'A: CONTINUE';
     const kind = ch ? r.done ? r.win ? 'win' : ch.rank > 1 && ch.rank < 4 ? 'place' : 'lose' : r.place === 1 ? 'win' : r.place < 4 ? 'place' : 'lose' : r.win ? 'win' : r.adv ? 'place' : 'lose';

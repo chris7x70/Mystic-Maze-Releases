@@ -104,7 +104,8 @@ function camUpdate() {
     const xs = here.map(p => p.x), ys = here.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cap = how === 'shared' ? ZOOMS[U.zoom || 1] : z;
     z = clamp(Math.floor(Math.min(SW / (x1 - x0 + 160), FH / (y1 - y0 + 160)) * 4) / 4, 1, cap); mid = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
   }
-  if (typeof Finale !== 'undefined') { const v = Finale.view(z, mid); z = v.z; mid = v.mid; }
+  if (typeof Fallen !== 'undefined' && !(G.over && !Fallen.busy())) { const v = Fallen.view(z, mid); z = v.z; mid = v.mid; }
+  if (typeof Finale !== 'undefined' && !(typeof Fallen !== 'undefined' && Fallen.busy())) { const v = Finale.view(z, mid); z = v.z; mid = v.mid; }
   if (z === 1 && MW === AW && MH === AH) { G.cx = 0; G.cy = 0; G.cz = 1; return 1; }
   const vw = Math.min(SW / z, MW * TS), vh = Math.min(FH / z, MH * TS), p = mid || G.players[G.follow !== undefined ? G.follow : G.me || 0];
   const tX = clamp(p.x - vw / 2, 0, MW * TS - vw), tY = clamp(p.y - vh / 2, 0, MH * TS - vh);
@@ -245,6 +246,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
       if (L.pin === e) for (let k = 0; k < 4; k++) { rectF(pal[0], X - 4 + k, Y - r - 9 + k, 9 - k * 2, 2); rectF(pal[2], X - 3 + k, Y - r - 9 + k, 7 - k * 2, 1); }
     } }
   for (const f of G.fx) if (f.k === 'mirage') Hunter.mirage(f); else drawFx(f); if (G.hunt) Hunter.air();
+  if (typeof Fallen !== 'undefined') Fallen.world();
   if (typeof Finale !== 'undefined') Finale.world();
   if (typeof Guide !== 'undefined' && !G.over) Guide.point(); if (G.siege) Siege.dark(cx0, cy0, vw, vh); if (typeof FX !== 'undefined') FX.draw(c, { x: cx0, y: cy0, w: vw, h: vh }); if (G.siege) Siege.air(cx0, cy0, vw, vh); if (G.royale) Royale.air(cx0, cy0, vw, vh);
   c.restore();
@@ -783,6 +785,7 @@ function musicTick(dt) {
   const s = U.screen;
   if (s === 'select') st = 'select';
   else if (s === 'board' || s === 'mystics') st = 'hall';
+  else if (s === 'hq' && G && G.report && G.report.recap && !G.report.home && U.hq && U.hq.dest === 'report') st = 'victory';
   else if (s === 'versus') { MSE.setWorld('w' + G.worldIdx); st = 'intro'; }
   else if (s === 'game' && !G.over && G.players.some(p => p.aw && p.alive && !p.escaped)) { MSE.setWorld('w' + G.worldIdx); st = 'awaken'; }   // one theme however many are awake
   else if (s === 'game' || s === 'pause' || s === 'results' || Adventure.paging()) {
@@ -865,7 +868,7 @@ function render() {
   HITS = [];
   switch (U.screen) {
     case 'title': case 'play': case 'quit': drawMenu(); break; case 'quick': drawQuick(); break; case 'teamsel': TeamSel.draw(); break; case 'world': WorldSel.draw(); break; case 'trove': Trove.draw(); break; case 'next': NextFight.draw(); break; case 'quest': drawQuest(); break; case 'keep': drawKeep(); break; case 'hq': drawHQ(); break; case 'camp': drawCamp(); break; case 'advmap': Adventure.drawMap(); break; case 'controls': drawControls(); break; case 'settings': drawSettings(); break; case 'online': drawOnline(); break; case 'lobby': drawLobby(); break; case 'board': drawBoard(); break; case 'mystics': Mystics.draw(); break; case 'select': drawSelect(); break;
-    case 'versus': drawVersus(); break; case 'game': drawGame(); if (typeof Finale !== 'undefined') { ctx.save(); ctx.translate(Math.round((SW - VW) / 2), 0); Finale.screen(); ctx.restore(); } break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
+    case 'versus': drawVersus(); break; case 'game': drawGame(); if (typeof Finale !== 'undefined') { ctx.save(); ctx.translate(Math.round((SW - VW) / 2), 0); if (typeof Fallen !== 'undefined') Fallen.screen(); Finale.screen(); ctx.restore(); } break; case 'pause': drawGame(); drawPause(); break; case 'results': drawGame(); drawResults(); break;
   }
   for (const h of HITS) h.scr = U.screen;
   menuFade();

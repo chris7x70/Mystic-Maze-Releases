@@ -20,10 +20,12 @@ const Finale = (() => {
     if (B) { B.final = true; B.t = 0; B.broke = false; F.shards = []; F.coins = []; }
     F.word = B ? B.name : last ? (G.report.win ? 'EXPEDITION COMPLETE' : 'THE ROAD ENDS HERE') : G.stage ? (G.stageWin ? 'STAGE CLEARED' : G.why || 'STAGE LOST') : G.champ ? 'TRIAL OVER' : L ? 'FINAL BLOW' : verdict ? verdict.word : won ? 'VICTORY' : 'DEFEAT';   // a trial is judged on the next screen
     F.sub = B ? (won ? 'HAS FALLEN' : 'FALLS, BUT THE DAY IS LOST') : last ? (G.why || '') : '';
+    // the last warrior to fall in a last stand is named
+    const gone = !B && !last && typeof Fallen !== 'undefined' && Fallen.last(); if (gone) { F.sub = F.word; F.word = 'THE ' + CLASSES[gone.cls].name + ' HAS FALLEN'; }
     if (!B) sfx('boom'); G.shake = Math.max(G.shake, .25);
   }
   // how long the maze stays on screen after the end
-  const hold = (base = 2.2) => F.g === G && F.boss && F.boss.final ? 10 : Math.max(base, 2.4);
+  const hold = (base = 2.2) => F.g === G && F.boss && F.boss.final ? 10 : typeof Fallen !== 'undefined' && Fallen.busy() ? Fallen.DUR + .2 : Math.max(base, 2.4);
   const skip = () => { if (F.on && F.t > (F.boss && F.boss.final ? 3.5 : 1)) G.endT = 99; };
 
   // the pieces of the boss. big: the end of a match, when it has swollen to twice its size

@@ -247,6 +247,7 @@ const Expedition = {
     F.total.score += R.score; F.total.best = Math.max(F.total.best, R.score);
     F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world), place: last ? last.rank : 0 }); F.hall.length = Math.min(F.hall.length, 20);
     rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : saved.length;
+    if (win && typeof Homecoming !== 'undefined') rep.recap = Homecoming.record(p, R, rep, kept);
     F.run = null; SaveManager.save();
   }
 };
