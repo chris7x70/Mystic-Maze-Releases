@@ -338,6 +338,7 @@ const Smart = {
         if ((w.k === 'web' || w.k === 'goo') && p.atkT > 0 && (on || w.x === x + DX[p.dir] && w.y === y + DY[p.dir])) { w.t = 0; G.fx.push({ k: 'dust', x: w.x * TS + 8, y: w.y * TS + 8, t: .25 }); continue; }
         if (!on || w.wait > 0 || w.t <= 0 || p.aw || p.sh > 0) continue;
         if (w.k === 'web' || w.k === 'goo') p.slow = Math.max(p.slow, .12);
+        else if (w.k === 'gas') p.poison = Math.max(p.poison, 2 * (1 - (p.res || 0)));
         else if (w.k === 'fire' || w.k === 'acid') hurt(p, 8, p.x, p.y, null, 'fire', 0, { hp: true });
         else if (w.k === 'trap' && hurt(p, 12, p.x, p.y, null, 'spike', 0, { hp: true })) w.t = 0;
       }
@@ -366,6 +367,7 @@ const Smart = {
       else if (w.k === 'acid') for (let i = 0; i < 5; i++) { const a = 2 + (i * 5) % 11, b = 3 + (i * 7 + Math.floor(G.time * 6)) % 10; rectF(pal[2], x + a, y + b, 2, 2); rectF(pal[1], x + a - 1, y + b + 2, 4, 1); }
       else if (w.k === 'fire') for (let i = 0; i < 3; i++) { const h = 3 + (i + Math.floor(G.time * 9)) % 3 * 2; rectF(pal[1], x + 2 + i * 4, y + 14 - h, 3, h); rectF(pal[2], x + 3 + i * 4, y + 14 - h + 2, 1, h - 2); }
       else if (w.k === 'trap') for (let i = 2; i < 13; i += 3) { rectF(pal[2], x + i, y + 10, 1, 4); rectF(pal[1], x + 2, y + 13, 12, 1); }
+      else if (w.k === 'gas') for (let i = 0; i < 6; i++) rectF(pal[i % 2 + 1], x + 1 + (i * 5) % 13, y + 1 + (i * 7 + Math.floor(G.time * 3)) % 13, 2, 2);
       else if (w.k === 'smoke') for (let j = 1; j < 16; j += 3) for (let i = 1 + (j % 2) * 2; i < 16; i += 4) rectF(pal[1], x + i + Math.floor(G.time * 4 + j) % 2, y + j, 2, 2);
     }
   },

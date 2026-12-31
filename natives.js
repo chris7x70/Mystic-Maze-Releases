@@ -1,5 +1,5 @@
 'use strict';
-// ===== Native monsters (Smart Monsters phase 5), two that belong to a world (the first six worlds so far) =====
+// ===== Native monsters (Smart Monsters phase 5), two that belong to a world (the first nine worlds so far) =====
 // Each grows through five levels like the others. A level 1 or 2 only uses its ordinary attack; specials are warned of.
 Object.assign(BEST, {
   magmacrawler: { name: 'MAGMA CRAWLER', hp: 3, atk: 1, spd: 2.2, tier: 2, pts: 125, sz: 1, hw: 6, idle: 'wander', act: 'chase', det: 6, at: 'claw', spawn: 'hole', fireImm: 1 },
@@ -13,12 +13,19 @@ Object.assign(BEST, {
   giantcrab: { name: 'GIANT CRAB', hp: 4, atk: 1, spd: 2, tier: 3, pts: 175, sz: 1, hw: 6, idle: 'guard', R: 5, act: 'chase', det: 5, at: 'claw', spawn: 'water', heavyWeak: 1, leash: 8 },
   corsair: { name: 'UNDEAD CORSAIR', hp: 3, atk: 1, spd: 2.8, tier: 3, pts: 200, sz: 1, hw: 5, idle: 'wander', act: 'chase', det: 7, at: 'sword', spawn: 'door', poisonImm: 1 },
   giantscarab: { name: 'GIANT SCARAB', hp: 3, atk: 1, spd: 2.5, tier: 2, pts: 125, sz: 1, hw: 6, idle: 'wander', act: 'chase', det: 5, at: 'bite', spawn: 'hole', fireWeak: 1 },
-  jackal: { name: 'JACKAL GUARDIAN', hp: 7, atk: 2, spd: 2.1, tier: 4, pts: 400, sz: 2, hw: 7, idle: 'guard', R: 5, act: 'chase', det: 6, at: 'slam', spawn: 'statue', poisonImm: 1, leash: 9 }
+  jackal: { name: 'JACKAL GUARDIAN', hp: 7, atk: 2, spd: 2.1, tier: 4, pts: 400, sz: 2, hw: 7, idle: 'guard', R: 5, act: 'chase', det: 6, at: 'slam', spawn: 'statue', poisonImm: 1, leash: 9 },
+  cavecrawler: { name: 'CAVE CRAWLER', hp: 4, atk: 1, spd: 2.3, tier: 3, pts: 175, sz: 1, hw: 6, idle: 'wander', act: 'chase', det: 5, at: 'claw', spawn: 'cave' },
+  goblinsapper: { name: 'GOBLIN SAPPER', hp: 2, atk: 1, spd: 3.1, tier: 2, pts: 125, sz: 1, hw: 5, idle: 'wander', act: 'chase', det: 6, at: 'sword', spawn: 'cellar' },
+  firedrake: { name: 'FIRE DRAKE', hp: 6, atk: 2, spd: 2.3, tier: 4, pts: 450, sz: 2, hw: 7, idle: 'guard', R: 5, act: 'chase', det: 6, at: 'slam', spawn: 'cave', fireImm: 1, leash: 9 },
+  dragonwhelp: { name: 'DRAGON WHELP', hp: 2, atk: 1, spd: 3.4, tier: 2, pts: 125, sz: 1, hw: 5, idle: 'wander', act: 'ranged', det: 8, at: 'proj', pk: 'ball', spawn: 'portal', fly: 1, fireImm: 1 },
+  plaguetoad: { name: 'PLAGUE TOAD', hp: 5, atk: 1, spd: 1.8, tier: 3, pts: 200, sz: 1, hw: 6, idle: 'wander', act: 'chase', det: 5, at: 'lunge', spawn: 'water', poisonImm: 1, poisonHit: 1 },
+  giantleech: { name: 'GIANT LEECH', hp: 2, atk: 1, spd: 1.9, tier: 1, pts: 50, sz: 1, hw: 5, idle: 'wander', act: 'chase', det: 5, at: 'bite', spawn: 'water', poisonImm: 1, fireWeak: 1 }
 });
 Object.assign(UNDEAD, { frostwraith: 1, bonehound: 1, corsair: 1 });
 for (const [w, list, ids] of [[0, 'p', ['magmacrawler', 'hellhound']], [1, 'p', ['frostwraith', 'crystalbeetle']], [2, 'p', ['bloodcrow']], [2, 'e', ['treant']],
-  [3, 'p', ['cryptcrawler', 'bonehound']], [4, 'p', ['giantcrab', 'corsair']], [5, 'p', ['giantscarab']], [5, 'e', ['jackal']]]) WPOP[w][list].push(...ids);
-Object.assign(VOICE, { hellhound: 'mon_wolf', treant: 'mon_wolf', frostwraith: 'mon_ghost', bloodcrow: 'mon_bat', bonehound: 'mon_wolf', corsair: 'mon_skeleton', jackal: 'mon_wolf' });
+  [3, 'p', ['cryptcrawler', 'bonehound']], [4, 'p', ['giantcrab', 'corsair']], [5, 'p', ['giantscarab']], [5, 'e', ['jackal']],
+  [6, 'p', ['cavecrawler', 'goblinsapper']], [7, 'p', ['dragonwhelp']], [7, 'e', ['firedrake']], [8, 'p', ['plaguetoad', 'giantleech']]]) WPOP[w][list].push(...ids);
+Object.assign(VOICE, { hellhound: 'mon_wolf', treant: 'mon_wolf', frostwraith: 'mon_ghost', bloodcrow: 'mon_bat', bonehound: 'mon_wolf', corsair: 'mon_skeleton', jackal: 'mon_wolf', firedrake: 'mon_dragon', dragonwhelp: 'mon_dragon', giantleech: 'mon_blob', plaguetoad: 'mon_blob' });
 
 // ---------- sprites: 0 dark, 1 mid, 2 light ----------
 D.m_magmacrawler = (g, o) => { const f = o.f; g.r(1, 3, 6, 10, 6); g.r(1, 5, 5, 6, 1); g.r(2, 5, 7, 1, 4); g.r(2, 8, 6, 1, 3); g.r(2, 10, 8, 1, 4); g.r(2, 6, 9, 2, 1); g.r(1, 6, 2, 4, 3); g.p(2, 6, 3); g.p(2, 9, 3); for (let i = 0; i < 3; i++) { const y = 7 + i * 2 + (i + f) % 2; g.r(2, 1, y, 2, 1); g.r(2, 13, y, 2, 1); } g.r(1, 5, 12, 6, 2); g.p(2, 7 + f, 14); };
@@ -34,6 +41,13 @@ D.m_giantcrab = (g, o) => { const f = o.f; g.r(1, 3, 7, 10, 5); g.r(1, 4, 6, 8, 
 D.m_corsair = (g, o) => { const f = o.f; g.r(1, 3, 1, 9, 3); g.r(1, 2, 3, 11, 1); g.p(2, 7, 2); g.r(2, 5, 4, 5, 4); g.p(0, 6, 5); g.p(0, 9, 5); g.r(0, 6, 7, 3, 1); g.r(1, 4, 8, 7, 5); g.r(2, 4, 11, 7, 1); g.r(2, 13, 2 + f, 1, 7); g.r(2, 14, 1 + f, 1, 3); g.r(1, 12, 9 + f, 3, 1); g.r(2, 2, 8, 2, 4); g.r(2, 5, 13, 2, 3 - f); g.r(1, 8, 13, 2, 2 + f); };
 D.m_giantscarab = (g, o) => { const f = o.f; g.r(1, 4, 6, 8, 8); g.r(1, 3, 8, 10, 4); g.r(0, 7, 8, 2, 6); g.r(2, 5, 4, 6, 2); g.r(2, 3, 2, 2, 3); g.r(2, 11, 2, 2, 3); g.p(0, 6, 4); g.p(0, 9, 4); g.p(2, 5, 9); g.p(2, 10, 9); for (let i = 0; i < 3; i++) { const y = 6 + i * 3 + (i + f) % 2; g.r(2, 1, y, 2, 1); g.r(2, 13, y, 2, 1); } };
 D.m_jackal = (g, o) => { const f = o.f; g.r(1, 4, 0, 2, 5); g.r(1, 9, 0, 2, 5); g.r(1, 4, 3, 7, 4); g.r(1, 6, 7, 3, 2); g.p(2, 5, 4); g.p(2, 9, 4); g.r(2, 3, 8, 9, 2); g.r(1, 4, 10, 7, 2); g.r(2, 3, 12, 9, 1); g.r(2, 13, 2 + f, 1, 12); g.r(2, 14, 2 + f, 2, 2); g.r(2, 15, 4 + f, 1, 2); g.r(2, 1, 8, 2, 5); g.r(1, 4, 13, 2, 3 - f); g.r(1, 9, 13, 2, 2 + f); };
+
+D.m_cavecrawler = (g, o) => { const f = o.f; g.r(1, 3, 6, 10, 7); g.r(1, 5, 4, 6, 2); g.r(2, 4, 5, 2, 2); g.r(2, 8, 3, 2, 2); g.r(2, 11, 6, 2, 2); g.p(2, 6, 9); g.p(2, 9, 9); g.r(0, 6, 11, 4, 1); for (const [x, s] of [[1, 0], [13, 1], [3, 1], [11, 0]]) g.r(1, x, 11 + (f + s) % 2, 2, 4 - (f + s) % 2); g.r(2, 1, 15, 2, 1); g.r(2, 13, 15, 2, 1); };
+D.m_goblinsapper = (g, o) => { const f = o.f; g.r(1, 4, 3, 8, 4); g.r(1, 1, 4, 3, 2); g.r(1, 12, 4, 3, 2); g.p(0, 6, 5); g.p(0, 9, 5); g.r(2, 4, 1, 8, 2); g.p(2, 7, 0); g.r(1, 5, 7, 6, 5); g.r(2, 5, 9, 6, 1); g.r(2, 11, 8, 4, 4); g.r(0, 12, 9, 2, 2); g.p(2, 14, 6 + f); g.p(2, 13, 7); g.r(1, 5, 12, 2, 3 - f); g.r(1, 9, 12, 2, 2 + f); };
+D.m_firedrake = (g, o) => { const f = o.f; g.r(2, 0, 2 + f, 4, 2); g.r(2, 12, 2 + f, 4, 2); g.r(1, 1, 4 + f, 4, 5); g.r(1, 11, 4 + f, 4, 5); g.r(1, 5, 1, 6, 5); g.p(2, 6, 3); g.p(2, 9, 3); g.r(2, 5, 0, 1, 2); g.r(2, 10, 0, 1, 2); g.r(1, 4, 6, 8, 7); g.r(2, 6, 7, 4, 5); g.r(1, 4, 13, 3, 2 + f); g.r(1, 9, 13, 3, 3 - f); g.r(1, 12, 12, 3, 1); g.p(2, 15, 11); };
+D.m_dragonwhelp = (g, o) => { const f = o.f; g.r(1, 5, 4, 6, 6); g.p(2, 6, 6); g.p(2, 9, 6); g.p(2, 5, 3); g.p(2, 10, 3); g.r(0, 7, 8, 2, 1); g.r(1, 6, 10, 4, 3); g.r(2, 7, 10, 2, 2); g.r(1, 8, 13, 3, 1); g.p(2, 11, 12); g.r(2, 1, 4 + f * 4, 4, 2); g.r(2, 11, 4 + f * 4, 4, 2); g.r(1, 3, 6 + f * 2, 2, 2); g.r(1, 11, 6 + f * 2, 2, 2); };
+D.m_plaguetoad = (g, o) => { const f = o.f; g.r(1, 2, 7 - f, 12, 6); g.r(1, 3, 5 - f, 3, 2); g.r(1, 10, 5 - f, 3, 2); g.p(2, 4, 5 - f); g.p(2, 11, 5 - f); g.r(0, 4, 10 - f, 8, 1); g.r(2, 5, 11 - f, 6, 2); g.p(2, 3, 8 - f); g.p(2, 12, 9 - f); g.p(2, 8, 7 - f); g.r(1, 0, 11, 3, 2); g.r(1, 13, 11, 3, 2); g.r(1, 1, 13, 3, 2); g.r(1, 12, 13, 3, 2); };
+D.m_giantleech = (g, o) => { const f = o.f; g.r(1, 5, 2, 6, 4); g.r(2, 6, 3, 4, 2); g.r(0, 7, 3, 2, 2); g.r(1, 4 + f, 6, 7, 3); g.r(1, 5 - f, 9, 7, 3); g.r(1, 6 + f, 12, 5, 2); g.r(1, 8, 14, 3, 1); g.r(2, 5 + f, 7, 5, 1); g.r(2, 6 - f, 10, 5, 1); };
 
 // ---------- what they learn ----------
 // act: start a special (c.go warns of it). release: a special that is more than a strike. struck, bit, tick, soak: the rest
@@ -149,12 +163,69 @@ const NATIVES = {
     release(e, tiles) { if (e.sm2 === 'sandslash') for (const [a, b] of tiles) Smart.patch('smoke', a, b, 2.5); },
     struck(e) { if (e.lv >= 4 && e.hp < e.maxhp / 2 && !(e.cdG > 0)) { e.hasteT = 3; e.cdG = 10; floatText(e.x, e.y - 18, 'JUDGEMENT', 2); } },
     soak: (e, dmg, kind) => e.lv >= 2 && kind !== 'heavy' && Math.abs(e.ttx - e.home.x) + Math.abs(e.tty - e.home.y) <= 4 ? Math.ceil(dmg * .8) : dmg
+  },
+  cavecrawler: {
+    mood: 'TERRITORIAL', moves: ['CLAW', 'FEELS THE TREMORS', 'STONE SPIT', 'ROCKY HIDE', 'STALACTITE RAIN'],
+    sight: e => e.lv >= 2 ? 3 : 0,
+    act(c) {
+      if (c.five && c.man <= 7) { const pool = c.around(c.px, c.py, 2).filter(([a, b]) => a !== c.px || b !== c.py), L = [[c.px, c.py]]; while (L.length < 7 && pool.length) L.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); return c.go('stalactites', L, 1.3, 9); }
+      return c.lined(2, 4) && c.go('stonespit', c.line(c.dir, 4), .6, 6);
+    },
+    soak: (e, dmg, kind) => e.lv >= 4 && (kind === 'arrow' || kind === 'bolt') ? Math.max(0, dmg - 8) : dmg
+  },
+  goblinsapper: {
+    mood: 'OPPORTUNISTIC', moves: ['KNIFE', 'RUNS WHEN HURT', 'LAYS A CHARGE', 'SMOKE AND RUN', 'CHAIN OF CHARGES'],
+    act(c) {
+      if (c.five && c.man <= 7) { const L = [[c.px, c.py]]; for (let d = 0; d < 4; d++) if (c.open(c.px + DX[d] * 2, c.py + DY[d] * 2)) L.push([c.px + DX[d] * 2, c.py + DY[d] * 2]); return c.go('chaincharge', L, .5, 9); }
+      return c.man <= 4 && c.go('fuse', [[c.x, c.y]].concat([0, 1, 2, 3].map(d => [c.x + DX[d], c.y + DY[d]]).filter(([a, b]) => c.open(a, b))), .5, 7);
+    },
+    // the charges lie blinking before they go off
+    release(e, tiles) { for (const [a, b] of tiles) Smart.patch('fire', a, b, 1.2, 1.5); e.fleeT = 1.8; },
+    struck(e) { if (e.lv >= 2 && e.hp < e.maxhp / 2 && !e.fled) { e.fled = 1; e.fleeT = 2; if (e.lv >= 4) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) Smart.patch('smoke', e.ttx + i, e.tty + j, 3); } }
+  },
+  firedrake: {
+    mood: 'APEX PREDATOR', moves: ['CLAW', 'KEEN EYES', 'FLAME GOUT', 'DRAKE SCALES', 'TRIPLE FLAME BURST'],
+    sight: e => e.lv >= 2 ? 3 : 0,
+    act(c) {
+      if (c.five && c.lined(1, 6)) { const d = c.dir, fx = DX[d], fy = DY[d], L = c.line(d, 6); for (const s of [1, -1]) for (let i = 1; i <= 5; i++) { const k = Math.ceil(i / 2), a = c.x + fx * i - fy * s * k, b = c.y + fy * i + fx * s * k; if (!c.open(a, b)) break; L.push([a, b]); } return c.go('triple', L, 1.2, 10); }
+      return c.lined(1, 4) && c.go('gout', c.line(c.dir, 4), .8, 6);
+    },
+    release(e, tiles) { if (e.sm2 === 'triple') for (const [a, b] of tiles) if ((a + b) % 2) Smart.patch('fire', a, b, 2.5, .5); },
+    soak: (e, dmg, kind) => e.lv >= 4 && (kind === 'arrow' || kind === 'bolt') ? Math.max(0, dmg - 8) : dmg
+  },
+  dragonwhelp: {
+    mood: 'MISCHIEVOUS', moves: ['SPARK', 'KEEPS AWAY', 'FIRE BREATH', 'WHEELS AWAY', 'STRAFING DIVE'],
+    act(c) {
+      if (c.five && c.lined(2, 5)) return c.go('strafe', c.line(c.dir, 5), .8, 9);
+      return c.lined(1, 3) && c.go('flamebreath', c.line(c.dir, 3), .6, 5);
+    },
+    release(e, tiles) { if (e.sm2 !== 'strafe') return; for (const [a, b] of tiles) Smart.patch('fire', a, b, 2, .5); const [x, y] = tiles[tiles.length - 1]; if (monsterCanEnter(e, x, y)) Smart.place(e, x, y); },
+    struck(e) { if (e.lv >= 4 && !(e.cdD > 0)) { Smart.move(e, 3, 6); e.cdD = 7; e.st = 'move'; e.sm = null; e.tele = null; } }
+  },
+  plaguetoad: {
+    mood: 'PASSIVE', moves: ['TOXIC HOP', 'THICK HIDE', 'TONGUE LASH', 'OOZES VENOM', 'POISON CLOUD'],
+    act(c) {
+      if (c.five && c.man <= 4) return c.go('cloud', c.around(c.x, c.y, 2), 1.1, 10);
+      return c.lined(2, 4) && c.go('lash', c.line(c.dir, 4), .55, 5);
+    },
+    release(e, tiles) { if (e.sm2 === 'cloud') for (const [a, b] of tiles) Smart.patch('gas', a, b, 3.5, .4); },
+    tick(e) { if (e.lv >= 4 && e.aware && !(e.cdW > 0)) { e.cdW = 2; Smart.patch('gas', e.ttx, e.tty, 2.5, .7); } },
+    soak: (e, dmg, kind) => e.lv >= 2 && kind !== 'heavy' && kind !== 'fire' ? Math.ceil(dmg * .8) : dmg
+  },
+  giantleech: {
+    mood: 'SCAVENGER', moves: ['LATCHING BITE', 'SMELLS BLOOD', 'DRINKS DEEP', 'CLOSES ITS WOUNDS', 'BLOOD GORGE'],
+    sight: e => e.lv >= 2 ? 3 : 0,
+    act: c => c.five && c.lined(1, 2) && c.go('gorge', c.line(c.dir, 2), .7, 7),
+    bit(e) { if (e.lv >= 3) { e.hp = Math.min(e.maxhp, e.hp + 8); floatText(e.x, e.y - 12, '+HP', 2); } },
+    struck(e) { if (e.lv >= 4 && e.hp < e.maxhp / 2 && !e.closed) { e.closed = 1; e.mend = 3; } }
   }
 };
 if (typeof SMART !== 'undefined') {
   for (const id in NATIVES) SMART.who[id] = { mood: NATIVES[id].mood, moves: NATIVES[id].moves };
   Object.assign(STRIKES, { erupt: { dmg: 2 }, firecharge: { dmg: 2 }, rime: { dmg: 1, slow: 3 }, frostwave: { dmg: 2, slow: 3 }, shards: { dmg: 1 }, shardstorm: { dmg: 2 }, root: { dmg: 1, slow: 3 }, entangle: { dmg: 1, slow: 2 }, crowdive: { dmg: 1 },
-    burrow: { dmg: 2 }, spectral: { dmg: 2, hex: 3 }, snap: { dmg: 1, slow: 2 }, crush: { dmg: 2, slow: 2, push: 2 }, bomb: { dmg: 2 }, kegs: { dmg: 2 }, sand: { dmg: 1, slow: 2 }, cut: { dmg: 1 }, sandslash: { dmg: 2, slow: 2 } });
+    burrow: { dmg: 2 }, spectral: { dmg: 2, hex: 3 }, snap: { dmg: 1, slow: 2 }, crush: { dmg: 2, slow: 2, push: 2 }, bomb: { dmg: 2 }, kegs: { dmg: 2 }, sand: { dmg: 1, slow: 2 }, cut: { dmg: 1 }, sandslash: { dmg: 2, slow: 2 },
+    stonespit: { dmg: 1, slow: 2 }, stalactites: { dmg: 2 }, gout: { dmg: 2 }, triple: { dmg: 2 }, flamebreath: { dmg: 1 }, strafe: { dmg: 2 }, lash: { dmg: 1, slow: 2 }, gorge: { dmg: 2, drink: 1 } });
   Object.assign(SHOUTS, { erupt: 'ERUPTION', firecharge: 'FLAMING CHARGE', rime: 'RIME BURST', frostwave: 'FREEZING WAVE', shards: 'SHARD SPRAY', shardstorm: 'SHARD STORM', root: 'GRASPING ROOT', entangle: 'ENTANGLEMENT', shriek: 'SHRIEK', crowdive: 'MURDER DIVE',
-    burrow: 'BURROWING AMBUSH', spectral: 'SPECTRAL BITE', rattle: 'RATTLING HOWL', snap: 'CLAW SNAP', crush: 'CRUSHING CLAW', bomb: 'BOMB', kegs: 'POWDER KEGS', sand: 'SAND SPRAY', scarabs: 'SCARAB SWARM', cut: 'CRESCENT CUT', sandslash: 'SANDSTORM SLASH' });
+    burrow: 'BURROWING AMBUSH', spectral: 'SPECTRAL BITE', rattle: 'RATTLING HOWL', snap: 'CLAW SNAP', crush: 'CRUSHING CLAW', bomb: 'BOMB', kegs: 'POWDER KEGS', sand: 'SAND SPRAY', scarabs: 'SCARAB SWARM', cut: 'CRESCENT CUT', sandslash: 'SANDSTORM SLASH',
+    stonespit: 'STONE SPIT', stalactites: 'STALACTITE RAIN', fuse: 'LIT FUSE', chaincharge: 'CHAIN OF CHARGES', gout: 'FLAME GOUT', triple: 'TRIPLE FLAME BURST', flamebreath: 'FIRE BREATH', strafe: 'STRAFING DIVE', lash: 'TONGUE LASH', cloud: 'POISON CLOUD', gorge: 'BLOOD GORGE' });
 }

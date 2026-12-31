@@ -48,6 +48,12 @@ const MonsterGear = (() => {
   F('corsair','CORSAIRS EARRING','ring',3,{chest:.1},[['gold','',2]]);
   F('giantscarab','SCARAB BROOCH','amulet',2,{res:.08,chest:.05},[]);
   F('jackal','JACKAL MASK','helmet',3,{dr:.04,env:.1},[]);
+  F('cavecrawler','CAVERN GRIPS','gloves',3,{guard:14},[['dmg','charged',.06]]);
+  F('goblinsapper','SAPPERS GOGGLES','helmet',2,{env:.15},[]);
+  F('firedrake','DRAKEHIDE BOOTS','boots',3,{speed:.035,env:.2},[]);
+  F('dragonwhelp','WHELP SCALE','amulet',2,{env:.12,res:.04},[]);
+  F('plaguetoad','TOADSTONE RING','ring',3,{res:.14},[]);
+  F('giantleech','LEECH JAR','relic',2,{life:1.2},[]);
   // A second, much scarcer piece from each of the 42 hidden encounters.
   H(1,'THE KILN HEART','relic',{env:.16},[['burnaura','',6]],['FOES BESIDE YOU BURN FOR 6 A SECOND']);
   H(2,'THE BRASS WIND','amulet',{guard:18},[['dmg','charged',.12]]);
