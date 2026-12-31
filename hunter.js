@@ -10,6 +10,8 @@ const HUNT = {
   ready: .5, low: .25, pot: [.95, 1.05], pure: [1, .75, .5, .25, .15, .1], more: .6, bond: 1.15, legendKill: 800, pay: 2,   // what it is worth
   open: 2, quest: [3, .7], wait: [35, 45], most: 4, least: 5, legend: .6, far0: 9, room: 16,                                   // when they arrive
   walk: .42, flee: .85, burst: 1.3, burstT: .7, burstCd: 2.6, fleeFor: 4, rest: .9, run: 3.2, calm: 5, near: 4,   // how they move, as a part of the slowest warrior
+  // no blow ends a Mystic: in any short moment it can lose only this part of its health. Most are sturdy, some frail, some mighty
+  blow: .7, natures: { frail: { odds: .15, hp: 1.15, cap: .45 }, sturdy: { odds: .65, hp: 1.6, cap: .3 }, mighty: { odds: .2, hp: 2.4, cap: .22, mend: .05, after: 4 } },
   goal: [2500, 2500, 2500, 3200, 3200, 3200, 4000, 4000], over: 500, overUp: .05, overMax: .25
 };
 const HSTYLES = ['aggressive', 'precision', 'opportunist', 'legendary', 'cautious'];
@@ -66,11 +68,12 @@ const Hunter = {
     const P = G.huntPlan, n = id !== undefined ? id : legend ? G.worldIdx * 6 + 5 : Hunter.draw(), S = SPECIES[n], q = at || Hunter.spot(); if (!q) return null;
     const rate = G.eliteRate; G.eliteRate = 0; const e = spawnEnemy(S.base, q[0], q[1], false); G.eliteRate = rate; if (!e) return null;
     delete e.lv; const B = BEST[S.base]; e.b = Object.assign({}, B, { armor: 0, frontArmor: 0, shieldCycle: 0, phase: 0, regen: 0, contact: 0, fleeHurt: 0, smash: 0, thief: 0, fireWeak: 0, heavyWeak: 0, loot: 0, sz: 1 });
-    e.my = n; e.mid = ++P.n; e.sz = 1; e.hw = Math.max(5, Math.min(7, B.hw)); e.hp = e.maxhp = Math.round(S.hp * Math.min(1.25, G.hpMul || 1)); e.dmg = 1; e.tier = [2, 3, 4, 5][S.rare]; e.pts = [100, 200, 300, 800][S.rare]; e.spd = P.slow; e.st = 'move'; e.aware = false; e.home = { x: e.ttx, y: e.tty };
+    e.my = n; e.mid = ++P.n; e.sz = 1; e.hw = Math.max(5, Math.min(7, B.hw)); e.nature = Hunter.nature(S.rare === 3); e.hp = e.maxhp = Math.round(S.hp * HUNT.natures[e.nature].hp * Math.min(1.25, G.hpMul || 1)); e.dmg = 1; e.tier = [2, 3, 4, 5][S.rare]; e.pts = [100, 200, 300, 800][S.rare]; e.spd = P.slow; e.st = 'move'; e.aware = false; e.home = { x: e.ttx, y: e.tty };
     e.mood = 'calm'; e.moodT = 0; e.runT = 0; e.burstCd = 0; e.skillCd = 0; e.brace = 0; e.quiet = 9; e.lost = 0;
     P.pot.set(e.mid, HUNT.pot[0] + Math.random() * (HUNT.pot[1] - HUNT.pot[0])); P.last.unshift([e.ttx, e.tty]); P.last.length = Math.min(3, P.last.length); P.log.spawn++; G.hunt.came++; P.seen.push({ mid: e.mid, sp: n, f: 0 });
     G.fx.push({ k: 'ring', x: e.x, y: e.y, t: .35 });
-    if (S.rare === 3) { P.log.legend++; G.hunt.legend = { sp: n, sec: Hunter.sector(e.ttx, e.tty), at: G.time }; announce('A LEGENDARY ' + S.name + ' WAKES IN THE ' + SECTOR[G.hunt.legend.sec] + '!', 4); sfx('secret'); } else if (G.time > 1) { announce('A MYSTIC MONSTER WANDERS IN', 1.8); sfx('secret'); }
+    if (S.rare === 3) { P.log.legend++; G.hunt.legend = { sp: n, sec: Hunter.sector(e.ttx, e.tty), at: G.time }; announce('A LEGENDARY ' + S.name + ' WAKES IN THE ' + SECTOR[G.hunt.legend.sec] + '!', 4); sfx('secret'); } else if (G.time > 1) { announce(e.nature === 'sturdy' ? 'A MYSTIC MONSTER WANDERS IN' : e.nature === 'frail' ? 'A FRAIL MYSTIC: GO GENTLY' : 'A MIGHTY MYSTIC: WEAKEN IT AND THROW FAST', 1.8); sfx('secret'); }
+    cry(e, 'v_');
     return e;
   },
   pace() {
@@ -157,10 +160,17 @@ const Hunter = {
 
   // ---------- creatures: peaceful until a warrior hurts them ----------
   step: (x, y) => { const t = tileAt(x, y); return !SOLID[t] && t !== T.PIT && t !== T.EXIT && !G.haz[idx(x, y)]; },
-  // only what a warrior does can harm one; bracing takes the edge off a blow
-  soften: (e, dmg) => e.brace > 0 ? Math.max(1, Math.round(dmg * .4)) : dmg,
+  // only what a warrior does can harm one; bracing takes the edge off a blow, and whatever is left is held to what it can lose at once
+  soften(e, dmg) {
+    if (e.brace > 0) dmg = Math.max(1, Math.round(dmg * .4));
+    if (!(G.time - e.hitAt < HUNT.blow)) { e.hitAt = G.time; e.took = 0; }
+    const room = Math.max(0, Math.round(e.maxhp * HUNT.natures[e.nature || 'sturdy'].cap) - e.took), d = Math.min(dmg, room); e.took += d;
+    if (d < dmg && !(e.wardT > G.time)) { e.wardT = G.time + 1; floatText(e.x, e.y - 20, 'WARDED', 2); }
+    return d;
+  },
+  nature(legend) { if (legend) return 'mighty'; const N = HUNT.natures, r = Math.random(); return r < N.frail.odds ? 'frail' : r < N.frail.odds + N.mighty.odds ? 'mighty' : 'sturdy'; },
   struck(e) {
-    const S = SPECIES[e.my], low = Hunter.ready(e); e.quiet = 0; e.pauseT = 0; if (e.st === 'warn' && low) { e.st = 'move'; e.tele = null; }
+    const S = SPECIES[e.my], low = Hunter.ready(e); e.quiet = 0; e.pauseT = 0; if (!e.known) { e.known = 1; if (e.nature !== 'sturdy') floatText(e.x, e.y - 26, e.nature === 'frail' ? 'FRAIL' : 'MIGHTY', 2); } if (e.st === 'warn' && low) { e.st = 'move'; e.tele = null; }
     if (!low && (e.mood === 'answer' || e.mood === 'guard')) return;
     if (!low && e.skillCd <= 0 && e.mood !== 'flee') {
       if (S.temper === 'defensive') { e.brace = 1.2; e.skillCd = 6; e.mood = 'guard'; e.moodT = 1.2; floatText(e.x, e.y - 14, 'BRACES', 1); return; }
@@ -198,6 +208,7 @@ const Hunter = {
   // runs instead of the ordinary monster mind; stun, frost and roots were dealt with before
   live(e, dt) {
     const S = SPECIES[e.my], slow = G.huntPlan.slow; e.quiet += dt; e.moodT -= dt; e.burstCd -= dt; e.skillCd -= dt; e.brace = Math.max(0, e.brace - dt); if (e.burst > 0) e.burst -= dt;
+    const N = HUNT.natures[e.nature || 'sturdy']; if (N.mend && e.quiet > N.after && e.hp < e.maxhp * .75) e.hp = Math.min(e.maxhp * .75, e.hp + e.maxhp * N.mend * dt);   // a mighty one gets its strength back
     if (SOLID[tileAt(e.ttx, e.tty)] || tileAt(e.ttx, e.tty) === T.PIT) { const [x, y] = Vaults.safe(e.x, e.y); e.ttx = x; e.tty = y; e.x = x * TS + 8; e.y = y * TS + 8; e.way = []; }
     if (e.st === 'warn') { e.stT -= dt; if (e.stT <= 0) { const at = e.tele || []; for (const p of G.players) if (p.alive && !p.escaped && at.some(q => q[0] === tx(p) && q[1] === ty(p))) hurt(p, e.dmg, e.x, e.y, null, 'melee'); G.fx.push({ k: 'ring', x: e.x, y: e.y, t: .3 }); sfx('swing'); e.tele = null; e.st = 'recover'; e.stT = .8; if (--e.blows <= 0) { e.mood = 'flee'; e.moodT = HUNT.fleeFor; } } return; }
     if (e.st === 'recover') { e.stT -= dt; if (e.stT <= 0) e.st = 'move'; return; } if (e.pauseT > 0) { e.pauseT -= dt; return; }

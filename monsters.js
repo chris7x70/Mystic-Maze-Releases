@@ -131,7 +131,9 @@ function spawnGuardian() {
 
 // ---------- voices ----------
 const VOICE = { bat: 'mon_bat', skeleton: 'mon_skeleton', wolf: 'mon_wolf', yeti: 'mon_wolf', minotaur: 'mon_wolf', troll: 'mon_wolf', dragon: 'mon_dragon', ghost: 'mon_ghost', reaper: 'mon_ghost', vampire: 'mon_ghost', blob: 'mon_blob' };
-const voiceOf = e => VOICE[e.id] || 'mon_default';
+const voiceOf = e => typeof CRIES !== 'undefined' && CRIES[e.id] ? 'v_' + e.id : VOICE[e.id] || 'mon_default';
+// wounded or falling, in its own voice (nothing where the voices are not loaded)
+const cry = (e, how) => { if (typeof CRIES !== 'undefined' && CRIES[e.id] && !e.boss) sfx(how + e.id); };
 
 // ---------- damage and death ----------
 function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
@@ -156,7 +158,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   const oc = owner && owner.isPlayer ? owner.cl : null;
   if (oc && oc.undead && UNDEAD[e.id] && !(opt && opt.cap)) dmg = Math.round(dmg * 1.25);
   if (e.lv) dmg = Smart.soak(e, dmg, sx, sy, kind, owner);
-  if (dmg <= 0) { sfx('block'); return false; } if (e.my !== undefined) dmg = Hunter.soften(e, dmg);
+  if (dmg <= 0) { sfx('block'); return false; } if (e.my !== undefined) { dmg = Hunter.soften(e, dmg); if (dmg <= 0) return false; }
   if (stunT && !(e.lv && Smart.sturdy(e))) e.stun = Math.max(e.stun, stunT);
   if (opt && opt.hard !== undefined) dmg = Math.min(dmg, opt.hard);   // a Mystic Weapon: no weakness or bonus carries it past its limit
   if (owner && owner.isPlayer) { const got = Math.min(dmg, e.hp); (e.by || (e.by = {}))[owner.id] = (e.by[owner.id] || 0) + got; if (typeof BossLoot !== 'undefined') BossLoot.hit(e, owner, got); if (G.rules && G.rules.hurt) G.rules.hurt(e, owner, got); }
@@ -164,6 +166,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx(kind === 'heavy' ? 'hammer' : kind === 'melee' && owner && owner.isPlayer ? 'sword_hit' : 'hit');
   if (freeze && !B.freezeImm && !B.slowImm) e.frz = Math.max(e.frz, freeze);
   if (B.fleeHurt && !(e.lv < 2) && !e.fled && e.hp <= e.maxhp / 2 && e.hp > 0) { e.fled = 1; e.fleeT = 3; }
+  if (e.hp > 0 && !(e.cryT > G.time) && (e.my !== undefined || e.hp <= e.maxhp / 2)) { e.cryT = G.time + 1.5; cry(e, 'vh_'); }
   if (e.hp <= 0) { if (!(e.lv && Smart.rises(e, kind, owner))) killEnemy(e, owner); } else if (e.my !== undefined) Hunter.struck(e, owner); else if (e.lv) Smart.struck(e, sx, sy);
   return true;
 }
@@ -178,6 +181,7 @@ function killEnemy(e, owner) {
   G.fx.push({ k: 'dust', x: e.x, y: e.y, t: .4 }); if (G.runes) freeSpirit(e, owner);
   const B = e.b, tX = Math.floor(e.x / TS), tY = Math.floor(e.y / TS);
   if (e.decoy) return;
+  cry(e, 'vd_');
   if (typeof Finale !== 'undefined') { if (e.boss) Finale.bossDown(e); else Finale.fell(e.x, e.y); }
   if (e.boss) { announce(B.name + ' HAS FALLEN!', 3); G.bossDown = e.boss; for (const m of G.enemies) if (m.decoy) m.hp = 0; G.enemies = G.enemies.filter(m => !m.decoy); if (canStone()) placeStone(e.x, e.y); }
   if (typeof BossLoot !== 'undefined') BossLoot.fallen(e);

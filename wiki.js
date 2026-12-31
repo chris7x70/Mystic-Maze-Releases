@@ -161,11 +161,12 @@
 
   chapter('mystics', 'Mystic Creatures', '102 peaceful creatures to catch in crystals', sub => {
     if (sub === undefined) return ['<p>In Monster Hunter, Mystic Monsters are peaceful. Bring one to half health or less, then throw an empty crystal. Six live in each world.</p>',
+      tip('No blow can kill a Mystic Monster outright: it is warded against losing too much at once. Most are sturdy. A frail one is brought down quickly, so a light hitter is safest. A mighty one takes many blows and gets its strength back if left alone, so weaken it and throw at once. Every legendary is mighty.'),
       tip('Ordinary monsters standing inside the throw ring spoil the crystal, so clear them first. Two weakened Mystics can share one crystal, and pairs that answer each other are worth more. A caught crystal can never be stolen.'),
       grid(WORLDS.map((w, i) => tile('mystics/' + i, beast(SPECIES[i * 6].base, i, 48), nice(w.name))).join(''))].join('');
     const w = +sub;
     return ['<h1>' + esc(nice(WORLDS[w].name)) + '</h1>', SPECIES.filter(x => x.world === w).map(x => card('<div class="head">' + beast(x.base, w, 48) + '<div><h3>' + esc(x.name) + '</h3><div class="small gold">' + '★'.repeat(RARITY[x.rare].stars) + ' ' + nice(RARITY[x.rare].name) + '</div></div></div><p class="small">' + esc(say(x.lore)) + '</p>' +
-      stats([['Health', x.hp], ['Worth about', x.value], ['Temper', nice(x.temper)], ['Pairs with', x.mates.map(m => nice(SPECIES[m].name)).join(', ')]]) + '<div class="small dim">' + esc(say(TEMPERS[x.temper].tip)) + '</div>')).join('')].join('');
+      stats([['Health', x.rare === 3 ? Math.round(x.hp * HUNT.natures.mighty.hp) : Math.round(x.hp * HUNT.natures.sturdy.hp)], ['Worth about', x.value], ['Temper', nice(x.temper)], ['Pairs with', x.mates.map(m => nice(SPECIES[m].name)).join(', ')]]) + '<div class="small dim">' + esc(say(TEMPERS[x.temper].tip)) + '</div>')).join('')].join('');
   });
 
   chapter('worlds', 'The Seventeen Worlds', 'Who lives there and what is hidden', sub => {
