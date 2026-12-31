@@ -120,7 +120,7 @@
       WorldMystics.entries.map(m => card('<h3>' + esc(m.name) + '</h3><div class="small dim">' + esc(nice(WORLDS[m.world].name)) + '</div>' + stats([['Tap damage', m.tap], ['Reach', m.range], ['Uses', m.uses], ['Special', nice(m.special)], ['Mana', m.mana]]))).join('')].join('');
   });
 
-  chapter('monsters', 'Monsters', '24 kinds, five levels each', sub => {
+  chapter('monsters', 'Monsters', Object.keys(SMART.who).length + ' kinds, five levels each', sub => {
     const threat = id => 'Threat ' + BEST[id].tier;
     if (sub === undefined) return ['<p>Every ordinary monster has a level from 1 to 5. Higher levels are tougher and know more. Low levels are common; a level 5 is a real event.</p>',
       table(['Level', 'Health', 'Drops'], [1, 2, 3, 4, 5].map(l => [l, 'x' + SMART.hp[l].toFixed(2), 'x' + SMART.drop[l]])),
@@ -187,8 +187,8 @@
       h2('Sets', 'sets'), SETS.map(S => card('<h3>' + esc(S.n) + '</h3><div class="small dim">' + esc(S.slots.join(', ')) + '</div><div class="row"><b>2 pieces</b>: ' + esc(say(S.two[2])) + '</div>' + (S.four ? '<div class="row"><b>4 pieces</b>: ' + esc(say(S.four[2])) + '</div>' : ''))).join(''),
       h2('Black market', 'market'), card(MARKET_NAMED.map(q => item(q, say(q.say))).join('')),
       h2('Cursed', 'cursed'), '<p>Cursed pieces give a lot and take something back.</p>', card(CURSED.map(q => item(q, say(q.say))).join('')),
-      h2('Monster pieces', 'beasts'), '<p>Each of the 24 monster families has its own piece, and six grown monsters carry a finer one. See each monster\'s page.</p>', card(from('apex_').map(q => item(q, MonsterLoot.source(q))).join('')),
-      fold('All 24 family pieces', from('beast_').map(q => item(q, MonsterLoot.source(q))).join('')),
+      h2('Monster pieces', 'beasts'), '<p>Each of the ' + Object.keys(SMART.who).length + ' monster families has its own piece, and six grown monsters carry a finer one. See each monster\'s page.</p>', card(from('apex_').map(q => item(q, MonsterLoot.source(q))).join('')),
+      fold('All ' + Object.keys(SMART.who).length + ' family pieces', from('beast_').map(q => item(q, MonsterLoot.source(q))).join('')),
       h2('Lord hoards'), '<p>Five pieces belong to each world lord alone. See <a href="#bosses">The World Lords</a>.</p>'].join('');
   });
 

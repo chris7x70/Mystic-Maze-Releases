@@ -124,6 +124,7 @@ const Smart = {
     const fan = (n, sides) => { const fx = DX[dir], fy = DY[dir], L = line(dir, n); for (const s of sides) for (let i = 1; i <= n; i++) { const a = x + fx * i - fy * s * i, b = y + fy * i + fx * s * i; if (!open(a, b)) break; L.push([a, b]); } return L; };
     const lined = (lo, hi) => straight && man >= lo && man <= hi, five = e.lv >= 5;
     const go = (name, tiles, warn, cd) => { if (!tiles.length) return false; e.dir = dir; e.sm = name; e.st = 'warn'; e.stT = warn; e.tele = tiles; e.cdS = cd; e.x = x * TS + 8; e.y = y * TS + 8; return true; };
+    if (typeof NATIVES !== 'undefined' && NATIVES[e.id]) return !!(NATIVES[e.id].act && NATIVES[e.id].act({ e, x, y, px, py, man, cheb, dir, five, open, around, line, cross, lined, go }));
     switch (e.id) {
       case 'bat': return man <= 2 && go('screech', around(x, y, 2), .55, 7);
       case 'skeleton': return e.lv >= 5 && straight && man >= 2 && man <= 4 && go('blade', line(dir, 4), .55, 4.5);
@@ -200,7 +201,8 @@ const Smart = {
       case 'escape': e.tricked = 1; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) Smart.patch('smoke', e.ttx + i, e.tty + j, 3.5); Smart.move(e, 6, 10); e.hasteT = 2.5; e.fleeT = 2.5; sfx('rush'); return;
       case 'dive': case 'appear': { const p = tiles.length > 2 ? tiles[Math.floor(Math.random() * tiles.length)] : tiles[1]; if (p && monsterCanEnter(e, p[0], p[1])) Smart.place(e, p[0], p[1]); break; }
     }
-    const k = STRIKES[name]; if (!k) return;
+    const nat = typeof NATIVES !== 'undefined' && NATIVES[e.id], own = () => { if (nat && nat.release) { e.sm2 = name; nat.release(e, tiles); e.sm2 = null; } };
+    const k = STRIKES[name]; if (!k) return own();
     for (const p of G.players) {
       if (!p.alive || p.escaped || ours(p, e) || !inside(p) || !maul(e, p, k.dmg === 2 ? 2 : 1) || p.aw || !p.alive) continue;
       const r = 1 - (p.res || 0);
@@ -212,6 +214,7 @@ const Smart = {
     if (name === 'earth') for (const [a, b] of tiles) { const t = tileAt(a, b); if (t === T.CRATE || t === T.BARREL) breakTile(a, b, null); }
     if (name === 'cataclysm') for (const [a, b] of tiles.slice(-5)) Smart.patch('fire', a, b, 3, .6);
     if (STRIKES[name].dmg === 2) { G.shake = .2; sfx('slam'); e.stT = 1; } else sfx('swing');
+    own();
     // the gargoyle's landing throws stone outward, warned in its turn
     if (name === 'dive' && e.lv >= 5) { const L = []; for (let d = 0; d < 4; d++) for (let i = 1; i <= 2; i++) for (const [a, b] of [[e.ttx + DX[d] * i, e.tty + DY[d] * i], [e.ttx + (d < 2 ? i : -i), e.tty + (d % 2 ? i : -i)]]) if (!solidT(a, b)) L.push([a, b]); if (L.length) { e.sm = 'rain'; e.st = 'warn'; e.stT = .6; e.tele = L; } }
   },
@@ -240,6 +243,7 @@ const Smart = {
   bit(e, p) {
     if (p.aw || !p.alive) return;
     const r = 1 - (p.res || 0);
+    if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].bit) NATIVES[e.id].bit(e, p);
     if (e.id === 'bat' && e.lv >= 2) {
       if (e.lv >= 5 && !(e.cdD > 0) && !G.enemies.some(o => o.suck && o.suck.p === p.id)) { e.suck = { p: p.id, t: 3 }; e.cdD = 8; floatText(e.x, e.y - 18, 'BLOODSUCKER', 2); }
       else e.fleeT = 1.1;
@@ -262,6 +266,7 @@ const Smart = {
       if (s.t <= 0 || !p || !p.alive || p.escaped || p.aw || Math.abs(tx(p) - tx(e)) + Math.abs(ty(p) - ty(e)) >= 3 || !lineClear(tx(e), ty(e), tx(p), ty(p))) e.suck = null;
       else { p.mana = Math.max(0, p.mana - 4 * dt); e.hp = Math.min(e.maxhp, e.hp + 2 * dt); if (Math.floor(s.t * 5) !== Math.floor((s.t + dt) * 5)) G.fx.push({ k: 'spark', x: (p.x + e.x) / 2, y: (p.y + e.y) / 2, t: .15 }); }
     }
+    if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].tick) NATIVES[e.id].tick(e);
     const within = n => G.players.find(p => p.alive && !p.escaped && !p.aw && !ours(p, e) && Math.abs(tx(p) - e.ttx) + Math.abs(ty(p) - e.tty) <= n);
     // the shield goes up when somebody in line is winding up a blow
     if (e.id === 'skeleton' && e.lv >= 3 && e.st === 'move' && !(e.cdG > 0)) {
@@ -287,6 +292,7 @@ const Smart = {
     if (e.id === 'golem' && e.lv >= 2 && (kind === 'arrow' || kind === 'bolt')) dmg = Math.max(0, dmg - 6);
     if (e.id === 'scorpion' && e.lv >= 4 && front && kind !== 'heavy') dmg = Math.max(1, dmg - 6);
     if (e.id === 'yeti' && e.lv >= 2 && Math.abs(e.ttx - e.home.x) + Math.abs(e.tty - e.home.y) <= 5) dmg = Math.ceil(dmg * .8);
+    if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].soak) dmg = NATIVES[e.id].soak(e, dmg, kind);
     if (e.fortT > 0 && kind !== 'heavy') dmg = Math.ceil(dmg / 2);
     return dmg;
   },
@@ -305,6 +311,7 @@ const Smart = {
   // it has been hurt and lives
   struck(e, sx, sy) {
     const lone = () => !G.enemies.some(o => o !== e && o.id === e.id && Math.abs(o.x - e.x) + Math.abs(o.y - e.y) < 6 * TS), flee = (at, t) => { if (!e.fled && e.hp < e.maxhp * at) { e.fled = 1; e.fleeT = t; return true; } return false; };
+    if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].struck) NATIVES[e.id].struck(e);
     if (e.id === 'warlock' && e.lv >= 3 && !(e.cdG > 0)) { e.shield = 1.5; e.shT = 1.5; e.cdG = 9; }
     if (e.id === 'golem' && e.lv >= 4 && e.hp < e.maxhp / 2 && !(e.cdG > 0)) { e.fortT = 3; e.cdG = 12; floatText(e.x, e.y - 18, 'FORTIFY', 2); }
     if (e.id === 'gargoyle' && e.lv >= 4 && e.hp < e.maxhp / 2 && !(e.cdG > 0)) { e.fortT = 3; e.mend = 3; e.cdG = 14; e.sm = null; e.tele = null; e.st = 'move'; floatText(e.x, e.y - 18, 'STONE FORM', 2); }

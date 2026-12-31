@@ -35,6 +35,13 @@ const MonsterGear = (() => {
   F('serpent','TIDEWALKER BOOTS','boots',3,{speed:.036,env:.15},[],[],{steady:.18});
   F('golem','OBSIDIAN PLATE','armor',3,{dr:.06,guard:16},[['thorns','',4]]);
   F('reaper','REAPERS SAND','relic',4,{aw:2},[nth(7,'drink',{hp:5},'blow')],['EVERY 7TH WEAPON HIT DRINKS 5 HEALTH']);
+  // The natives of the first three worlds
+  F('magmacrawler','CINDER CARAPACE','armor',2,{dr:.03,env:.15},[]);
+  F('hellhound','HELLHOUND COLLAR','amulet',3,{speed:.03,env:.1},[['dmg','charged',.06]]);
+  F('frostwraith','RIMEGLASS RING','ring',3,{res:.1},[['cheap','spell',.07]]);
+  F('crystalbeetle','FACETED HELM','helmet',2,{guard:12,dr:.02},[]);
+  F('treant','HEARTWOOD MANTLE','armor',3,{hp:18,regen:.4},[]);
+  F('bloodcrow','CROWFEATHER CHARM','relic',2,{speed:.03},[['gold','',2]]);
   // A second, much scarcer piece from each of the 42 hidden encounters.
   H(1,'THE KILN HEART','relic',{env:.16},[['burnaura','',6]],['FOES BESIDE YOU BURN FOR 6 A SECOND']);
   H(2,'THE BRASS WIND','amulet',{guard:18},[['dmg','charged',.12]]);
