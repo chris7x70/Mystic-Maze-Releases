@@ -1,6 +1,7 @@
 'use strict';
 // ===== The eight core modes: maze profile, setup, rules, scoring and CPU goals for each =====
 const BOUNTY = { rat: 10, bat: 10, blob: 10, skeleton: 20, zombie: 20, gremlin: 20, wolf: 30, spider: 30, snake: 30, mummy: 50, ghost: 50, gargoyle: 50, vampire: 80, warlock: 80, yeti: 80, troll: 120, golem: 120, minotaur: 120, dragon: 200, reaper: 200 };
+if (typeof NATIVES !== 'undefined') for (const id in NATIVES) BOUNTY[id] = [0, 10, 20, 50, 80, 80, 120, 120, 120][BEST[id].hp];   // the natives pay by how long they take to bring down
 const PORTALKINDS = [{ name: 'UNDEAD', ids: ['skeleton', 'zombie', 'ghost'] }, { name: 'BEAST', ids: ['wolf', 'spider', 'bat'] }, { name: 'INFERNAL', ids: ['imp', 'blob'] }, { name: 'ARCANE', ids: ['warlock', 'imp', 'ghost'] }];
 BEST.portal = { name: 'PORTAL', hp: 22, atk: 0, spd: 0, tier: 3, pts: 500, sz: 1, hw: 7, det: 0, idle: 'wander', act: 'wander', at: null, spawn: 'cellar', portal: 1, slowImm: 1, freezeImm: 1 };
 

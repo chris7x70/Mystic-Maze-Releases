@@ -8,9 +8,9 @@ const Fallen = (() => {
   function mine() { if (S.g !== G) Object.assign(S, { g: G, list: [], slow: 0 }); }
   const counts = () => G.mode === 'last' || G.mode === 'survival' || !!G.lms;
 
-  // called by killPlayer()
-  function fall(p) {
-    mine(); if (!counts() || p.benched) return;
+  // called by killPlayer(), and on a second device when the news of it arrives (lan.js)
+  function fall(p, told) {
+    mine(); if (!told && !counts() || p.benched) return;
     const left = G.players.filter(q => q.alive && !q.benched).length;
     S.list.push({ x: p.x, y: p.y, cls: p.cls, cos: p.cos || 0, col: colOf(p), t: 0, left, seed: p.id * 17 + p.cls, beat: 0 });
     if (!G.auto) S.slow = SLOW;

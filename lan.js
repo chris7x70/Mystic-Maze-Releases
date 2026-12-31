@@ -32,7 +32,7 @@ function lanApply(s) {
     const by = new Map(cur.map(e => [e.uid, e]));
     return inc.map(n => { link(n); const o = by.get(n.uid); if (!o) { n.nx = n.x; n.ny = n.y; return n; } const x = o.x, y = o.y; Object.assign(o, n); o.nx = n.x; o.ny = n.y; o.x = x; o.y = y; return o; });
   };
-  s.players.forEach((n, i) => { const o = P[i], x = o.x, y = o.y, away = o.nx === undefined; Object.assign(o, n); o.cl = CLASSES[o.cls]; o.nx = n.x; o.ny = n.y; if (!away) { o.x = x; o.y = y; } });
+  s.players.forEach((n, i) => { const o = P[i], x = o.x, y = o.y, away = o.nx === undefined, stood = o.alive; Object.assign(o, n); if (stood && !n.alive && n.out && !n.benched && !away && typeof Fallen !== 'undefined') Fallen.fall(o, true); o.cl = CLASSES[o.cls]; o.nx = n.x; o.ny = n.y; if (!away) { o.x = x; o.y = y; } });
   G.enemies = merge(G.enemies, s.enemies); for (const e of G.enemies) e.b = BEST[e.id];
   G.projs = merge(G.projs, s.projs); G.minions = merge(G.minions, s.minions);
   for (const k of ['items', 'fx', 'fires', 'orbs', 'drops', 'fields', 'mines', 'warns', 'wards', 'webs']) { s[k].forEach(link); G[k] = s[k]; }
@@ -440,7 +440,7 @@ function drawClientLobby() {
       if (U.screen === 'game') {
         if (Input.pressed('start')) { C.quit = !C.quit; sfx('menu'); }
         if (C.quit) { if (Input.pressed('attack')) { lanLeave(); U.screen = 'title'; return; } if (Input.pressed('block')) C.quit = false; }
-        if (!LAN.pad) { if (Input.pressed('select')) lanZoom(); lanSpectate(); lanSmooth(); }
+        if (!LAN.pad) { if (Input.pressed('select')) lanZoom(); lanSpectate(); lanSmooth(); if (typeof Fallen !== 'undefined') Fallen.tick(dt); }
       } else if (LAN.pad && U.screen === 'results' && Input.pressed('left')) lanUp({ t: 'go', d: -1 });
       else if (!LAN.pad && U.screen === 'results' && G.hunt && G.hunt.result && Hunter.showing() && (Input.pressed('left') || !Hunter.beat().done && ['attack', 'start', 'right', 'block'].some(b => Input.pressed(b)))) { if (Input.pressed('left')) Hunter.back(); else if (Input.pressed('block')) Hunter.skip(); else Hunter.next();   // everybody turns the pages on their own screen
       } else if (LAN.pad && U.screen === 'results' && (Input.pressed('right') || Input.pressed('attack') || Input.pressed('start'))) { lanUp({ t: 'go' }); sfx('ok');
