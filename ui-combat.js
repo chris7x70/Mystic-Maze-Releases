@@ -177,7 +177,7 @@ function drawVersus() {
     T2('AWAKENS AS', home, 426, s.dim, 1, pal, 'c');
     fit(kit.form, home, 438, s.gold, 2, cw - 8);
   });
-  const line = G.lms ? 'ONE LIFE EACH. THE LAST FELLOWSHIP STANDING PLACES FIRST' : G.brk ? 'ALL THREE MUST WALK OUT. FIRST FELLOWSHIP HOME PLACES FIRST' : G.championship ? 'THE MOST DOMINION PLACES FIRST' : mode.desc;
+  const line = G.lms ? 'ONE LIFE EACH. THE LAST FELLOWSHIP STANDING PLACES FIRST' : G.brk ? 'ALL THREE MUST WALK OUT. FIRST FELLOWSHIP HOME PLACES FIRST' : G.championship ? 'THE MOST DOMINION PLACES FIRST' : G.teams && !G.stage && mode.id === 'survival' ? 'FIVE WAVES. THE LAST SIDE STANDING TAKES IT.' : mode.desc;
   plate(48, 468, VW - 96, 36, s.stone, s.bg); fit(line, VW / 2, 479, s.l, 2, VW - 124);
   T2('SEED ' + (G.seed || ''), 52, VH - 22, s.dim, 1, pal);
   if (t > VS_SKIP) T2('PRESS ANY BUTTON', VW - 52, VH - 26, Math.floor(t * 3) % 2 ? s.l : s.dim, 2, pal, 'r');

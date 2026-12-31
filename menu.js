@@ -7,7 +7,7 @@ const QUICK = {
   d: 1, r: 0, t: 1, f: 0, together: false, rnd: false, cur: 0   // cur: the mode screen's cursor
 };
 // Fellowships are offered only where the mode knows them; the all-in-one championship is for single warriors
-const teamPlay = () => TEAMMODES.includes(MODES[U.mode].id), quickFormat = () => teamPlay() && QUICK.rounds[QUICK.r] !== MODES.length ? FORMATS[QUICK.f] : FORMATS[0];
+const teamPlay = () => TEAMMODES.includes(MODES[U.mode].id), quickFormat = () => teamPlay() ? FORMATS[QUICK.f] : FORMATS[0];
 const quickStore = () => { try { localStorage.setItem('mm_quick', JSON.stringify({ mode: MODES[U.mode].id, world: U.world, d: QUICK.d, r: QUICK.r, t: QUICK.t, f: FORMATS[QUICK.f].id, together: QUICK.together, rnd: QUICK.rnd, cls: U.sel, cos: U.cos, pcolors: U.pcolors })); } catch (e) { } };
 try { // the last Quick Match comes back exactly as it was left
   const s = JSON.parse(localStorage.getItem('mm_quick') || 'null');

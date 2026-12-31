@@ -114,12 +114,12 @@ const RULES = {
   siege: { ms: 'SIEGE', setup() { Siege.setup(); }, hurt(e, owner, dmg) { Siege.hurt(e, owner, dmg); }, kill(e, owner) { Siege.slain(e, owner); }, tick(g, dt) { return Siege.tick(dt); }, ai(p, consider) { Siege.ai(p, consider); } },
   survival: {
     coop: true,
-    setup() { noEvents(['guardian', 'final', 'mystickey', 'goldkey', 'awake']); G.friendly = true; G.players.forEach(p => p.team = 0); G.wave = 0; G.budget = 0; G.enemies.length = 0; },
+    setup() { noEvents(['guardian', 'final', 'mystickey', 'goldkey', 'awake']); G.friendly = true; if (!G.teams) G.players.forEach(p => p.team = 0); G.wave = 0; G.budget = 0; G.enemies.length = 0; },
     tick() {
       const len = G.dur / 5, w = Math.min(5, 1 + Math.floor(G.time / len)), into = G.time - (w - 1) * len;
       if (w !== G.wave && G.time > 3) {
         G.wave = w; announce(w === 5 ? 'FINAL WAVE!' : 'WAVE ' + w, 2.5); G.budget = 14 + 8 * w; G.frenzy = w >= 3;
-        for (const p of G.players) if (p.out) { respawn(p); p.out = false; p.hp = Math.round(p.maxhp / 2); }
+        for (const p of G.players) if (p.out && !(G.teams && G.teams[p.team].gone)) { respawn(p); p.out = false; p.hp = Math.round(p.maxhp / 2); }
         const wp = worldPop(), pool = [...wp.p, ...(w >= 3 ? wp.e : [])].filter(id => BEST[id].tier <= w + 1);
         for (let i = 0; i < 2 + w; i++) { const sp = mrand.pick(G.W.spawners), m = spawnEnemy(mrand.pick(pool.length ? pool : wp.p), sp.x + DX[sp.dir], sp.y + DY[sp.dir], w >= 4 && i === 0); if (m) { m.aware = true; m.st = 'move'; } }
         if (w === 4) for (const tr of G.W.traps) tr.hot = true;

@@ -1,11 +1,12 @@
 'use strict';
 // ===== Team Select: how many sides, and who of the people here stands on which =====
-// Shown after the mode, for the modes that can be played in Fellowships. The sides themselves are made by Teams.arcade.
+// Shown after the mode: every Arcade mode can be played in Fellowships. The sides themselves are made by Teams.arcade.
 const TeamSel = (() => {
   const people = () => U.couch || [{ cls: U.sel, cos: U.cos }];
   const open = () => { U.screen = 'teamsel'; };
   function back() { quickStore(); ModeSelect.open(); U.screen = 'quick'; sfx('menu'); }
-  function next() { quickStore(); WorldSel.open(); sfx('ok'); }
+  const mayhem = () => QUICK.rounds[QUICK.r] === MODES.length;
+  function next() { quickStore(); if (mayhem()) return startQuick(); WorldSel.open(); sfx('ok'); }
   function format(by) { QUICK.f = (QUICK.f + by + FORMATS.length) % FORMATS.length; quickStore(); sfx('menu'); }
   const choice = () => people().length > 1 && FORMATS[QUICK.f].id !== 'free';
   function together() { if (!choice()) return; QUICK.together = !QUICK.together; quickStore(); sfx('menu'); }
@@ -66,10 +67,10 @@ const TeamSel = (() => {
       button(184, 468, 400, 34, s, false, ''); fit(label, VW / 2, 478, s.gold, 2, 380); hit(184, 468, 400, 34, together);
     } else {
       fit(f.desc, VW / 2, 452, s.l, 3, 720);
-      fit(f.id === 'free' ? 'NO SIDES: EVERY WARRIOR FOR THEMSELVES' : 'THE COMPUTER FILLS EVERY EMPTY PLACE', VW / 2, 484, s.dim, 2, 720);
+      fit(f.id === 'free' ? MODES[U.mode].id === 'survival' && !mayhem() ? 'NO SIDES: ALL FOUR SURVIVE TOGETHER' : 'NO SIDES: EVERY WARRIOR FOR THEMSELVES' : 'THE COMPUTER FILLS EVERY EMPTY PLACE', VW / 2, 484, s.dim, 2, 720);
     }
     hit(7, 122, 754, 306, next);
-    hints('LEFT/RIGHT: SIDES   A: WORLD   B: MODES', s, 522);
+    hints('LEFT/RIGHT: SIDES   A: ' + (mayhem() ? 'FIGHT' : 'WORLD') + '   B: MODES', s, 522);
   }
   return { open, update, draw, sides };
 })();

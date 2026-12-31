@@ -16,7 +16,7 @@ const Seals = {
     for (const [x, y] of spots) { G.t[idx(x, y)] = T.POST; G.items = G.items.filter(i => Math.floor(i.x / TS) !== x || Math.floor(i.y / TS) !== y); }
     G.seals = { act: 1, need: n || SEALS.guardians, down: 0, free: false, pillars: spots.map(([x, y]) => ({ x, y, on: false })), exit: null, echo: null, shine: false };
     G.sealWait = 0; Seals.guardians(G.seals.need);
-    const moods = mrand.shuffle(['hunter', 'hunter', 'raider', 'warden']); G.players.forEach((p, i) => p.mood = moods[i]);   // rivals do not all think alike
+    const moods = mrand.shuffle(['hunter', 'hunter', 'raider', 'warden']); G.players.forEach((p, i) => p.mood = moods[i % 4]);   // rivals do not all think alike
   },
   // the strongest of this world first, then strangers; spread out, away from the starting corners, all of them marked alike
   guardians(n) {

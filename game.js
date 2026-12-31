@@ -172,7 +172,7 @@ function killPlayer(p, owner, kind) {
   if (p.weapons.length > 1) { if (mrand.chance(.7) && !(EQUIP[p.weapons[1]] || {}).rare) spawnItem('w:' + p.weapons[1], p.x + 4, p.y); dropEquip(p); }   // a Legendary find is not handed back
   if (G.runes) losePower(p);
   if (G.rules && G.rules.death) G.rules.death(p);
-  if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; } else if (G.lms) Stand.fallen(p, owner); else if (G.brk) Breakout.captured(p, owner); else if (G.teams) Teams.fallen(p, owner); else p.respawnT = 4;
+  if (G.mode === 'last' || G.mode === 'survival') { p.out = true; p.outT = G.time; if (G.teams && !G.stage) Teams.lost(p, owner); } else if (G.lms) Stand.fallen(p, owner); else if (G.brk) Breakout.captured(p, owner); else if (G.teams) Teams.fallen(p, owner); else p.respawnT = 4;
   if (G.siege) Siege.spent(p);
 }
 // falling costs the larger half of your power; from rank 2 on, one rune lies where you fell for anyone to take
@@ -613,7 +613,7 @@ function updateDirector(dt) {
   G.extraDropT -= dt; if (G.extraDropT <= 0 && G.time > 15) { G.extraDropT = 26 + mrand.next() * 16; addDrop(mrand.pick(['supply', 'treasure', 'weapon', 'supply', 'mystery']), false); }
   G.stoneT -= dt; if (G.stoneT <= 0) { G.stoneT = (CFG.stones.dropMin + mrand.next() * (CFG.stones.dropMax - CFG.stones.dropMin)) / lean(); if (canStone()) { addDrop('stone', mrand.chance(.5)); announce('MYSTIC STONE INCOMING!', 2.2); sfx('stone_fall'); } }
   // keep a minimum population
-  G.popT -= dt; if (G.popT <= 0) { G.popT = 6; if ((G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams ? ROYALE.war.few : 5)) { const s = G.W.spawners.filter(s => !s.sealed && s.state === 'dormant'); if (s.length) mrand.pick(s).t = 0; } }
+  G.popT -= dt; if (G.popT <= 0) { G.popT = 6; if ((G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams && G.stage ? ROYALE.war.few : G.teams && G.royale ? ROYALE.war.few : 5)) { const s = G.W.spawners.filter(s => !s.sealed && s.state === 'dormant'); if (s.length) mrand.pick(s).t = 0; } }
 }
 
 // ---------- AI warriors ----------
@@ -762,7 +762,7 @@ function aiControl(p, dt) {
 
 // ---------- new game / update ----------
 function newGame(o) {
-  const sides = !!o.format && o.format !== 'free' && TEAMMODES.includes(o.mode); if (sides) o.war = true;   // Fellowships in Arcade
+  const sides = !!o.format && o.format !== 'free' && TEAMMODES.includes(o.mode); if (sides && o.mode === 'relic') o.war = true;   // Fellowships in Arcade
   const seed = o.seed >>> 0 || ((Math.random() * 4294967295) >>> 0);
   if (o.adv) setDims(ADV.w, AdvGen.height(o.adv.contract)); else setDims(AW, AH);
   const W = o.adv ? AdvGen.build(o.adv) : genWorld(seed);
@@ -849,6 +849,7 @@ function updateGame(dt) {
   updateCombat(dt); if (G.runes) updateRunes(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }
   // end conditions
+  if (G.teams && !G.stage && !G.royale) TeamModes.tick(dt);
   if (G.adv) return Adventure.tick(dt);
   if (G.stage) return Expedition.tick(dt);
   if (G.bossFight) { const me = G.players[0]; if (G.bossDown || !me.alive) { me.respawnT = 0; G.winner = me.alive ? me : G.players[1]; return endGame(); } }
@@ -856,7 +857,8 @@ function updateGame(dt) {
   const inPlay = G.players.filter(p => !p.out && !p.escaped);
   if (G.winner) endGame();
   else if (left <= 0) endGame();
-  else if (G.mode === 'last' && G.players.filter(p => !p.out).length <= 1) endGame();
+  else if (G.mode === 'last' && (G.teams && !G.stage ? Teams.sidesLeft() : G.players.filter(p => !p.out).length) <= 1) endGame();
+  else if (G.mode === 'survival' && G.teams && !G.stage && Teams.sidesLeft() <= 1) endGame();
   else if (inPlay.length === 0) endGame();
 }
 // objective modes: a round only has a winner when the objective was actually completed
@@ -873,9 +875,9 @@ function judge(arr) {
 function endGame() {
   if (G.over) return; G.over = true; G.endT = 0;
   const arr = G.players.slice();
+  if (G.teams && !G.stage) { if (G.rush) Vaults.rank(); if (G.hunt) { Hunter.rank(); Hunter.keep(); } return Teams.finish(); }
   if (G.rush && !G.stage) { Vaults.rank(); sfx('win'); return; }
   if (G.hunt && !G.stage) { Hunter.rank(); Hunter.keep(); sfx('win'); return; }
-  if (G.teams && !G.stage) return Teams.finish();
   if (!G.stage && !G.bossFight && judge(arr)) return;
   if (G.mode === 'last') { const surv = arr.filter(p => !p.out); if (surv.length === 1) { surv[0].score += 1000; } }
   if (G.ms) { arr.sort((a, b) => b.ms - a.ms || b.score - a.score); G.winner = G.lost ? null : arr[0]; G.ranking = arr; sfx(G.lost ? 'die' : 'win'); return; }

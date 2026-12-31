@@ -48,7 +48,7 @@ const Jail = {
     G.jail = { cells, men, exit: null, run: -1, alarm: 0, saved: 0, need: JAIL.need };
     G.jailPlan = { trail: [], men: men.map(() => ({ s: 0, ox: 0, oy: 0, n: 0, wait: 0 })), n: 0, dry: 0, given: 0, seen: new Set(), late: false };
     G.sched = G.sched.filter(e => e[1] !== 'goldkey' && e[2] !== 'royal' && e[1] !== 'guardian' && e[2] !== 'mystickey');
-    for (const p of G.players) { p.ms = 0; p.freed = 0; p.stole = 0; p.gateT = 0; } const moods = mrand.shuffle(['hunter', 'raider', 'raider', 'warden']); G.players.forEach((p, i) => p.mood = moods[i]);
+    for (const p of G.players) { p.ms = 0; p.freed = 0; p.stole = 0; p.gateT = 0; } const moods = mrand.shuffle(['hunter', 'raider', 'raider', 'warden']); G.players.forEach((p, i) => p.mood = moods[i % 4]);
     cells.forEach((c, i) => { Jail.guard(i, c.w > 1); if (c.w > 1) { Jail.guard(i, false); Jail.guard(i, false); } });   // a double cell is worth more, and watched by three
   },
   // the first keys lie where no corner has the better of it; the seconds before belong to weapons and runes

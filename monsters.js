@@ -108,7 +108,7 @@ function spawnFromSpawner(s) {
   for (let i = 0; i < c.length; i++) { r -= w[i]; if (r <= 0) { pick = c[i]; break; } }
   return !!spawnEnemy(pick, s.x + DX[s.dir], s.y + DY[s.dir], false);
 }
-function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams ? ROYALE.war.wild : G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
+function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams && (G.stage || G.royale) ? ROYALE.war.wild : G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
 function populate() {
   G.budget = 36; const wp = worldPop();
   for (const s of G.W.spawners) { const id = mrand.pick(wp.p.concat(wp.e)); s.style = BEST[id].spawn; }

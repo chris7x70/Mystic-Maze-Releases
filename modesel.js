@@ -17,7 +17,7 @@ const ModeSelect = (() => {
   const value = k => k === 'CPU DIFFICULTY' ? QUICK.diff[QUICK.d][0] : k === 'ROUNDS' ? QUICK.rounds[QUICK.r] === MODES.length ? 'ALL 8' : String(QUICK.rounds[QUICK.r]) : QUICK.time[QUICK.t] + ' MIN';
   function open() { QUICK.cur = tileOf(); opt = 0; }
   // Mayhem draws its own eight worlds; everything else asks where to fight
-  function fight() { quickStore(); if (QUICK.rounds[QUICK.r] === MODES.length) startQuick(); else if (teamPlay()) { TeamSel.open(); sfx('ok'); } else { WorldSel.open(); sfx('ok'); } }
+  function fight() { quickStore(); if (teamPlay()) { TeamSel.open(); sfx('ok'); } else if (QUICK.rounds[QUICK.r] === MODES.length) startQuick(); else { WorldSel.open(); sfx('ok'); } }
   function back() { Showcase.open(U.lineup); U.screen = 'select'; sfx('menu'); }
   function random() { let i = mrand.int(0, 6); if (i >= tileOf()) i++; QUICK.cur = i; choose(i); sfx('pick'); }
 
@@ -120,7 +120,7 @@ const ModeSelect = (() => {
     const people = (U.couch || [0]).length, F = quickFormat(), best = modeBests()[m.id];
     fit(mayhem ? 'MAYHEM CHAMPIONSHIP' : m.name, 368, s.gold, 3);
     fit(mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME' : TILE_SAY[m.id] || m.desc, 398, s.l, 2);
-    fit(QUICK.time[QUICK.t] + ' MIN   ' + (teamPlay() && !mayhem ? 'TEAM BATTLES   ' : F.name + '   ') + people + (people > 1 ? ' PLAYERS' : ' PLAYER') + (!teamPlay() && people < 4 ? ' + ' + (4 - people) + ' CPU' : '') + (mayhem ? '' : best ? '   YOUR BEST ' + best : ''), 424, s.dim, 2);
+    fit(QUICK.time[QUICK.t] + ' MIN   ' + F.name + '   ' + people + (people > 1 ? ' PLAYERS' : ' PLAYER') + (F.id === 'free' && people < 4 ? ' + ' + (4 - people) + ' CPU' : '') + (mayhem ? '' : best ? '   YOUR BEST ' + best : ''), 424, s.dim, 2);
     const K = options(); opt = Math.min(opt, K.length - 1);
     const w = Math.floor((754 - (K.length - 1) * 4) / K.length);
     let x = 7;
@@ -134,7 +134,7 @@ const ModeSelect = (() => {
       hit(x, 454, w, 58, () => { QUICK.cur = 8; opt = i; quickChange(k, 1); });
       x += w + 4;
     });
-    hints(QUICK.cur === 8 ? 'A: CHANGE   LEFT/RIGHT: PICK   B: WARRIORS' : (mayhem ? 'A: FIGHT' : teamPlay() ? 'A: TEAMS' : 'A: WORLD') + '   Y: RANDOM   DOWN: OPTIONS   B: WARRIORS', s, 522);
+    hints(QUICK.cur === 8 ? 'A: CHANGE   LEFT/RIGHT: PICK   B: WARRIORS' : (teamPlay() ? 'A: TEAMS' : mayhem ? 'A: FIGHT' : 'A: WORLD') + '   Y: RANDOM   DOWN: OPTIONS   B: WARRIORS', s, 522);
   }
   return { open, update, draw };
 })();

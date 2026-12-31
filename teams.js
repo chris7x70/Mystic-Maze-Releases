@@ -22,8 +22,8 @@ const FELLOWSHIPS = [
 const STURDY = [0, 4, 5, 10, 13, 15], ODD = .12, OLD = .55;   // callings that can stand in front; how often a strange party comes along; how often a corner goes to somebody you have met before
 const STYLES = { defend: 'DEFENDERS', warlord: 'WARLORDS', raid: 'RAIDERS', hunter: 'OPPORTUNISTS', conquer: 'CONQUERORS' };
 const ORDINAL = ['', '1ST', '2ND', '3RD', '4TH'];
-// Arcade: how many sides, how many warriors on each. Only the modes named here may be played in Fellowships
-const FORMATS = [{ id: 'free', name: 'FREE FOR ALL', n: 4, size: 1, desc: 'FOUR WARRIORS, EACH FOR THEMSELVES' }, { id: 'duos', name: 'DUOS', n: 2, size: 2, desc: 'TWO AGAINST TWO' }, { id: 'duel', name: 'FELLOWSHIP DUEL', n: 2, size: 3, desc: 'THREE AGAINST THREE' }, { id: 'triple', name: 'TRIPLE THREAT', n: 3, size: 3, desc: 'THREE FELLOWSHIPS OF THREE' }, { id: 'royale', name: 'FELLOWSHIP ROYALE', n: 4, size: 3, desc: 'FOUR FELLOWSHIPS OF THREE' }], TEAMMODES = ['relic'];
+// Arcade: how many sides, how many warriors on each. The modes named here may be played in Fellowships: all eight
+const FORMATS = [{ id: 'free', name: 'FREE FOR ALL', n: 4, size: 1, desc: 'FOUR WARRIORS, EACH FOR THEMSELVES' }, { id: 'duos', name: 'DUOS', n: 2, size: 2, desc: 'TWO AGAINST TWO' }, { id: 'duel', name: 'FELLOWSHIP DUEL', n: 2, size: 3, desc: 'THREE AGAINST THREE' }, { id: 'triple', name: 'TRIPLE THREAT', n: 3, size: 3, desc: 'THREE FELLOWSHIPS OF THREE' }, { id: 'royale', name: 'FELLOWSHIP ROYALE', n: 4, size: 3, desc: 'FOUR FELLOWSHIPS OF THREE' }], TEAMMODES = ['key', 'rush', 'hunt', 'jail', 'relic', 'last', 'survival', 'siege'];
 const formatOf = id => FORMATS.find(f => f.id === id) || FORMATS[0];
 const HUES = ['RED', 'BLUE', 'GREEN', 'YELLOW'], COMRADE = .85;   // the colors by name; how clever a player's own companions are, whatever the difficulty
 const WARORDERS = ['FREE', 'ATTACK', 'DEFEND', 'RELICS'];         // what a player may ask of the companions in Arcade
@@ -93,7 +93,7 @@ const Teams = {
   // a player's word to the companions
   command(p, d) { const q = G.teams && G.teams[p.team]; if (!q || q.order === undefined || G.over || !Teams.crew(p.team).some(c => c.ai)) return; q.order = (q.order + d + WARORDERS.length) % WARORDERS.length; const C = G.royalePlan && G.royalePlan.side; if (C) C[p.team].t = 0; floatText(p.x, p.y - 20, WARORDERS[q.order] + '!', 2); sfx('menu'); },
   // the end of an Arcade match
-  finish() { const L = Teams.rank(), none = !G.teams.some(q => q.pts); G.failed = none; G.ranking = L.flatMap(t => Teams.crew(t).sort((a, b) => b.ms - a.ms)); G.winner = none ? null : G.ranking[0]; sfx(none ? 'die' : 'win'); },
+  finish() { const own = !G.royale, L = own ? TeamModes.score() : Teams.rank(), none = own ? TeamModes.failed() : !G.teams.some(q => q.pts); G.failed = none; G.ranking = L.flatMap(t => Teams.crew(t).sort((a, b) => b.ms - a.ms)); G.winner = none ? null : G.ranking[0]; sfx(none ? 'die' : 'win'); },
   people: () => G.players.filter(p => p.pn),
   // rivals for a party, and no calling twice on the whole board. known: the records of those met before (p.fw.rivals); they like to come back
   rivals(taken, n, known, size = TEAMS.size, hues) {
@@ -141,6 +141,13 @@ const Teams = {
     else { p.out = true; p.outT = G.time; p.respawnT = 0; if (Teams.gone(p.team)) announce(T_.name + ' IS NO MORE!', 3); }
   },
   gone: t => Teams.crew(t).every(p => p.out),
+  // out for good (Last Man Standing, and Survival until the next wave). A side with nobody left standing is gone for the rest of the match
+  lost(p, owner) {
+    const T_ = G.teams[p.team]; T_.fell++; if (owner && owner.isPlayer && owner.team !== p.team) { const b = owner.beat || (owner.beat = {}); b[p.team] = (b[p.team] || 0) + 1; }
+    if (!T_.gone && Teams.gone(p.team)) { T_.gone = G.time || .01; announce(T_.name + ' IS NO MORE!', 2.6); }
+  },
+  standing: t => Teams.crew(t).filter(p => !p.out).length,
+  sidesLeft: () => G.teams.filter((q, t) => Teams.standing(t)).length,
   back(p) { const [x, y] = Teams.haven(p); p.inv = p.safe = TEAMS.safe; p.x = x * TS + 8; p.y = y * TS + 8; p.hp = Math.round(p.maxhp * TEAMS.hp); p.boots = 0; p.rangeB = 0; p.plan = null; p.aiPath = null; p.aiT = 0; G.fx.push({ k: 'ring', x: p.x, y: p.y, t: .35 }); },
   // the shared score, and who leads. Equal points: who held altars for longer, raised more, broke more, brought down more with their armies, fell less
   rank() {
@@ -162,3 +169,36 @@ const Teams = {
     if (left < 60 && !S.last) { S.last = 1; announce('ONE MINUTE: ' + q.name + ' LEADS BY ' + by, 3); sfx('warn'); }
   }
 };
+
+// ===== How each mode judges the sides. Relic Royale has its own score (Teams.rank); every other mode plays by its own rules and is added up here =====
+// key: what puts one side ahead of another, most telling first. pts: the number shown beside its name
+const TeamModes = (() => {
+  const sum = (L, f) => L.reduce((a, p) => a + (f(p) || 0), 0);
+  const escaped = L => { const out = L.filter(p => p.escaped); return [out.length ? 1 : 0, -Math.min(1e9, ...out.map(p => p.escT))]; };
+  const stood = (t, L) => [Teams.standing(t) ? 1e9 : G.teams[t].gone || 0, Teams.standing(t)];
+  const RULE = {
+    key: { unit: 'POINTS', idle: 'NO SEAL IS BROKEN YET', key: (t, L) => [...escaped(L), sum(L, p => p.seals), sum(L, p => p.score)], pts: L => 100 * sum(L, p => p.seals) + 1000 * escaped(L)[0], failed: () => !G.players.some(p => p.escaped), won: 'ESCAPED THE MAZE', none: 'NOBODY ESCAPED', lines: L => ['SEALS ' + sum(L, p => p.seals), 'KILLS ' + sum(L, p => p.stats.kills)] },
+    rush: { unit: 'BANKED', idle: 'ONLY BANKED TREASURE COUNTS', key: (t, L) => [sum(L, p => p.bank)], pts: L => sum(L, p => p.bank), failed: () => !G.players.some(p => p.bank > 0), won: 'BANKED THE MOST', none: 'NOTHING WAS BANKED', lines: L => ['CARRIED ' + sum(L, p => p.pouch), 'CHESTS ' + sum(L, p => p.stats.chests)] },
+    hunt: { unit: 'BOUNTY', idle: 'NO BOUNTY YET', key: (t, L) => [hunted(L)], pts: L => hunted(L), failed: () => !G.players.some(p => hunted([p]) > 0), won: 'THE GREATEST HUNTERS', none: 'THE HUNT CAME HOME EMPTY', lines: L => ['CAUGHT ' + sum(L, p => p.sec), 'KILLS ' + sum(L, p => p.stats.kills)] },
+    jail: { unit: 'POINTS', idle: 'NO PRISONER IS FREE YET', key: (t, L) => [...escaped(L), sum(L, p => p.ms), sum(L, p => p.score)], pts: L => 100 * sum(L, p => p.ms) + 1000 * escaped(L)[0], failed: () => !G.players.some(p => p.escaped), won: 'LED THEIR PRISONERS OUT', none: 'NOBODY ESCAPED', lines: L => ['PRISONERS ' + sum(L, p => p.ms), 'KILLS ' + sum(L, p => p.stats.kills)] },
+    last: { unit: 'STANDING', idle: 'ONE LIFE EACH', key: (t, L) => [...stood(t, L), sum(L, p => p.alive ? p.hp / p.maxhp : 0)], pts: (L, t) => Teams.standing(t), failed: () => false, won: 'THE LAST STANDING', none: 'NOBODY IS LEFT', lines: (L, t) => ['STANDING ' + Teams.standing(t) + ' OF ' + L.length, 'FELLED ' + sum(L, p => p.stats.kills)] },
+    survival: { unit: 'POINTS', idle: 'SURVIVE THE FIVE WAVES', key: (t, L) => [Teams.standing(t) ? 1 : 0, sum(L, p => p.score) + 2000 * Teams.standing(t)], pts: (L, t) => sum(L, p => p.score) + 2000 * Teams.standing(t), failed: () => false, won: 'OUTLASTED THE MAZE', none: 'THE MAZE WINS', lines: (L, t) => ['STANDING ' + Teams.standing(t) + ' OF ' + L.length, 'KILLS ' + sum(L, p => p.stats.kills)] },
+    siege: { unit: 'SIEGE', idle: 'BREAK THE PORTALS', key: (t, L) => [sum(L, p => p.ms), sum(L, p => p.score)], pts: L => sum(L, p => p.ms), failed: () => !G.bossDown, won: 'DID THE MOST TO BREAK THE SIEGE', none: 'THE DUNGEON HELD', lines: L => ['KILLS ' + sum(L, p => p.stats.kills), 'SCORE ' + sum(L, p => p.score)] }
+  };
+  // during the hunt, the bounty; after it, the bounty and what the captured creatures are worth
+  function hunted(L) { const R = G.over && G.hunt && G.hunt.result; return sum(L, p => R ? R.rows[p.id].total : p.ms); }
+  const rule = () => RULE[G.mode];
+  function score() {
+    const R = rule(), K = G.teams.map((q, t) => { const L = Teams.crew(t); q.pts = R.pts(L, t); return R.key(t, L); });
+    const order = G.teams.map((q, t) => t).sort((a, b) => { for (let i = 0; i < K[a].length; i++) if (K[a][i] !== K[b][i]) return K[b][i] - K[a][i]; return G.teams[a].fell - G.teams[b].fell || a - b; });
+    order.forEach((t, i) => { G.teams[t].place = i + 1; }); return order;
+  }
+  return {
+    score, rule,
+    failed: () => rule().failed(),
+    // every step of an Arcade match between sides (Relic Royale runs Teams.tick instead)
+    tick(dt) { for (const p of G.players) if (p.safe > 0) { p.safe -= dt; if (p.alive && p.atkT > 0) { p.inv = 0; p.safe = 0; } } const S = G.teamPlan || (G.teamPlan = { t: 0 }); if ((S.t -= dt) <= 0) { S.t = .25; score(); } },
+    unit: () => G.royale ? 'POINTS' : rule().unit,
+    idle: () => G.royale ? 'ONLY ALTARS EARN DOMINION' : rule().idle
+  };
+})();

@@ -45,7 +45,7 @@ const Hunter = {
     const slow = Math.min(...CLASSES.map(c => c.speed || 1)) * 64, k = G.dur / 300;
     G.hunt = { throws: [], binds: [], duds: [], note: null, legend: null, came: 0, got: 0, met: false, result: null, places: null };
     G.huntPlan = { id: G.seed.toString(36) + '-' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), pot: new Map(), book: [], n: 0, tick: 0, slow, k, next: 0, bag: [], last: [], legendAt: G.dur * HUNT.legend, supplyAt: HUNT.supply * k, airAt: HUNT.air * k, seen: [], clean: !G.lab && !G.bossFight, log: { spawn: 0, legend: 0, killed: 0, lost: 0, throws: 0, duds: 0, ordinary: 0 } };
-    G.players.forEach((p, i) => { p.xtal = HUNT.start; p.sec = 0; p.aimT = 0; p.aimN = 0; p.thrT = 0; p.hk = null; }); const L = mrand.shuffle(HSTYLES.slice()); G.players.forEach((p, i) => { p.hk = L[i]; });
+    G.players.forEach((p, i) => { p.xtal = HUNT.start; p.sec = 0; p.aimT = 0; p.aimN = 0; p.thrT = 0; p.hk = null; }); const L = mrand.shuffle(HSTYLES.slice()); G.players.forEach((p, i) => { p.hk = L[i % L.length]; });
     for (let i = 0; i < HUNT.floor; i++) Hunter.supply(true); for (let i = 0; i < (G.stage ? HUNT.quest[0] : HUNT.open); i++) Hunter.arrive(false);   // three hunters on one side meet more of them, or a stage could not be won
     G.huntPlan.next = Hunter.wait();
   },
