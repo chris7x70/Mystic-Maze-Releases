@@ -70,7 +70,7 @@ const Smart = {
   },
 
   // ---------- what changes about ordinary behaviour ----------
-  det: e => e.b.det + (e.lv >= 2 ? { skeleton: 3, mummy: 3, zombie: 3, dragon: 2 }[e.id] || 0 : 0),
+  det: e => e.b.det + (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].sight ? NATIVES[e.id].sight(e) : 0) + (e.lv >= 2 ? { skeleton: 3, mummy: 3, zombie: 3, dragon: 2 }[e.id] || 0 : 0),
   lose: e => (e.b.lose || e.b.det * 1.8) + (e.lv >= 2 ? { skeleton: 6, mummy: 10, zombie: 10, reaper: 10 }[e.id] || 0 : 0),
   shy: e => (e.id === 'warlock' || e.id === 'serpent' || e.id === 'imp') && e.lv < 2 ? 1 : 3,   // how close a caster lets a warrior come
   idle(e) { return e.id === 'spider' && e.lv < 2 ? 'wander' : e.b.idle; },
@@ -292,7 +292,7 @@ const Smart = {
     if (e.id === 'golem' && e.lv >= 2 && (kind === 'arrow' || kind === 'bolt')) dmg = Math.max(0, dmg - 6);
     if (e.id === 'scorpion' && e.lv >= 4 && front && kind !== 'heavy') dmg = Math.max(1, dmg - 6);
     if (e.id === 'yeti' && e.lv >= 2 && Math.abs(e.ttx - e.home.x) + Math.abs(e.tty - e.home.y) <= 5) dmg = Math.ceil(dmg * .8);
-    if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].soak) dmg = NATIVES[e.id].soak(e, dmg, kind);
+    if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].soak) dmg = NATIVES[e.id].soak(e, dmg, kind, sx, sy);
     if (e.fortT > 0 && kind !== 'heavy') dmg = Math.ceil(dmg / 2);
     return dmg;
   },
