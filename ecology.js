@@ -62,6 +62,20 @@ const Ecology = {
   near(a, b, r) { return Math.abs(a.ttx - b.ttx) + Math.abs(a.tty - b.tty) <= r; },
 
   // ---------- every step (game.js) ----------
+  // each mode asks its own thing of them, settled once as each one arrives (the design's section 13)
+  rank(e) {
+    e.ranked = 1; if (e.boss || e.summoned && !G.siege) return;
+    const d = Smart.dial().d, top = d ? 5 : 4;
+    if (G.mode === 'survival') { const w = Math.max(1, G.wave || 1), lv = Math.max(Math.min(e.lv, w), w - 2); if (lv !== e.lv) Smart.set(e, Math.min(lv, top)); return; }   // gentle at first, hunters later
+    let f = 0;
+    if (G.hunt) f = e.lv + 1;                                                                    // Monster Hunter: tougher obstacles (the Mystic creatures are not levelled at all)
+    else if (e.sg) f = d ? 3 : 2;                                                                // Mystic Key: what watches the seals
+    else if (G.rush && e.vg !== undefined) f = 2 + Math.max(0, (G.rush.vaults[e.vg] || {}).tier || 0);   // Treasure Rush: the richer the vault, the better the guard
+    else if ((G.jail || G.brk) && (e.vg !== undefined || e.warden)) f = e.warden ? 4 : 3;        // Prison Break
+    else if (G.siege && (e.brood !== undefined || e.guardian)) f = G.siege.act + (e.guardian ? 1 : 0);   // Dungeon Siege: higher each act
+    else if (G.mode === 'last' || G.lms) f = 1 + Math.floor(G.players.filter(p => p.out).length * 4 / G.players.length);   // the fewer left, the worse it gets
+    f = Math.min(f, top); if (f > e.lv) Smart.set(e, f);
+  },
   tick(dt) {
     const E = Ecology.state();
     if (E.at !== null && G.time >= E.at) Ecology.begin(E.id);
@@ -71,6 +85,7 @@ const Ecology = {
       if (E.left <= 0) announce('THE ' + v.name + ' IS OVER', 2);
     }
     if ((E.t -= dt) > 0) return; E.t = TEAMWORK.every;
+    for (const e of G.enemies) if (e.lv && !e.ranked) Ecology.rank(e);
     const L = G.enemies.filter(e => e.lv && e.st !== 'dormant'), of = id => L.filter(e => e.id === id), helpers = id => of(id).filter(e => e.lv >= 2);
     for (const e of L) e.tie = e.behind = null;
     // a warlock throws a shield over a skeleton
