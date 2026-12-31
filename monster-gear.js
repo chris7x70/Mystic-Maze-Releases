@@ -60,6 +60,16 @@ const MonsterGear = (() => {
   F('tentaclehorror','DEEPLING GRIPS','gloves',3,{guard:12,res:.06},[]);
   F('spellbook','TORN PAGE','relic',3,{regen:.5},[['dmg','spell',.07]]);
   F('familiar','FAMILIARS BELL','relic',2,{regen:.4,res:.04},[]);
+  F('clockwork','CLOCKWORK GEARS','relic',3,{dr:.02},[['cd','all',.06]]);
+  F('ironhound','IRONJAW GREAVES','boots',3,{guard:14,speed:.015},[]);
+  F('centipede','HUNDRED LEGS','boots',2,{speed:.045},[]);
+  F('broodweaver','BROODSILK ROBE','armor',3,{res:.14,dr:.025},[]);
+  F('sunsentinel','SUNFORGED HELM','helmet',3,{dr:.04,env:.15},[]);
+  F('moonguardian','CRESCENT PENDANT','amulet',3,{regen:.55},[]);
+  F('cursedpuppet','CUT STRING','ring',2,{chest:.08,res:.05},[]);
+  F('jester','JESTERS BELLS','relic',3,{chest:.12},[['gift','',.15]]);
+  F('shadowstalker','STALKERS SHROUD','armor',3,{speed:.03,dr:.03},[]);
+  F('voideye','STARING STONE','amulet',3,{regen:.4},[['dmg','spell',.08]]);
   // A second, much scarcer piece from each of the 42 hidden encounters.
   H(1,'THE KILN HEART','relic',{env:.16},[['burnaura','',6]],['FOES BESIDE YOU BURN FOR 6 A SECOND']);
   H(2,'THE BRASS WIND','amulet',{guard:18},[['dmg','charged',.12]]);
