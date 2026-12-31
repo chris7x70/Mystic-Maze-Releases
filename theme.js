@@ -17,7 +17,6 @@ let HITS = [];
 const hit = (x, y, w, h, fn) => HITS.push({ x, y, w, h, fn });
 cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * SW / r.width - (SW - VW) / 2, y = (e.clientY - r.top) * VH / r.height;
-  if (U.screen === 'title' && U.introT < INTRO) { Front.boot(); Sfx.unlock(); return; }
   for (let i = HITS.length - 1; i >= 0; i--) { const h = HITS[i]; if (h.scr === U.screen && x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { Sfx.unlock(); h.fn(x, y); return; } }
 });
 
@@ -94,7 +93,6 @@ function scene(w) {
 const warrior = (w, cls, cos, x, y, size, col, dir) => ctx.drawImage(Spr.get('warrior', [WORLDS[w].pal[0], col || PCOL[0], WORLDS[w].pal[2]], { cls, cos: cos || 0, dir: dir === undefined ? 2 : dir, frame: Math.floor(U.menuT * 2.5) % 2 }), Math.round(x - size / 2), Math.round(y - (Math.floor(U.menuT * 2.5) % 2) * 2), size, size);
 
 // ---------- title: logo, gate and menu ----------
-const INTRO = 5.6;   // the boot sequence (front.js, BOOT)
 const LOGO_M = ['XXX.......XXX', 'XXXX.....XXXX', 'XXXXX...XXXXX', 'XXX.XX.XX.XXX', 'XXX..XXX..XXX', 'XXX...X...XXX', 'XXX.......XXX', 'XXX...X...XXX', 'XXX..XXX..XXX', 'XXX...X...XXX', 'XXX.......XXX'];
 function logo(x, y, s) {
   LOGO_M.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === 'X') { rectF(s.red, x + i * 8 + 3, y + j * 9 + 3, 8, 9); } });

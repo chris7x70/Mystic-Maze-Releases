@@ -817,7 +817,6 @@ function musicTick(dt) {
 }
 function updateUI(dt) {
   U.menuT += dt; try { musicTick(dt); } catch (e) { }
-  if (U.screen === 'title') U.introT = U.introT === undefined ? 0 : U.introT + dt; else U.introT = 9;
   if (U.screen !== 'title') Front.drop();
   if (MENUS[U.screen]) { updateMenu();
   } else if (U.screen === 'next') { NextFight.update();

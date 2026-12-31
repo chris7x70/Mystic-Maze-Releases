@@ -40,5 +40,5 @@ const Phone = {
 {
   const update = updateUI; updateUI = dt => { if (U.screen !== 'addphone') return update(dt); U.menuT += dt; musicTick(dt); Phone.update(); ARC.tap = false; };
   const draw = render; render = () => { if (U.screen !== 'addphone') return draw(); applyHudLayout(); ctx.imageSmoothingEnabled = false; HITS = []; Phone.draw(); };
-  if (window.MMPAD) { LAN.PORT = +location.port || LAN.PORT; setTimeout(() => { U.introT = INTRO; lanJoin(location.hostname, 'pad'); }, 300); }
+  if (window.MMPAD) { LAN.PORT = +location.port || LAN.PORT; setTimeout(() => { lanJoin(location.hostname, 'pad'); }, 300); }
 }

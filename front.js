@@ -1,15 +1,13 @@
 'use strict';
-// ===== The front of the cabinet: Lavajaw boot, the title, attract mode and the five-command main menu =====
+// ===== The front of the cabinet: the title, attract mode and the five-command main menu =====
 // Every picture here is the game's own sprites and squares. Behind the title stands the country of one world
 // (landscape.js); left alone, it shows real matches between computer warriors, muted, never scored and never saved.
-const BOOT = 5.6, ATTRACT = 20;
+const ATTRACT = 20;
 const Front = (() => {
   const D = { on: false, quiet: false, t: 0, idle: 0, show: -1, showT: 0, last: 0 };
   { const play = Sfx.play; Sfx.play = n => { if (!D.quiet) play(n); }; }
   const KEYS = ['up', 'down', 'left', 'right', 'attack', 'start', 'block', 'select', 'swap', 'interact'];
   const any = () => KEYS.some(k => Input.pressed(k));
-  const booting = () => U.introT < BOOT;
-  const boot = () => { U.introT = BOOT; U.gate = true; D.idle = 0; };
 
   // ---------- the demonstration match ----------
   function match() {
@@ -29,12 +27,6 @@ const Front = (() => {
 
   // called for every step on the title screen. True: the main menu may read the buttons
   function update(dt) {
-    if (booting()) {
-      D.booted = false;
-      if (any()) boot();
-      return false;
-    }
-    if (D.booted === false) { D.booted = true; U.gate = true; }
     const pressed = any();
     D.idle = pressed ? 0 : D.idle + dt;
     if (D.show >= 0) {   // attract mode
@@ -45,7 +37,7 @@ const Front = (() => {
       return false;
     }
     if (D.idle > ATTRACT) { D.show = 0; D.showT = 0; match(); return false; }
-    if (U.gate) { if (Input.pressed('attack') || Input.pressed('start')) { U.gate = false; sfx('stir'); } return false; }
+    if (U.gate !== false) { if (Input.pressed('attack') || Input.pressed('start')) { U.gate = false; sfx('stir'); } return false; }
     if ((U.menuCur.title || 0) === 0) {   // left and right choose what ARCADE means
       const h = Input.pressed('right') ? 1 : Input.pressed('left') ? -1 : 0;
       if (h) { arcade(h); return false; }
@@ -74,38 +66,6 @@ const Front = (() => {
   }
   function bigLogo(s, y) { logo(VW / 2 - 195, y, s); }
 
-  function drawBoot(s) {
-    const t = U.introT; rectF('#000', 0, 0, VW, VH);
-    if (t < 2) {   // the company: blocky letters, lava running off them
-      const a = clamp(t / .4, 0, 1) * clamp((2 - t) / .4, 0, 1); ctx.globalAlpha = a;
-      T2('LAVAJAW', VW / 2, 186, s.l, 10, s.pal, 'c'); T2('GAMES', VW / 2, 274, s.gold, 6, s.pal, 'c');
-      for (let i = 0; i < 22; i++) { const x = 180 + i * 19, h = 8 + (i * 37 % 5) * 8 * clamp(t - .3, 0, 1); rectF(s.m, x, 258 - 2, 8, Math.round(Math.min(h, 14))); if (i % 3 === 0) rectF(s.m, x, 330 + Math.round(((t * 60 + i * 23) % 90)), 8, 12); }
-      ctx.globalAlpha = 1; return;
-    }
-    if (t < 2.5) return;   // darkness
-    // the torch catches, the maze lights corridor by corridor from the middle
-    const lit = clamp((t - 2.9) / 1.3, 0, 1), R = lit * 560;
-    if (lit > 0) {
-      const wall = Spr.get('wall', s.pal), floor = Spr.get('floor', s.pal, { v: 0 });
-      for (let j = 0; j < 17; j++) for (let i = 0; i < 24; i++) { const x = i * 32, y = j * 32, d = Math.abs(x + 16 - VW / 2) + Math.abs(y + 16 - 290); if (d < R) { ctx.globalAlpha = .8; ctx.drawImage((i % 2 && j % 2) || (i * 7 + j * 3) % 11 === 0 || !j || j === 16 ? wall : floor, x, y, 32, 32); } }
-      ctx.globalAlpha = 1;
-    }
-    torch(VW / 2 - 18, 236, s, 0, 2.4 * clamp((t - 2.5) / .3, .2, 1));
-    if (t > 3.6) {   // warriors from the four corners, and their spells
-      const k = clamp((t - 3.6) / 1.1, 0, 1);
-      [[0, 24, 24, 0], [1, 680, 24, 1], [2, 24, 456, 2], [3, 680, 456, 3]].forEach(([i, x, y]) => {
-        const X = x + (VW / 2 - 32 - x) * k * .7, Y = y + (240 - y) * k * .7;
-        man(s, [0, 1, 3, 5][i], X, Y, 64, x < 300 ? 1 : 3, PCOL[i], 9);
-        for (let b = 0; b < 3; b++) { const q = (k * 2 + b * .28) % 1; rectF(PCOL[i], X + 32 + (VW / 2 - X - 32) * q - 5, Y + 32 + (272 - Y - 32) * q - 5, 10, 10); }
-      });
-    }
-    if (t > 4.7) {   // the burst that leaves the name behind
-      const k = (t - 4.7) / .9;
-      for (let i = 0; i < 40; i++) { const a = i * 2.4, r = k * (200 + i % 7 * 60), z = 8 + i % 3 * 6; rectF(i % 2 ? s.l : s.m, VW / 2 + Math.cos(a) * r, 272 + Math.sin(a) * r, z, z); }
-      if (k < .5) { ctx.globalAlpha = 1 - k * 2; rectF(s.l, 0, 0, VW, VH); ctx.globalAlpha = 1; }
-      bigLogo(s, 190);
-    }
-  }
   // the country behind the title: a new world each time the game is opened, and after each match
   function land() {
     if (D.land === undefined || D.land === null) { D.land = mrand.int(0, WORLDS.length - 1); D.landAt = U.menuT; U.world = D.land; }
@@ -165,11 +125,10 @@ const Front = (() => {
   }
   function draw() {
     const s = shades(U.world);
-    if (U.introT !== undefined && U.introT < BOOT) return drawBoot(s);
     if (D.show >= 0) return drawAttract(s);
-    if (U.gate) return drawGate();
+    if (U.gate !== false) return drawGate();   // the game opens here, on the landscape
     drawMain();
   }
-  return { update, draw, drop, boot, arcadeRow: () => ARC[U.arc || 0][2](), state: () => D };
+  return { update, draw, drop, arcadeRow: () => ARC[U.arc || 0][2](), state: () => D };
 })();
 const drawTitle = () => Front.draw();
