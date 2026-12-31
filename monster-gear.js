@@ -54,6 +54,12 @@ const MonsterGear = (() => {
   F('dragonwhelp','WHELP SCALE','amulet',2,{env:.12,res:.04},[]);
   F('plaguetoad','TOADSTONE RING','ring',3,{res:.14},[]);
   F('giantleech','LEECH JAR','relic',2,{life:1.2},[]);
+  F('possessedarmor','HOLLOW CUIRASS','armor',3,{guard:20,dr:.035},[]);
+  F('bloodhound','TRACKERS COLLAR','amulet',2,{speed:.035},[['dmg','all',{v:.08,when:'weak'}]]);
+  F('electriceel','STORM BAND','ring',2,{res:.06},[['cheap','spell',.06]]);
+  F('tentaclehorror','DEEPLING GRIPS','gloves',3,{guard:12,res:.06},[]);
+  F('spellbook','TORN PAGE','relic',3,{regen:.5},[['dmg','spell',.07]]);
+  F('familiar','FAMILIARS BELL','relic',2,{regen:.4,res:.04},[]);
   // A second, much scarcer piece from each of the 42 hidden encounters.
   H(1,'THE KILN HEART','relic',{env:.16},[['burnaura','',6]],['FOES BESIDE YOU BURN FOR 6 A SECOND']);
   H(2,'THE BRASS WIND','amulet',{guard:18},[['dmg','charged',.12]]);

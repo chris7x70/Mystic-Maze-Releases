@@ -1,5 +1,5 @@
 'use strict';
-// ===== Native monsters (Smart Monsters phase 5), two that belong to a world (the first nine worlds so far) =====
+// ===== Native monsters (Smart Monsters phase 5), two that belong to a world (the first twelve worlds so far) =====
 // Each grows through five levels like the others. A level 1 or 2 only uses its ordinary attack; specials are warned of.
 Object.assign(BEST, {
   magmacrawler: { name: 'MAGMA CRAWLER', hp: 3, atk: 1, spd: 2.2, tier: 2, pts: 125, sz: 1, hw: 6, idle: 'wander', act: 'chase', det: 6, at: 'claw', spawn: 'hole', fireImm: 1 },
@@ -19,13 +19,20 @@ Object.assign(BEST, {
   firedrake: { name: 'FIRE DRAKE', hp: 6, atk: 2, spd: 2.3, tier: 4, pts: 450, sz: 2, hw: 7, idle: 'guard', R: 5, act: 'chase', det: 6, at: 'slam', spawn: 'cave', fireImm: 1, leash: 9 },
   dragonwhelp: { name: 'DRAGON WHELP', hp: 2, atk: 1, spd: 3.4, tier: 2, pts: 125, sz: 1, hw: 5, idle: 'wander', act: 'ranged', det: 8, at: 'proj', pk: 'ball', spawn: 'portal', fly: 1, fireImm: 1 },
   plaguetoad: { name: 'PLAGUE TOAD', hp: 5, atk: 1, spd: 1.8, tier: 3, pts: 200, sz: 1, hw: 6, idle: 'wander', act: 'chase', det: 5, at: 'lunge', spawn: 'water', poisonImm: 1, poisonHit: 1 },
-  giantleech: { name: 'GIANT LEECH', hp: 2, atk: 1, spd: 1.9, tier: 1, pts: 50, sz: 1, hw: 5, idle: 'wander', act: 'chase', det: 5, at: 'bite', spawn: 'water', poisonImm: 1, fireWeak: 1 }
+  giantleech: { name: 'GIANT LEECH', hp: 2, atk: 1, spd: 1.9, tier: 1, pts: 50, sz: 1, hw: 5, idle: 'wander', act: 'chase', det: 5, at: 'bite', spawn: 'water', poisonImm: 1, fireWeak: 1 },
+  possessedarmor: { name: 'POSSESSED ARMOR', hp: 7, atk: 2, spd: 1.9, tier: 4, pts: 400, sz: 1, hw: 6, idle: 'guard', R: 5, act: 'chase', det: 6, at: 'sword', spawn: 'statue', projRes: 1, poisonImm: 1, leash: 9 },
+  bloodhound: { name: 'BLOOD HOUND', hp: 3, atk: 1, spd: 4.1, tier: 2, pts: 150, sz: 1, hw: 6, idle: 'wander', act: 'intercept', det: 9, at: 'lunge', spawn: 'cellar' },
+  electriceel: { name: 'ELECTRIC EEL', hp: 3, atk: 1, spd: 2.8, tier: 2, pts: 150, sz: 1, hw: 5, idle: 'wander', act: 'ranged', det: 7, at: 'proj', pk: 'bolt', spawn: 'water' },
+  tentaclehorror: { name: 'TENTACLE HORROR', hp: 8, atk: 2, spd: 1.2, tier: 4, pts: 450, sz: 2, hw: 7, idle: 'guard', R: 4, act: 'chase', det: 5, at: 'slam', spawn: 'water', leash: 7 },
+  spellbook: { name: 'LIVING SPELLBOOK', hp: 3, atk: 1, spd: 2.2, tier: 3, pts: 200, sz: 1, hw: 5, idle: 'wander', act: 'ranged', det: 8, at: 'proj', pk: 'bolt', spawn: 'portal', fly: 1, fireWeak: 1, poisonImm: 1 },
+  familiar: { name: 'ARCANE FAMILIAR', hp: 2, atk: 1, spd: 3.5, tier: 2, pts: 125, sz: 1, hw: 4, idle: 'wander', act: 'ranged', det: 8, at: 'proj', pk: 'bolt', spawn: 'portal', fly: 1 }
 });
 Object.assign(UNDEAD, { frostwraith: 1, bonehound: 1, corsair: 1 });
 for (const [w, list, ids] of [[0, 'p', ['magmacrawler', 'hellhound']], [1, 'p', ['frostwraith', 'crystalbeetle']], [2, 'p', ['bloodcrow']], [2, 'e', ['treant']],
   [3, 'p', ['cryptcrawler', 'bonehound']], [4, 'p', ['giantcrab', 'corsair']], [5, 'p', ['giantscarab']], [5, 'e', ['jackal']],
-  [6, 'p', ['cavecrawler', 'goblinsapper']], [7, 'p', ['dragonwhelp']], [7, 'e', ['firedrake']], [8, 'p', ['plaguetoad', 'giantleech']]]) WPOP[w][list].push(...ids);
-Object.assign(VOICE, { hellhound: 'mon_wolf', treant: 'mon_wolf', frostwraith: 'mon_ghost', bloodcrow: 'mon_bat', bonehound: 'mon_wolf', corsair: 'mon_skeleton', jackal: 'mon_wolf', firedrake: 'mon_dragon', dragonwhelp: 'mon_dragon', giantleech: 'mon_blob', plaguetoad: 'mon_blob' });
+  [6, 'p', ['cavecrawler', 'goblinsapper']], [7, 'p', ['dragonwhelp']], [7, 'e', ['firedrake']], [8, 'p', ['plaguetoad', 'giantleech']],
+  [9, 'p', ['bloodhound']], [9, 'e', ['possessedarmor']], [10, 'p', ['electriceel']], [10, 'e', ['tentaclehorror']], [11, 'p', ['spellbook', 'familiar']]]) WPOP[w][list].push(...ids);
+Object.assign(VOICE, { hellhound: 'mon_wolf', treant: 'mon_wolf', frostwraith: 'mon_ghost', bloodcrow: 'mon_bat', bonehound: 'mon_wolf', corsair: 'mon_skeleton', jackal: 'mon_wolf', firedrake: 'mon_dragon', dragonwhelp: 'mon_dragon', giantleech: 'mon_blob', plaguetoad: 'mon_blob', bloodhound: 'mon_wolf', possessedarmor: 'mon_skeleton', tentaclehorror: 'mon_blob', familiar: 'mon_bat' });
 
 // ---------- sprites: 0 dark, 1 mid, 2 light ----------
 D.m_magmacrawler = (g, o) => { const f = o.f; g.r(1, 3, 6, 10, 6); g.r(1, 5, 5, 6, 1); g.r(2, 5, 7, 1, 4); g.r(2, 8, 6, 1, 3); g.r(2, 10, 8, 1, 4); g.r(2, 6, 9, 2, 1); g.r(1, 6, 2, 4, 3); g.p(2, 6, 3); g.p(2, 9, 3); for (let i = 0; i < 3; i++) { const y = 7 + i * 2 + (i + f) % 2; g.r(2, 1, y, 2, 1); g.r(2, 13, y, 2, 1); } g.r(1, 5, 12, 6, 2); g.p(2, 7 + f, 14); };
@@ -48,6 +55,13 @@ D.m_firedrake = (g, o) => { const f = o.f; g.r(2, 0, 2 + f, 4, 2); g.r(2, 12, 2 
 D.m_dragonwhelp = (g, o) => { const f = o.f; g.r(1, 5, 4, 6, 6); g.p(2, 6, 6); g.p(2, 9, 6); g.p(2, 5, 3); g.p(2, 10, 3); g.r(0, 7, 8, 2, 1); g.r(1, 6, 10, 4, 3); g.r(2, 7, 10, 2, 2); g.r(1, 8, 13, 3, 1); g.p(2, 11, 12); g.r(2, 1, 4 + f * 4, 4, 2); g.r(2, 11, 4 + f * 4, 4, 2); g.r(1, 3, 6 + f * 2, 2, 2); g.r(1, 11, 6 + f * 2, 2, 2); };
 D.m_plaguetoad = (g, o) => { const f = o.f; g.r(1, 2, 7 - f, 12, 6); g.r(1, 3, 5 - f, 3, 2); g.r(1, 10, 5 - f, 3, 2); g.p(2, 4, 5 - f); g.p(2, 11, 5 - f); g.r(0, 4, 10 - f, 8, 1); g.r(2, 5, 11 - f, 6, 2); g.p(2, 3, 8 - f); g.p(2, 12, 9 - f); g.p(2, 8, 7 - f); g.r(1, 0, 11, 3, 2); g.r(1, 13, 11, 3, 2); g.r(1, 1, 13, 3, 2); g.r(1, 12, 13, 3, 2); };
 D.m_giantleech = (g, o) => { const f = o.f; g.r(1, 5, 2, 6, 4); g.r(2, 6, 3, 4, 2); g.r(0, 7, 3, 2, 2); g.r(1, 4 + f, 6, 7, 3); g.r(1, 5 - f, 9, 7, 3); g.r(1, 6 + f, 12, 5, 2); g.r(1, 8, 14, 3, 1); g.r(2, 5 + f, 7, 5, 1); g.r(2, 6 - f, 10, 5, 1); };
+
+D.m_possessedarmor = (g, o) => { const f = o.f; g.r(1, 5, 1, 6, 5); g.r(0, 6, 3, 4, 1); g.p(2, 6, 3); g.p(2, 9, 3); g.r(2, 7, 0, 2, 2); g.r(2, 2, 6, 4, 2); g.r(2, 10, 6, 4, 2); g.r(1, 4, 7, 8, 5); g.r(2, 7, 7, 2, 4); g.r(1, 2, 8, 2, 3); g.r(2, 14, 2 + f, 1, 10); g.r(1, 13, 10 + f, 3, 1); g.r(1, 4, 13, 3, 3 - f); g.r(1, 9, 13, 3, 2 + f); };
+D.m_bloodhound = (g, o) => { const f = o.f; g.r(1, 2, 7, 9, 5); g.r(1, 9, 5, 5, 5); g.r(1, 8, 6, 2, 5); g.p(2, 12, 6); g.r(2, 13, 8, 3, 2); g.p(0, 15, 8); g.r(2, 14, 10, 1, 2 + f); g.r(1, 0, 5 + f, 2, 3); g.r(2, 3, 9, 6, 1); g.r(1, 2, 12, 2, 3 - f); g.r(1, 5, 12, 2, 2 + f); g.r(1, 8, 12, 2, 3 - f); g.r(1, 11, 10, 2, 4 + f); };
+D.m_electriceel = (g, o) => { const f = o.f; g.r(1, 1, 11, 4, 3); g.r(1, 4, 9, 3, 3); g.r(1, 6, 11, 4, 3); g.r(1, 9, 8, 3, 4); g.r(1, 8, 3, 6, 5); g.p(2, 12, 4); g.r(0, 11, 6, 3, 1); for (const [x, y] of [[2, 12], [5, 10], [7, 12], [10, 9]]) g.p(2, x, y); g.r(2, 3 + f, 3, 2, 1); g.r(2, 4 + f, 4, 2, 1); g.r(2, 3 + f, 5, 2, 1); g.p(2, 15, 1 + f); g.p(2, 0, 9 - f); };
+D.m_tentaclehorror = (g, o) => { const f = o.f; g.r(1, 4, 1, 8, 8); g.r(1, 3, 3, 10, 5); g.r(2, 5, 4, 2, 2); g.r(2, 9, 4, 2, 2); g.p(0, 6, 5); g.p(0, 9, 5); g.r(0, 6, 7, 4, 1); for (const [x, s] of [[1, 0], [4, 1], [7, 0], [10, 1], [13, 0]]) { const k = (f + s) % 2; g.r(1, x, 9, 2, 3); g.r(1, x + (k ? 1 : -1), 11, 2, 3); g.r(2, x + (k ? 0 : 1), 14, 1, 2); } g.r(1, 0, 4 + f, 2, 4); g.r(1, 14, 5 - f, 2, 4); g.p(2, 0, 3 + f); g.p(2, 15, 4 - f); };
+D.m_spellbook = (g, o) => { const f = o.f; g.r(1, 1, 3 + f, 14, 10); g.r(2, 2, 4 + f, 5, 8); g.r(2, 9, 4 + f, 5, 8); g.r(0, 7, 4 + f, 2, 8); for (let i = 0; i < 3; i++) { g.r(1, 3, 5 + i * 2 + f, 3, 1); g.r(1, 10, 5 + i * 2 + f, 3, 1); } g.p(0, 5, 13 + f); g.p(2, 3, 1 + f); g.p(2, 12, 0 + f); g.p(2, 8, 2 - f); };
+D.m_familiar = (g, o) => { const f = o.f; g.r(1, 5, 5, 6, 6); g.r(1, 4, 3, 2, 3); g.r(1, 10, 3, 2, 3); g.r(2, 6, 7, 1, 2); g.r(2, 9, 7, 1, 2); g.r(1, 6, 11, 4, 2); g.r(1, 7, 13, 2, 1); g.r(2, 6, 1 + f, 4, 1); g.p(2, 5, 2 + f); g.p(2, 10, 2 + f); g.r(2, 1, 6 + f * 2, 3, 1); g.r(2, 12, 6 + f * 2, 3, 1); g.p(2, 2, 12 - f); g.p(2, 13, 11 + f); };
 
 // ---------- what they learn ----------
 // act: start a special (c.go warns of it). release: a special that is more than a strike. struck, bit, tick, soak: the rest
@@ -218,14 +232,66 @@ const NATIVES = {
     act: c => c.five && c.lined(1, 2) && c.go('gorge', c.line(c.dir, 2), .7, 7),
     bit(e) { if (e.lv >= 3) { e.hp = Math.min(e.maxhp, e.hp + 8); floatText(e.x, e.y - 12, '+HP', 2); } },
     struck(e) { if (e.lv >= 4 && e.hp < e.maxhp / 2 && !e.closed) { e.closed = 1; e.mend = 3; } }
+  },
+  possessedarmor: {
+    mood: 'TERRITORIAL', moves: ['SWORD', 'IRON PLATES', 'PHANTOM CUT', 'STANDS FIRM', 'PHANTOM BARRAGE'],
+    act(c) {
+      if (c.five && c.man <= 5) return c.go('swords', c.cross(4).filter(([a, b]) => Math.abs(a - c.x) + Math.abs(b - c.y) >= 1), 1.2, 10);
+      return c.lined(1, 3) && c.go('phantom', c.line(c.dir, 3), .7, 6);
+    },
+    struck(e) { if (e.lv >= 4 && e.hp < e.maxhp / 2 && !(e.cdG > 0)) { e.fortT = 3; e.cdG = 12; e.sm = null; e.tele = null; e.st = 'move'; floatText(e.x, e.y - 18, 'STANDS FIRM', 2); } },
+    soak: (e, dmg, kind, sx, sy) => e.lv >= 2 && kind !== 'heavy' && sx !== undefined && DX[e.dir] * (sx - e.x) + DY[e.dir] * (sy - e.y) > 0 ? Math.ceil(dmg * .7) : dmg
+  },
+  bloodhound: {
+    mood: 'PACK HUNTER', moves: ['BITE', 'BLOOD SCENT', 'TEARING BITE', 'RUNS IT DOWN', 'BLOOD FRENZY'],
+    sight: e => e.lv >= 2 ? 6 : 0,
+    act: c => c.five && c.lined(2, 4) && c.go('frenzy', c.line(c.dir, 4), .6, 7),
+    release(e, tiles) { const [x, y] = tiles[tiles.length - 1]; if (monsterCanEnter(e, x, y)) Smart.place(e, x, y); },
+    bit(e, p) { if (e.lv >= 3) p.poison = Math.max(p.poison, 3 * (1 - (p.res || 0))); },
+    tick(e) { if (e.lv >= 4 && e.aware && G.players.some(p => p.alive && !p.escaped && !p.aw && p.hp < p.maxhp * .5 && Math.abs(tx(p) - e.ttx) + Math.abs(ty(p) - e.tty) <= 8)) e.hasteT = Math.max(e.hasteT || 0, .2); }
+  },
+  electriceel: {
+    mood: 'DEFENSIVE CASTER', moves: ['SPARK', 'KEEPS AWAY', 'SHOCK RING', 'SLIPS AWAY', 'CHAIN LIGHTNING'],
+    act(c) {
+      if (c.five && c.man <= 6 && lineClear(c.x, c.y, c.px, c.py)) { const L = c.around(c.px, c.py, 1); for (const q of G.players) if (q.alive && !q.escaped) { const a = tx(q), b = ty(q), d = Math.abs(a - c.px) + Math.abs(b - c.py); if (d > 0 && d <= 5) L.push(...c.around(a, b, 1)); } return c.go('chainbolt', L, 1.1, 9); }
+      return c.cheb <= 2 && c.go('shock', c.around(c.x, c.y, 2).filter(([a, b]) => Math.max(Math.abs(a - c.x), Math.abs(b - c.y)) >= 1), .8, 6);
+    },
+    struck(e) { if (e.lv >= 4 && !(e.cdD > 0)) { Smart.move(e, 3, 6); e.cdD = 7; e.st = 'move'; e.sm = null; e.tele = null; } }
+  },
+  tentaclehorror: {
+    mood: 'TERRITORIAL', moves: ['LASH', 'RUBBER HIDE', 'TENTACLE STRIKE', 'REGROWS', 'TENTACLE STORM'],
+    act(c) {
+      if (c.five && c.man <= 7) { const L = [[c.px, c.py]], pool = c.around(c.px, c.py, 3).filter(([a, b]) => a !== c.px || b !== c.py); while (L.length < 9 && pool.length) L.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); return c.go('tstorm', L, 1.3, 10); }
+      return c.lined(1, 4) && c.go('tentacle', c.line(c.dir, 4), .9, 6);
+    },
+    struck(e) { if (e.lv >= 4 && e.hp < e.maxhp * .4 && !(e.cdG > 0)) { e.mend = 4; e.cdG = 15; floatText(e.x, e.y - 18, 'REGROWS', 2); } },
+    soak: (e, dmg, kind) => e.lv >= 2 && (kind === 'melee' || kind === 'arrow') ? Math.ceil(dmg * .8) : dmg
+  },
+  spellbook: {
+    mood: 'UNPREDICTABLE', moves: ['PAGE BOLT', 'KEEPS AWAY', 'WILD ELEMENT', 'SLAMS SHUT', 'TURNING PAGES'],
+    act(c) {
+      if (c.five && c.man <= 7) return c.go('pages', c.around(c.px, c.py, 2).filter(([a, b]) => (a + b) % 2 === (c.px + c.py) % 2), 1.2, 9);
+      return c.man <= 6 && c.go(Math.random() < .5 ? 'flameword' : 'frostword', c.around(c.px, c.py, 1), 1, 7);
+    },
+    release(e, tiles) { if (e.sm2 === 'pages') for (const [a, b] of tiles) Smart.patch(Math.random() < .5 ? 'fire' : 'gas', a, b, 2.5, .6); },
+    struck(e) { if (e.lv >= 4 && e.hp < e.maxhp / 2 && !(e.cdG > 0)) { e.fortT = 2.5; e.cdG = 11; e.sm = null; e.tele = null; e.st = 'move'; floatText(e.x, e.y - 18, 'SLAMS SHUT', 2); } }
+  },
+  familiar: {
+    mood: 'DEFENSIVE', moves: ['SPARK', 'KEEPS AWAY', 'LESSER WARD', 'BLINKS AWAY', 'GRAND WARD'],
+    act(c) { const near = G.enemies.some(o => o !== c.e && o.lv && !(o.aegisT > 0) && Math.abs(o.x - c.e.x) + Math.abs(o.y - c.e.y) < (c.five ? 6 : 3) * TS); return near && c.go(c.five ? 'grandward' : 'ward', [[c.x, c.y]], .7, 9); },
+    // it shields others, never itself
+    release(e) { const R = (e.sm2 === 'grandward' ? 6 : 3) * TS; for (const o of G.enemies) if (o !== e && o.lv && Math.abs(o.x - e.x) + Math.abs(o.y - e.y) < R) { o.aegisT = 4; G.fx.push({ k: 'ring', x: o.x, y: o.y, t: .4 }); } },
+    struck(e) { if (e.lv >= 4 && !(e.cdD > 0)) { Smart.move(e, 3, 6); e.cdD = 6; e.st = 'move'; e.sm = null; e.tele = null; } }
   }
 };
 if (typeof SMART !== 'undefined') {
   for (const id in NATIVES) SMART.who[id] = { mood: NATIVES[id].mood, moves: NATIVES[id].moves };
   Object.assign(STRIKES, { erupt: { dmg: 2 }, firecharge: { dmg: 2 }, rime: { dmg: 1, slow: 3 }, frostwave: { dmg: 2, slow: 3 }, shards: { dmg: 1 }, shardstorm: { dmg: 2 }, root: { dmg: 1, slow: 3 }, entangle: { dmg: 1, slow: 2 }, crowdive: { dmg: 1 },
     burrow: { dmg: 2 }, spectral: { dmg: 2, hex: 3 }, snap: { dmg: 1, slow: 2 }, crush: { dmg: 2, slow: 2, push: 2 }, bomb: { dmg: 2 }, kegs: { dmg: 2 }, sand: { dmg: 1, slow: 2 }, cut: { dmg: 1 }, sandslash: { dmg: 2, slow: 2 },
-    stonespit: { dmg: 1, slow: 2 }, stalactites: { dmg: 2 }, gout: { dmg: 2 }, triple: { dmg: 2 }, flamebreath: { dmg: 1 }, strafe: { dmg: 2 }, lash: { dmg: 1, slow: 2 }, gorge: { dmg: 2, drink: 1 } });
+    stonespit: { dmg: 1, slow: 2 }, stalactites: { dmg: 2 }, gout: { dmg: 2 }, triple: { dmg: 2 }, flamebreath: { dmg: 1 }, strafe: { dmg: 2 }, lash: { dmg: 1, slow: 2 }, gorge: { dmg: 2, drink: 1 },
+    swords: { dmg: 2 }, phantom: { dmg: 2 }, frenzy: { dmg: 2, drink: 1 }, chainbolt: { dmg: 2 }, shock: { dmg: 1, slow: 2 }, tstorm: { dmg: 2, slow: 2 }, tentacle: { dmg: 2, slow: 2 }, pages: { dmg: 1 }, flameword: { dmg: 2 }, frostword: { dmg: 1, slow: 3 } });
   Object.assign(SHOUTS, { erupt: 'ERUPTION', firecharge: 'FLAMING CHARGE', rime: 'RIME BURST', frostwave: 'FREEZING WAVE', shards: 'SHARD SPRAY', shardstorm: 'SHARD STORM', root: 'GRASPING ROOT', entangle: 'ENTANGLEMENT', shriek: 'SHRIEK', crowdive: 'MURDER DIVE',
     burrow: 'BURROWING AMBUSH', spectral: 'SPECTRAL BITE', rattle: 'RATTLING HOWL', snap: 'CLAW SNAP', crush: 'CRUSHING CLAW', bomb: 'BOMB', kegs: 'POWDER KEGS', sand: 'SAND SPRAY', scarabs: 'SCARAB SWARM', cut: 'CRESCENT CUT', sandslash: 'SANDSTORM SLASH',
-    stonespit: 'STONE SPIT', stalactites: 'STALACTITE RAIN', fuse: 'LIT FUSE', chaincharge: 'CHAIN OF CHARGES', gout: 'FLAME GOUT', triple: 'TRIPLE FLAME BURST', flamebreath: 'FIRE BREATH', strafe: 'STRAFING DIVE', lash: 'TONGUE LASH', cloud: 'POISON CLOUD', gorge: 'BLOOD GORGE' });
+    stonespit: 'STONE SPIT', stalactites: 'STALACTITE RAIN', fuse: 'LIT FUSE', chaincharge: 'CHAIN OF CHARGES', gout: 'FLAME GOUT', triple: 'TRIPLE FLAME BURST', flamebreath: 'FIRE BREATH', strafe: 'STRAFING DIVE', lash: 'TONGUE LASH', cloud: 'POISON CLOUD', gorge: 'BLOOD GORGE',
+    swords: 'PHANTOM BARRAGE', phantom: 'PHANTOM CUT', frenzy: 'BLOOD FRENZY', chainbolt: 'CHAIN LIGHTNING', shock: 'SHOCK RING', tstorm: 'TENTACLE STORM', tentacle: 'TENTACLE STRIKE', pages: 'TURNING PAGES', flameword: 'WORD OF FLAME', frostword: 'WORD OF FROST', ward: 'LESSER WARD', grandward: 'GRAND WARD' });
 }

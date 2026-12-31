@@ -258,7 +258,7 @@ const Smart = {
   // every frame a monster is awake: its timers, the drain, the raised shield, the trail it leaves
   tick(e, dt) {
     e.cdS -= dt; e.cdG -= dt; e.cdD -= dt; e.cdW -= dt;
-    for (const k of ['guardUp', 'fortT', 'coilT', 'riseT', 'mistT', 'hasteT', 'wardT']) if (e[k] > 0) e[k] -= dt;
+    for (const k of ['guardUp', 'fortT', 'coilT', 'riseT', 'mistT', 'hasteT', 'wardT', 'aegisT']) if (e[k] > 0) e[k] -= dt;
     if (e.howlT > 0) { e.howlT -= dt; if (e.howlT <= 0 && e.dmg0 !== undefined) e.dmg = e.dmg0; }
     if (e.mend > 0) { e.mend -= dt; e.hp = Math.min(e.maxhp, e.hp + 3 * dt); }
     if (e.suck) {
@@ -294,6 +294,7 @@ const Smart = {
     if (e.id === 'yeti' && e.lv >= 2 && Math.abs(e.ttx - e.home.x) + Math.abs(e.tty - e.home.y) <= 5) dmg = Math.ceil(dmg * .8);
     if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].soak) dmg = NATIVES[e.id].soak(e, dmg, kind, sx, sy);
     if (e.fortT > 0 && kind !== 'heavy') dmg = Math.ceil(dmg / 2);
+    if (e.aegisT > 0) dmg = Math.ceil(dmg * .6);
     return dmg;
   },
   // fire, or a holy hand, puts the undead down for good
@@ -379,6 +380,7 @@ const Smart = {
     if (e.fortT > 0 && Math.floor(G.time * 8) % 2) { rectF(pal[2], X, Y, sz, 1); rectF(pal[2], X, Y + sz - 1, sz, 1); rectF(pal[2], X, Y, 1, sz); rectF(pal[2], X + sz - 1, Y, 1, sz); }
     if (e.coilT > 0) { rectF(pal[2], e.x - 6, Y + sz - 2, 12, 2); rectF(pal[2], e.x - 1, Y - 4, 2, 3); }
     if (e.riseT > 0 && Math.floor(G.time * 10) % 2) for (let i = 0; i < sz; i += 2) { rectF(pal[2], X + i, Y + i, 2, 2); rectF(pal[2], X + sz - 2 - i, Y + i, 2, 2); }
+    if (e.aegisT > 0) for (let i = 0; i < 4; i++) { const a = G.time * 4 + i * 1.57; rectF(pal[2], e.x + Math.cos(a) * 9 - 1, e.y + Math.sin(a) * 9 - 1, 3, 1); }
     if (e.mistT > 0) for (let i = 0; i < 6; i++) rectF(pal[i % 2 + 1], e.x + Math.cos(G.time * 8 + i) * 8, e.y + Math.sin(G.time * 6 + i * 2) * 8, 2, 2);
     const m = e.mark !== undefined && G.players[e.mark]; if (m && m.alive) { const b = m.y - 18 + Math.round(Math.sin(G.time * 6)); rectF(pal[2], m.x - 1, b - 3, 2, 6); rectF(pal[2], m.x - 3, b - 1, 6, 2); }
     if (e.howlT > 0) { rectF(pal[2], e.x - 4, Y - 3, 2, 2); rectF(pal[2], e.x + 2, Y - 3, 2, 2); }
