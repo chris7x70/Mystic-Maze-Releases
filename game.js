@@ -843,6 +843,7 @@ function updateGame(dt) {
   for (const p of G.players) updatePlayer(p, dt);
   for (const e of G.enemies.slice()) if (!G.adv || Adventure.awake(e)) updateEnemy(e, dt);
   if (G.smart) Smart.world(dt);
+  if (G.smart && typeof Ecology !== 'undefined') Ecology.tick(dt);
   updateCombat(dt); if (G.runes) updateRunes(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }
   // end conditions

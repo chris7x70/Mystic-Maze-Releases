@@ -43,7 +43,7 @@ const STRIKES = {
 const SHOUTS = { screech: 'SONIC SCREECH', blade: 'BONE BLADE', howl: 'ALPHA HOWL', prison: 'WEB PRISON', webshot: 'WEB SHOT', counter: 'COUNTERSPELL', storm: 'ARCANE STORM', rupture: 'SEISMIC RUPTURE', rock: 'ROCK THROW', spit: 'VENOM SPIT', swarm: 'RAT SWARM', barrage: 'VENOM BARRAGE', jet: 'WATER JET', tidal: 'TIDAL SURGE', submerge: 'DIVE', curse: 'PHARAOHS CURSE', blink: 'PHASE SHIFT', appear: 'APPARITION', feast: 'BLOOD FEAST', slash: 'DEATH SLASH', harvest: 'HARVESTER OF SOULS', smoke: 'SMOKE', escape: 'TRICKSTERS ESCAPE', dagger: 'DAGGER', burst: 'HELLFIRE BURST', splash: 'ACID SPLASH', boulder: 'ICE BOULDER', avalanche: 'AVALANCHE SLAM', dive: 'DIVING STRIKE', rain: 'STONE RAIN', sweep: 'SWEEPING CLUB', earth: 'EARTHBREAKER', horn: 'HORN TOSS', tail: 'TAIL SWEEP', cataclysm: 'CATACLYSM' };
 const Smart = {
   // the match is laid out: give everybody in it a level, and every later arrival one of its own
-  start() { if (G.adv || G.lab || G.bossFight) return; G.smart = true; G.webs = []; for (const e of G.enemies) Smart.born(e); },
+  start() { if (G.adv || G.lab || G.bossFight) return; G.smart = true; G.webs = []; G.eco = null; for (const e of G.enemies) Smart.born(e); },
   fits: e => !!SMART.who[e.id] && !e.boss && !e.rare && !e.portal && !e.altar && !e.decoy && e.my === undefined && !(e.lord >= 0),
   born(e) { if (Smart.fits(e)) Smart.set(e, Smart.roll()); },
   // how far along the dungeon is: difficulty, the stage of the road, how often the road has been walked, or the match's own clock
@@ -89,6 +89,7 @@ const Smart = {
   },
   // a rat or a goblin on its own goes looking for its own kind before it fights
   seek(e, tg) {
+    if (typeof Ecology !== 'undefined' && (e.want || e.behind)) { const d = Ecology.seek(e, tg); if (d >= 0) return d; }
     if (!(e.lv >= 4 && (e.id === 'rat' || e.id === 'goblin') && e.aware && tg && tg.man > 2)) return -1;
     const kin = G.enemies.filter(o => o !== e && o.id === e.id).map(o => [Math.abs(o.ttx - e.ttx) + Math.abs(o.tty - e.tty), o]).sort((a, b) => a[0] - b[0])[0];
     if (!kin || kin[0] <= 3 || kin[0] > 12) return -1;
@@ -108,7 +109,7 @@ const Smart = {
   holds: e => e.guardUp > 0 || e.fortT > 0 || e.coilT > 0 || e.riseT > 0,
   // too heavy, or too dead, to be shoved about
   sturdy: e => e.lv >= 4 && (e.id === 'mummy' || e.id === 'zombie'),
-  pace: e => (e.howlT > 0 ? 1.25 : 1) * (e.hasteT > 0 ? 1.5 : 1) * (e.lv >= 4 && (e.id === 'yeti' && e.hp < e.maxhp * .5 || e.id === 'minotaur' && e.hp < e.maxhp * .3) ? 1.3 : 1),
+  pace: e => (e.howlT > 0 ? 1.25 : 1) * (e.emb > 0 ? 1.2 : 1) * (e.hasteT > 0 ? 1.5 : 1) * (e.lv >= 4 && (e.id === 'yeti' && e.hp < e.maxhp * .5 || e.id === 'minotaur' && e.hp < e.maxhp * .3) ? 1.3 : 1),
 
   // ---------- the abilities ----------
   // at a tile: start a special attack if one is ready. Every one is warned of before it lands
@@ -242,6 +243,7 @@ const Smart = {
   // a bite or blow that landed
   bit(e, p) {
     if (p.aw || !p.alive) return;
+    if (typeof Ecology !== 'undefined') Ecology.bit(e, p);
     const r = 1 - (p.res || 0);
     if (typeof NATIVES !== 'undefined' && NATIVES[e.id] && NATIVES[e.id].bit) NATIVES[e.id].bit(e, p);
     if (e.id === 'bat' && e.lv >= 2) {
@@ -258,6 +260,7 @@ const Smart = {
   // every frame a monster is awake: its timers, the drain, the raised shield, the trail it leaves
   tick(e, dt) {
     e.cdS -= dt; e.cdG -= dt; e.cdD -= dt; e.cdW -= dt;
+    if (e.emb > 0) { e.emb -= dt; e.cdS -= dt * .35; e.cdA -= dt * .35; }   // bold: quicker feet, quicker to strike again
     for (const k of ['guardUp', 'fortT', 'coilT', 'riseT', 'mistT', 'hasteT', 'wardT', 'aegisT']) if (e[k] > 0) e[k] -= dt;
     if (e.howlT > 0) { e.howlT -= dt; if (e.howlT <= 0 && e.dmg0 !== undefined) e.dmg = e.dmg0; }
     if (e.mend > 0) { e.mend -= dt; e.hp = Math.min(e.maxhp, e.hp + 3 * dt); }
@@ -305,6 +308,7 @@ const Smart = {
   },
   // what a monster leaves behind when it falls
   dying(e) {
+    if (typeof Ecology !== 'undefined') Ecology.dying(e);
     if (e.id !== 'blob' || e.split) return;
     if (e.lv >= 5) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) Smart.patch('acid', e.ttx + i, e.tty + j, 3.5, .8);
     if (e.lv >= 4) for (let n = 0; n < 2; n++) { const c = spawnEnemy('blob', e.ttx, e.tty, false); if (!c) break; if (c.lv) Smart.set(c, 1); c.split = 1; c.summoned = true; c.loot = []; c.hp = c.maxhp = Math.max(1, Math.round(c.maxhp / 2)); c.pts = Math.round(c.pts / 2); c.wardT = .5; }

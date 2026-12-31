@@ -131,6 +131,7 @@ function drawArrows(z, cx, cy, vx0 = 0, vy0 = OY, vw = VW, vh = AH * TS) {
   if (G.stage && G.stage.type === 'king') targets.push([G.kingAt[0] * TS + 8, G.kingAt[1] * TS + 8, pal[2], 1]);
   if (!G.adv) for (const it of G.items) if (it.type === 'key' || it.type === 'stone' || it.type === 'artifact' || it.type === 'mw') targets.push([it.x, it.y, pal[2], fl]);
   if (me.cl.compass) { let bc = null, bd = 1e9; for (const ch of G.W.chests) if (ch.state === 0) { const d = Math.hypot(ch.x * TS + 8 - me.x, ch.y * TS + 8 - me.y); if (d < bd) { bd = d; bc = ch; } } if (bc) targets.push([bc.x * TS + 8, bc.y * TS + 8, pal[1], 1]); }
+  if (G.eco && G.eco.left > 0 && G.eco.apex && G.enemies.includes(G.eco.apex)) targets.push([G.eco.apex.x, G.eco.apex.y, '#ff40c0', fl]);
   const m = 10;
   for (const [wx, wy, col, blink] of targets) {
     const sx = vx0 + (wx - cx) * z, sy = vy0 + (wy - cy) * z;
@@ -231,6 +232,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
   if (G.royale) G.royale.altars.forEach((q, i) => { if (q.lord < 0) ents.push({ slab: i + 1, y: q.y * TS + 8 }); });
   if (G.seals) G.seals.pillars.forEach((q, i) => ents.push({ pillar: i + 1, y: q.y * TS - 9 })); for (const m of G.minions) ents.push(m); ents.sort((a, b) => a.y - b.y);
   if (G.smart) Smart.drawWebs(G.pal);
+  if (typeof Ecology !== 'undefined') Ecology.world();
   for (const e of ents) e.slab ? Royale.drawDormant(G.royale.altars[e.slab - 1]) : e.hoard ? Vaults.chest_(e.hoard - 1) : e.pillar ? Seals.pillar(e.pillar - 1) : e.brig ? Breakout.cage(e.brig - 1) : e.cell ? Jail.cage(e.cell - 1) : e.man ? Jail.captive(e.man) : e.isPlayer ? drawPlayer(e) : e.minion ? drawMinion(e) : drawEnemy(e);
   { const f = G.players[G.follow !== undefined ? G.follow : G.me || 0]; if (f && f.rg) Rare.reveal(f, see); }
   if (G.surprise && typeof Surprise !== 'undefined') Surprise.draw();
@@ -276,6 +278,7 @@ function drawGame() {
   // what follows is laid out 768 wide, in the middle of the screen
   ctx.save(); ctx.translate(Math.round((SW - VW) / 2), 0);
   if (G.lab) drawLab();
+  if (typeof Ecology !== 'undefined') Ecology.hud(VW - 8, OY + FH - 30);
   if (U.zoomMsg > 0) { U.zoomMsg -= 1 / 60; T2(['ARENA VIEW', 'TACTICAL VIEW', 'ADVENTURE VIEW'][U.zoom], 8, OY + FH - 14, 2, 1, pal); }
   // the alert drops to the lower part of the map when your warrior is up near the top
   if (G.banner && !hudTab()) { const b = G.banner, w = textW(b.text, 2) + 24, x = Math.round((VW - w) / 2), pl = G.players[G.follow !== undefined ? G.follow : (G.me || 0)], y = pl && pl.alive && (pl.y - (G.cy || 0)) * (G.cz || 1) < 120 ? OY + FH - 96 : OY + 28; box(x, y, w, 28, pal, Math.floor(G.time * 10) % 2 ? 2 : 1); T2(b.text, VW / 2, y + 7, 2, 2, pal, 'c'); }

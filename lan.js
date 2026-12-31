@@ -9,12 +9,12 @@ const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getI
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
 // ---------- state <-> text ----------
-const SKIP = { cl: 1, b: 1, a: 1, ab: 1, path: 1, out: 1, aiPath: 1, aiGoal: 1, plan: 1, done: 1, hit: 1, fn: 1, net: 1, trail: 1, home: 0, px: 1, py: 1, nx: 1, ny: 1, U: 1, mk: 1, mood: 1, paid: 1, way: 1, hk: 1, cast: 1, kept: 1 };
+const SKIP = { cl: 1, b: 1, a: 1, ab: 1, path: 1, out: 1, aiPath: 1, aiGoal: 1, plan: 1, done: 1, hit: 1, fn: 1, net: 1, trail: 1, home: 0, px: 1, py: 1, nx: 1, ny: 1, U: 1, mk: 1, mood: 1, paid: 1, way: 1, hk: 1, cast: 1, kept: 1, tie: 1, behind: 1, want: 1, holds_: 1 };
 function lanPack() {
   for (const list of [G.enemies, G.projs, G.minions]) for (const e of list) if (!e.uid) e.uid = ++LAN.uid;
   const tiles = []; for (let i = 0; i < G.t.length; i++) if (G.t[i] !== LAN.base[i]) tiles.push(i, G.t[i]);
   const s = {
-    time: G.time, bonusTime: G.bonusTime, lost: !!G.lost, failed: !!G.failed, overtime: !!G.overtime, wave: G.wave, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
+    time: G.time, lms: !!G.lms, eco: G.eco && { id: G.eco.id, left: G.eco.left }, bonusTime: G.bonusTime, lost: !!G.lost, failed: !!G.failed, overtime: !!G.overtime, wave: G.wave, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
     players: G.players, enemies: G.enemies, items: G.items, projs: G.projs, fx: G.fx, fires: G.fires, orbs: G.orbs, drops: G.drops, minions: G.minions, fields: G.fields, mines: G.mines, warns: G.warns, wards: G.wards, webs: G.webs || [],
     traps: G.W.traps, chests: G.W.chests, spawners: G.W.spawners, secrets: G.W.secrets, tiles,
     seals: G.seals, rush: G.rush, hunt: G.hunt, jail: G.jail, brk: G.brk, siege: G.siege, royale: G.royale, teams: G.teams, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
@@ -32,11 +32,12 @@ function lanApply(s) {
     const by = new Map(cur.map(e => [e.uid, e]));
     return inc.map(n => { link(n); const o = by.get(n.uid); if (!o) { n.nx = n.x; n.ny = n.y; return n; } const x = o.x, y = o.y; Object.assign(o, n); o.nx = n.x; o.ny = n.y; o.x = x; o.y = y; return o; });
   };
-  s.players.forEach((n, i) => { const o = P[i], x = o.x, y = o.y, away = o.nx === undefined, stood = o.alive; Object.assign(o, n); if (stood && !n.alive && n.out && !n.benched && !away && typeof Fallen !== 'undefined') Fallen.fall(o, true); o.cl = CLASSES[o.cls]; o.nx = n.x; o.ny = n.y; if (!away) { o.x = x; o.y = y; } });
+  s.players.forEach((n, i) => { const o = P[i], x = o.x, y = o.y, away = o.nx === undefined, stood = o.alive; Object.assign(o, n); if (stood && !n.alive && !n.benched && !away && (s.lms || G.mode === 'last' || G.mode === 'survival') && typeof Fallen !== 'undefined') Fallen.fall(o, true); o.cl = CLASSES[o.cls]; o.nx = n.x; o.ny = n.y; if (!away) { o.x = x; o.y = y; } });
   G.enemies = merge(G.enemies, s.enemies); for (const e of G.enemies) e.b = BEST[e.id];
   G.projs = merge(G.projs, s.projs); G.minions = merge(G.minions, s.minions);
   for (const k of ['items', 'fx', 'fires', 'orbs', 'drops', 'fields', 'mines', 'warns', 'wards', 'webs']) { s[k].forEach(link); G[k] = s[k]; }
   G.W.traps = s.traps; G.W.chests = s.chests; G.W.spawners = s.spawners; G.W.secrets = s.secrets;
+  G.eco = s.eco || null;
   const redraw = G.exitOpen !== s.exitOpen; G.exitOpen = s.exitOpen;
   const was = G.lanTiles || [], now = G.lanTiles = s.tiles.filter((v, i) => i % 2 === 0), still = new Set(now); if (LAN.base) for (const at of was) if (!still.has(at) && G.t[at] !== LAN.base[at]) setTile(at % MW, (at / MW) | 0, LAN.base[at]);   // back to how the maze began, such as a gate that opened again
   for (let i = 0; i < s.tiles.length; i += 2) if (G.t[s.tiles[i]] !== s.tiles[i + 1]) { const at = s.tiles[i]; setTile(at % MW, (at / MW) | 0, s.tiles[i + 1]); }
