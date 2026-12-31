@@ -1,11 +1,11 @@
 'use strict';
 // ===== A warrior who falls for good: sixteen deaths, one for each calling, and the life force leaving the maze =====
-// Last Man Standing, the Trial of Champions and Survival. Drawing, sound and a moment of slow time; it decides nothing.
+// Last Man Standing, the Trial of Champions and Survival. Drawing and sound only: the game plays on at full speed under it, and the camera stays where it is.
 const Fallen = (() => {
-  const S = { g: null, list: [], slow: 0 };
-  const DUR = 3.2, SLOW = 2.4;   // the camera stays only while the game all but stands still
+  const S = { g: null, list: [] };
+  const DUR = 3.2;
   const cut = u => Math.max(0, Math.min(1, u)), ease = u => u * u * (3 - 2 * u), hash = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
-  function mine() { if (S.g !== G) Object.assign(S, { g: G, list: [], slow: 0 }); }
+  function mine() { if (S.g !== G) Object.assign(S, { g: G, list: [] }); }
   const counts = () => G.mode === 'last' || G.mode === 'survival' || !!G.lms;
 
   // called by killPlayer(), and on a second device when the news of it arrives (lan.js)
@@ -13,16 +13,13 @@ const Fallen = (() => {
     mine(); if (!told && !counts() || p.benched) return;
     const left = G.players.filter(q => q.alive && !q.benched).length;
     S.list.push({ x: p.x, y: p.y, cls: p.cls, cos: p.cos || 0, col: colOf(p), t: 0, left, seed: p.id * 17 + p.cls, beat: 0 });
-    if (!G.auto) S.slow = SLOW;
     G.shake = Math.max(G.shake, .45); sfx('boom'); sfx('ult');
   }
-  // the sound of each part; returns how fast the game itself should run
+  // the sound of each part
   function tick(dt) {
     mine();
     for (const d of S.list) { d.t += dt; if (d.beat === 0 && d.t > .45) { d.beat = 1; sfx(SOUND[d.cls] || 'slam'); G.shake = Math.max(G.shake, .3); } else if (d.beat === 1 && d.t > 1.5) { d.beat = 2; sfx('rush'); sfx('secret'); } }
     S.list = S.list.filter(d => d.t < DUR);
-    if (S.slow > 0) { S.slow -= dt; return .2; }
-    return 1;
   }
   const SOUND = ['slam', 'swing', 'fire', 'rush', 'collapse', 'win', 'die', 'boom', 'rush', 'win', 'collapse', 'fire', 'swing', 'collapse', 'secret', 'boom'];
 
@@ -99,19 +96,12 @@ const Fallen = (() => {
     mine(); const d = S.list[S.list.length - 1]; if (!d || G.over) return;
     const pal = G.pal, a = ease(cut(d.t / .2)) * ease(cut((DUR - d.t) / .35)); if (a <= 0) return;
     const word = 'THE ' + CLASSES[d.cls].name + ' HAS FALLEN', sub = d.left === 1 ? 'ONE WARRIOR STANDS' : d.left + ' WARRIORS REMAIN';
-    let k = 6; while (k > 2 && textW(word, k) > VW - 80) k--;
-    const w = textW(word, k) + 56, x = Math.round((VW - w) / 2), y = Math.round(VH - 128 + (1 - a) * 150);
-    rectF(d.col, x - 4, y - 4, w + 8, 94); rectF(pal[0], x, y, w, 86); rectF(d.col, x, y + 56, w, 3);
-    T2(word, VW / 2, y + (56 - 7 * k) / 2, pal[2], k, pal, 'c'); T2(sub, VW / 2, y + 66, pal[2], 2, pal, 'c');
-  }
-  // the camera goes to the fallen and comes back again: a warrior is small on the whole maze
-  function view(z, mid) {
-    if (S.g !== G || !S.list.length || G.auto || U.screen !== 'game') return { z, mid };
-    const d = S.list[S.list.length - 1], u = ease(cut(d.t / .35)) * ease(cut((SLOW + .3 - d.t) / .45)); if (u <= 0) return { z, mid };
-    const p = mid || (z === 1 && MW === AW && MH === AH ? { x: MW * TS / 2, y: MH * TS / 2 } : G.players[G.follow !== undefined ? G.follow : G.me || 0]) || d;
-    return { z: z + Math.max(0, Math.max(2.4, z * 1.4) - z) * u, mid: { x: p.x + (d.x - p.x) * u, y: p.y - 34 * u + (d.y - p.y) * u } };
+    // a strip over the lower HUD: the fight goes on, so it keeps off the maze
+    const k = 3, w = Math.max(textW(word, k), textW(sub, 2)) + 32, x = Math.round((VW - w) / 2), y = Math.round(VH - 48 + (1 - a) * 60);
+    rectF(d.col, x - 3, y - 3, w + 6, 50); rectF(pal[0], x, y, w, 44);
+    T2(word, VW / 2, y + 4, pal[2], k, pal, 'c'); T2(sub, VW / 2, y + 29, pal[2], 2, pal, 'c');
   }
   // the last one of the match: its name for the finishing shot
   const last = () => { mine(); const d = S.list[S.list.length - 1]; return d && d.t < 1 ? d : null; };
-  return { fall, tick, view, world, screen, last, busy: () => S.g === G && S.list.length > 0, state: () => S, DUR, count: DEATHS.length };
+  return { fall, tick, world, screen, last, busy: () => S.g === G && S.list.length > 0, state: () => S, DUR, count: DEATHS.length };
 })();

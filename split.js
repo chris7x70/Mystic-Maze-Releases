@@ -14,10 +14,9 @@ function drawSplit() {
   rectF('#000', 0, 0, W, VH); SPLIT.turn ^= 1;
   for (let k = 0; k < 2; k++) {
     const i = k ^ SPLIT.turn, p = G.players[G.split[i]], cam = SPLIT.cams[i], x = i * (pw + SPLIT.GAP);   // taking turns to go first shares the drifting embers fairly
-    const v = typeof Fallen !== 'undefined' ? Fallen.view(z, p) : { z, mid: p };   // a warrior falling for good is shown to both
-    splitCam(cam, v.mid, v.z, pw, ph); G.me = G.follow = p.id;   // what is hidden, aimed and pointed at is this player's own view
+    splitCam(cam, p, z, pw, ph); G.me = G.follow = p.id;   // what is hidden, aimed and pointed at is this player's own view
     try {
-      drawField(v.z, Math.round(cam.x), Math.round(cam.y), x, OY, pw, ph);
+      drawField(z, Math.round(cam.x), Math.round(cam.y), x, OY, pw, ph);
       c.save(); c.beginPath(); c.rect(x, 0, pw, VH); c.clip(); c.translate(x + pw / 2 - VW / 2, 0); if (G.stage) drawStageLine(); else drawModeHUD(); drawGuide(pw - 12); c.restore();
       if (!p.alive || p.escaped || p.out) { const t = p.escaped ? 'ESCAPED' : G.teams ? Teams.down(p) : p.out ? 'OUT' : G.stage ? 'FALLEN' : 'BACK IN ' + Math.ceil(p.respawnT), w = textW(t, 3) + 28; box(x + (pw - w) / 2, OY + ph / 2 - 20, w, 40, pal); T2(t, x + pw / 2, OY + ph / 2 - 10, 2, 3, pal, 'c'); }
     } finally { G.me = me; G.follow = follow; }

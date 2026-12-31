@@ -14,6 +14,7 @@ const Finale = (() => {
 
   function start() {
     F.on = true; F.t = 0; G.banner = null;
+    F.plain = !(F.boss && G.time - F.boss.at < 2.5) && typeof Fallen !== 'undefined' && Fallen.busy();   // a warrior's fall just happens: no close-up, no slow time
     const B = F.boss && G.time - F.boss.at < 2.5 ? F.boss : null, L = F.last && F.last.g === G && G.time - F.last.at < 1.2 ? F.last : null;
     const who = G.winner || G.players[G.me || 0], last = G.report && G.report.done, verdict = !G.stage && typeof Verdict !== 'undefined' && !G.champ ? Verdict.of(G) : null, won = G.stage ? G.stageWin : verdict ? verdict.kind === 'win' : !(G.failed || G.lost);
     F.spot = B ? { x: B.x, y: B.y } : L ? { x: L.x, y: L.y } : who ? { x: who.x, y: who.y } : { x: MW * TS / 2, y: MH * TS / 2 };
@@ -58,7 +59,7 @@ const Finale = (() => {
     fly(F.shards, dt * slow); fly(F.coins, dt * slow);
     F.shards = F.shards.filter(s => s.life > 0); F.coins = F.coins.filter(s => s.life > 0);
     if (!F.on) return;
-    F.t += dt; const k = .22;   // the last moment, at a fifth of its speed
+    F.t += dt; const k = F.plain ? 1 : .22;   // the last moment, at a fifth of its speed
     for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt * k; if (f.k === 'text' || f.t <= 0) G.fx.splice(i, 1); }   // no lettering over the last moment
     for (const p of G.players) { if (p.atkT > 0) p.atkT = Math.max(0, p.atkT - dt * k); if (p.flash > 0) p.flash -= dt * k; if (p.inv > 0) p.inv -= dt * k; }
     for (const e of G.enemies) if (e.flash > 0) e.flash -= dt * k;
@@ -67,7 +68,7 @@ const Finale = (() => {
 
   // the camera: how much closer, and where to look
   function view(z, mid) {
-    if (F.g !== G || !F.on || !F.spot || U.screen !== 'game') return { z, mid };
+    if (F.g !== G || !F.on || F.plain || !F.spot || U.screen !== 'game') return { z, mid };
     const u = ease(cut(F.t / .55)), p = mid || G.players[G.follow !== undefined ? G.follow : G.me || 0] || F.spot;
     return { z: z * (1 + (F.boss && F.boss.final ? .9 : .6) * u), mid: { x: p.x + (F.spot.x - p.x) * u, y: p.y + (F.spot.y - p.y) * u } };
   }

@@ -104,8 +104,7 @@ function camUpdate() {
     const xs = here.map(p => p.x), ys = here.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cap = how === 'shared' ? ZOOMS[U.zoom || 1] : z;
     z = clamp(Math.floor(Math.min(SW / (x1 - x0 + 160), FH / (y1 - y0 + 160)) * 4) / 4, 1, cap); mid = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
   }
-  if (typeof Fallen !== 'undefined' && !(G.over && !Fallen.busy())) { const v = Fallen.view(z, mid); z = v.z; mid = v.mid; }
-  if (typeof Finale !== 'undefined' && !(typeof Fallen !== 'undefined' && Fallen.busy())) { const v = Finale.view(z, mid); z = v.z; mid = v.mid; }
+  if (typeof Finale !== 'undefined') { const v = Finale.view(z, mid); z = v.z; mid = v.mid; }
   if (z === 1 && MW === AW && MH === AH) { G.cx = 0; G.cy = 0; G.cz = 1; return 1; }
   const vw = Math.min(SW / z, MW * TS), vh = Math.min(FH / z, MH * TS), p = mid || G.players[G.follow !== undefined ? G.follow : G.me || 0];
   const tX = clamp(p.x - vw / 2, 0, MW * TS - vw), tY = clamp(p.y - vh / 2, 0, MH * TS - vh);

@@ -827,10 +827,9 @@ function computeFields() {
 }
 function updateGame(dt) {
   if (typeof Finale !== 'undefined') Finale.tick(dt);
-  const pace = typeof Fallen !== 'undefined' ? Fallen.tick(dt) : 1;   // a warrior's last moment is played out even after the end
+  if (typeof Fallen !== 'undefined') Fallen.tick(dt);   // a warrior's last moment is played out even after the end
   if (G.over) { G.endT += dt; return; }
   if (G.stop > 0) { G.stop -= dt; return; }
-  dt *= pace;
   G.time += dt;
   if (typeof MysticArms !== 'undefined') { if (G.mystic === undefined) MysticArms.init(); MysticArms.tick(dt); }
   if (G.surprise && typeof Surprise !== 'undefined') Surprise.tick(dt);
