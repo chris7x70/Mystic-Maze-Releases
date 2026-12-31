@@ -212,6 +212,7 @@ function drawField(z, cx0, cy0, vx, vy, pw, ph) {
     if (d.ph === 0) c.drawImage(S('dropmark', { f: Math.floor(G.time * (d.t < 1 ? 14 : 6)) % 2 }), X, Y);
     else { const first = d.content ? d.content[0] : 'chest'; const spr = d.kind === 'royal' ? S('chest', { s: 0 }) : itemSprite({ type: first.startsWith('key:') ? 'key' : first, k: first.startsWith('key:') ? first.slice(4) : null }); c.drawImage(spr, X, Y - Math.round(d.t / .6 * 56)); }
   }
+  if (G.ground && typeof Terrain !== 'undefined') Terrain.draw(pal, see);
   drawCombatGround();
   drawStageGround();
   drawModeGround();

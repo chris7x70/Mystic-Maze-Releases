@@ -2,7 +2,7 @@
 // ===== Mystic Keep as a menu headquarters: no walking. Every place is a screen with its own illustrated, animated backdrop. =====
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
 const hqs = () => U.hq || (U.hq = { dest: null, hr: 0, hc: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
-const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.note = null; H.gz = 'slots'; H.gat = 0; H.best = null; H.ask = null; H.sure = null; if (id === 'gear') H.place = H.place || 0; U.screen = 'hq'; sfx('page'); };
+const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.note = null; H.gz = 'slots'; H.gat = 0; H.best = null; H.ask = null; H.sure = null; H.all = false; H.row = 0; if (id === 'gear') H.place = H.place || 0; U.screen = 'hq'; sfx('page'); };
 const backHQ = () => { if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);

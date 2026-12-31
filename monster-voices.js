@@ -11,7 +11,10 @@ const CRIES = {
   cavecrawler: 'click 3400 1.7', goblinsapper: 'snort 520 1.6', firedrake: 'roar 210 1.2', dragonwhelp: 'screech 900 1.4', plaguetoad: 'gurgle 110 1.1', giantleech: 'gurgle 260 .6',
   possessedarmor: 'clank 190 .8', bloodhound: 'howl 150 .8', electriceel: 'zap 1100 1.4', tentaclehorror: 'gurgle 70 .5', spellbook: 'chant 520 1.5', familiar: 'chime 980 1.1',
   clockwork: 'clank 420 1.6', ironhound: 'clank 130 1', centipede: 'click 2000 2', broodweaver: 'screech 700 .7', sunsentinel: 'chime 620 .6', moonguardian: 'chime 420 .5',
-  cursedpuppet: 'rattle 1800 1.8', jester: 'cackle 560 .9', shadowstalker: 'hiss 1200 .5', voideye: 'zap 300 .5'
+  cursedpuppet: 'rattle 1800 1.8', jester: 'cackle 560 .9', shadowstalker: 'hiss 1200 .5', voideye: 'zap 300 .5',
+  // the seventeen bosses, in the order of their worlds: deeper, far longer, with a rumble under them
+  boss_0: 'roar 62 .45', boss_1: 'roar 115 .5', boss_2: 'grind 48 .4', boss_3: 'wail 150 .45', boss_4: 'gurgle 55 .35', boss_5: 'chant 165 .5', boss_6: 'snort 240 .6', boss_7: 'roar 70 .35', boss_8: 'gurgle 88 .42',
+  boss_9: 'wail 300 .55', boss_10: 'howl 90 .4', boss_11: 'chant 110 .45', boss_12: 'clank 95 .6', boss_13: 'screech 430 .5', boss_14: 'chime 330 .4', boss_15: 'cackle 340 .55', boss_16: 'zap 130 .35'
 };
 const MonsterVoices = {
   // the sounds that make up one cry: p is its pitch, d a unit of time
@@ -43,10 +46,11 @@ const MonsterVoices = {
     if (typeof MSE === 'undefined' || !MSE.FX) return;
     const T = (w, f0, f1, d, v, at) => ({ w: { p12: 'p12', p25: 'p25', p50: 'p50', tri: 'tri', saw: 'saw' }[w], f: [f0, f1], d, v, at: at || 0 }), N = (d, v, ft, fz, at, short) => ({ n: 1, d, v, f: [ft, fz], at: at || 0, short });
     for (const id in CRIES) {
-      const [kind, p, rate] = CRIES[id].split(' '), d = 1 / +rate;
-      MSE.FX['v_' + id] = { p: 1, ch: 'A', cd: .25, ops: MonsterVoices.ops(kind, +p, d, T, N) };
-      MSE.FX['vh_' + id] = { p: 2, ch: 'A', cd: .3, ops: MonsterVoices.ops(kind, +p * 1.22, d * .55, T, N) };      // wounded: higher and short
-      MSE.FX['vd_' + id] = { p: 3, ch: 'A', cd: .2, ops: MonsterVoices.ops(kind, +p * .7, d * 1.35, T, N).concat([T('tri', +p > 600 ? 300 : +p, 45, .3 * d + .12, .3, .28 * d)]) };   // falling: lower, longer, and down
+      const [kind, p, rate] = CRIES[id].split(' '), d = 1 / +rate, big = id.startsWith('boss_');
+      const under = (len, v) => big ? [T('saw', Math.max(36, +p * .5), 32, len, v)] : [];
+      MSE.FX['v_' + id] = { p: big ? 3 : 1, ch: 'A', cd: .25, ops: MonsterVoices.ops(kind, +p, d, T, N).concat(under(.5 * d, .3)) };
+      MSE.FX['vh_' + id] = { p: big ? 3 : 2, ch: 'A', cd: .3, ops: MonsterVoices.ops(kind, +p * 1.22, d * .55, T, N).concat(under(.2 * d, .25)) };      // wounded: higher and short
+      MSE.FX['vd_' + id] = { p: 3, ch: 'A', cd: .2, ops: MonsterVoices.ops(kind, +p * .7, d * 1.35, T, N).concat([T('tri', +p > 600 ? 300 : +p, 45, .3 * d + .12, .3, .28 * d)], under(.8 * d, .32)) };   // falling: lower, longer, and down
     }
   }
 };

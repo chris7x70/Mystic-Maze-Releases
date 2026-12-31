@@ -384,16 +384,17 @@ function updatePlayer(p, dt) {
     mx = Math.sign(mx); my = Math.sign(my);
     if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
     if (!p.blocking && !p.aimLock) p.dir = nd;
-    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.rg ? Rare.drag(p) : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (G.legend ? Legends.stride(p) : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
+    const sp = 64 * p.speed * (1 + .09 * p.boots) * (p.haste > 0 ? 1.35 : 1) * (p.slow > 0 ? .55 : 1) * (p.chill > 0 ? .75 : 1) * (p.rg ? Rare.drag(p) : 1) * (G.ground ? Terrain.drag(p) : 1) * (p.aw ? CFG.awaken.speed : 1) * (underGuard(p, 'quick') ? 1.65 : 1) * (G.legend ? Legends.stride(p) : 1) * (p.blocking ? .55 : p.aimLock ? .8 : 1) * ((p.charge > .12 || p.sCharge > .12) ? CFG.chargeSlow : 1);
     const ox = p.x, oy = p.y;
     moveEnt(p, mx * sp * dt, my * sp * dt, 5);
+    if (G.ground && !p.ai) Terrain.moved(p, mx, my, sp);   // computer warriors keep their footing
     // lane assist: in a corridor, ease onto the lane centre so you never snag on a wall edge
     if (!p.ai) {
       if (mx && !my) { const off = (Math.floor(p.y / TS) * TS + 8) - p.y, ty0 = Math.floor(p.y / TS), cx0 = Math.floor(p.x / TS); if (Math.abs(off) > .05 && Math.abs(off) <= 4 && (solidT(cx0, ty0 - 1) || solidT(cx0, ty0 + 1))) { const st = Math.sign(off) * Math.min(Math.abs(off), sp * dt * .6); if (!blocked(p.x, p.y + st, 5)) p.y += st; } }
       else if (my && !mx) { const off = (Math.floor(p.x / TS) * TS + 8) - p.x, tx0 = Math.floor(p.x / TS), cy0 = Math.floor(p.y / TS); if (Math.abs(off) > .05 && Math.abs(off) <= 4 && (solidT(tx0 - 1, cy0) || solidT(tx0 + 1, cy0))) { const st = Math.sign(off) * Math.min(Math.abs(off), sp * dt * .6); if (!blocked(p.x + st, p.y, 5)) p.x += st; } }
     }
     p.anim += dt; if (p.opening && (Math.abs(p.x - ox) + Math.abs(p.y - oy) > .5)) p.opening = null;
-  } else p.anim = 0;
+  } else { p.anim = 0; if (G.ground) Terrain.slide(p, dt); }
   combatInput(p, ctl, canAct, dt);
   if (canAct && ctl.swap && !(G.coop && !p.ai)) cycleWeapon(p, ctl.swap);
   p.useHeld = canAct && !!ctl.interact;
@@ -808,6 +809,7 @@ function newGame(o) {
   G.lean = o.lab || o.adv || o.stage && o.stage.type === 'awaken' ? 1 : G.ease ? G.ease.lean : LEAN.arcade; thinPower();
   unstick();
   if (typeof Smart !== 'undefined') Smart.start();
+  if (typeof Terrain !== 'undefined') Terrain.start(o);
   return G;
 }
 // pillars, cells and the like are built after the monsters are placed: nobody starts a match shut inside one
@@ -843,6 +845,7 @@ function updateGame(dt) {
   for (const p of G.players) updatePlayer(p, dt);
   for (const e of G.enemies.slice()) if (!G.adv || Adventure.awake(e)) updateEnemy(e, dt);
   if (G.smart) Smart.world(dt);
+  if (G.ground) Terrain.tick();
   if (G.smart && typeof Ecology !== 'undefined') Ecology.tick(dt);
   updateCombat(dt); if (G.runes) updateRunes(dt); updateProjs(dt); updateFires(dt); updateOrbs(dt); updateDrops(dt);
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t -= dt; if (f.k === 'text') f.y -= 14 * dt; if (f.t <= 0) G.fx.splice(i, 1); }

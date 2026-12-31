@@ -59,12 +59,13 @@ const Gear = {
 };
 
 // ---------- the screen ----------
-const GEARBAR = [['one', 'BEST GEAR'], ['all', 'BEST FOR ALL'], ['spares', 'SELL SPARES'], ['back', 'BACK']];
+const GEARBAR = [['one', 'BEST GEAR'], ['all', 'BEST FOR ALL'], ['spares', 'SELL SPARES'], ['simple', 'UPGRADES']];
 const GEARTAG = { worn: 'WORN', own: 'OWNED', other: 'ON', buy: 'SHOP', market: 'MARKET' };
-const openGear = place => { openHQ('gear'); const H = hqs(); if (place) { H.place = PLACES.indexOf(place); H.gz = 'list'; } H.gat = 0; };
+const openGear = place => { openHQ('gear'); const H = hqs(); if (place) { H.all = true; H.place = PLACES.indexOf(place); H.gz = 'list'; } H.gat = 0; };
 HQD.gear = {
   scene: 'armory', title: 'EQUIPMENT', bare: () => true,
   place: H => PLACES[H.place || 0],
+  cards(H, p, c) { return Upgrades.list(p, c); },
   entries(H, p, c) { return H.best ? OUTFITS.map(([id, name, say]) => ({ k: 'outfit', id, name, say })) : Gear.list(p, c, HQD.gear.place(H)); },
   cur(H, L) { return Math.max(0, Math.min(H.gat || 0, L.length - 1)); },
   turn(H, i) { H.who = (i + 3) % 3; H.gat = 0; H.sure = null; H.ask = null; sfx('menu'); },
@@ -107,6 +108,7 @@ HQD.gear = {
     H.gat = 0; sfx('equip');
   },
   bar(H, p, id) {
+    if (id === 'simple') { H.all = false; H.row = 0; H.gz = 'slots'; H.best = null; H.sure = null; return sfx('menu'); }
     H.sure = H.sure === 'spares' && id === 'spares' ? H.sure : null;
     if (id === 'back') return backHQ();
     if (id === 'spares') {
@@ -118,12 +120,14 @@ HQD.gear = {
   },
   // B steps back one thing at a time; false when there is nothing left to step out of
   back(H) {
+    if (!H.all) { if (H.sure) { H.sure = null; sfx('menu'); return true; } return false; }
     if (H.ask) { HQD.gear.answer(H, hero(), partyOf(hero())[H.who], false); return true; }
     if (H.best) { H.best = null; H.gat = 0; H.gz = 'slots'; sfx('menu'); return true; }
     if (H.gz && H.gz !== 'slots') { H.gz = 'slots'; H.sure = null; sfx('menu'); return true; }
     return false;
   },
   up(H, p, F, n, lr, A) {
+    if (!H.all) return Upgrades.up(H, p, n, lr, A);
     const c = partyOf(p)[H.who];
     if (H.ask) { if (A) HQD.gear.answer(H, p, c, true); return; }
     const turn = (Input.pressed('nextw') ? 1 : 0) - (Input.pressed('prevw') ? 1 : 0); if (turn) return HQD.gear.turn(H, H.who + turn);
@@ -144,6 +148,7 @@ HQD.gear = {
   },
 
   draw(s, p, F, H) {
+    if (!H.all) return Upgrades.draw(s, p, F, H);
     const G_ = HQD.gear, party = partyOf(p), c = party[H.who], z = H.gz || 'slots', m = Fellow.entry(p, c), place = G_.place(H);
     const L = G_.entries(H, p, c), cur = G_.cur(H, L), e = H.ask ? H.ask.e : L[cur], lit = (x, y, w, h) => { plate(x - 2, y - 2, w + 4, h + 4, s.gold); };
     // ---- who, and where on them ----
@@ -226,5 +231,86 @@ HQD.gear = {
       if (col) T2(f(n) + (d > 0 ? ' UP' : ' DOWN'), X + W, y, col, 1, s.pal, 'r');
       y += 12;
     });
+  }
+};
+
+// ---------- the simple view: eight cards, each saying what you wear and the one better thing you could ==========
+const Upgrades = {
+  VIS: 4, BAR: [['all', 'ALL GEAR'], ['best', 'BEST FOR ALL'], ['back', 'BACK']],
+  // the best thing within reach for one place: in store first, then what can be paid for, then the nearest to save for
+  one(p, c, slot) {
+    const w = gearById(Fellow.entry(p, c).gear[slot]), top = w ? Gear.rank(w) : 0;
+    const better = Gear.list(p, c, slot).filter(e => e.k !== 'worn' && e.k !== 'other' && !Gear.shut(p, e) && Gear.rank(e.g) > top + 1e-9);
+    const rank = L => L.sort((a, b) => Gear.rank(b.g) - Gear.rank(a.g))[0];
+    const next = rank(better.filter(e => e.k === 'own')) || rank(better.filter(e => e.price <= p.fw.bank)) || better.sort((a, b) => a.price - b.price)[0];
+    return { slot, worn: w, next, ready: !!next && (next.k === 'own' || next.price <= p.fw.bank) };
+  },
+  // ready ones first, then those to save for, then the finished places
+  list: (p, c) => PLACES.map(slot => Upgrades.one(p, c, slot)).sort((a, b) => (b.ready - a.ready) || (!!b.next - !!a.next)),
+  // the one line that changes most, now and next
+  line(p, c, q) {
+    const now = Gear.stats(p, c), then = q.next ? Gear.stats(p, c, q.slot, q.next.g) : now;
+    let best = -1, size = 0, loses = null;
+    now.forEach(([k, v], i) => { const d = then[i][1] - v, rel = Math.abs(d) / (Math.abs(v) || 1); if (d > 1e-9 && (best < 0 || rel > size)) { best = i; size = rel; } if (d < -1e-9 && !loses) loses = k; });
+    if (best < 0) return { k: q.next ? Equip.brief(q.next.g) : '', a: '', b: '', loses };
+    const [k, v, f] = now[best]; return { k, a: f(v), b: f(then[best][1]), loses };
+  },
+  act(H, p, c, q) {
+    if (!q || !q.next || !q.ready) return sfx('denied');
+    const e = q.next;
+    if (e.k !== 'own') {   // spending gold takes a second press
+      if (H.sure !== 'U' + q.slot) { H.sure = 'U' + q.slot; return sfx('menu'); }
+      H.sure = null; if (!Gear.buy(p, e)) return sfx('denied'); sfx('buy');
+      if (!Gear.equip(p, c, { k: 'own', g: e.g })) return;
+    } else if (!Gear.equip(p, c, e)) return sfx('denied');
+    H.sure = null; H.row = 0; sfx('equip'); HQD.gear.say(H, e.g.name + ' PUT ON');
+  },
+  bar(H, p, id) {
+    H.sure = null;
+    if (id === 'back') return backHQ();
+    if (id === 'all') { H.all = true; H.gz = 'slots'; H.gat = 0; return sfx('menu'); }
+    H.all = true; H.best = 'all'; H.gz = 'list'; H.gat = 0; sfx('menu');
+  },
+  up(H, p, n, lr, A) {
+    const c = partyOf(p)[H.who], L = Upgrades.list(p, c), turn = (Input.pressed('nextw') ? 1 : 0) - (Input.pressed('prevw') ? 1 : 0) || lr;
+    if (H.gz === 'bar') { if (lr) { H.bi = ((H.bi || 0) + lr + 3) % 3; sfx('menu'); } else if (n < 0) { H.gz = 'slots'; sfx('menu'); } else if (A) Upgrades.bar(H, p, Upgrades.BAR[H.bi || 0][0]); return; }
+    if (turn) { H.row = 0; return HQD.gear.turn(H, H.who + turn); }
+    if (Input.pressed('swap')) return Upgrades.bar(H, p, 'best');
+    if (n) { H.sure = null; if (n > 0 && (H.row || 0) >= L.length - 1) { H.gz = 'bar'; H.bi = 0; } else H.row = Math.max(0, (H.row || 0) + n); return sfx('menu'); }
+    if (A) Upgrades.act(H, p, c, L[H.row || 0]);
+  },
+  draw(s, p, F, H) {
+    const party = partyOf(p), c = party[H.who], L = Upgrades.list(p, c), cur = Math.min(H.row || 0, L.length - 1), bar = H.gz === 'bar';
+    party.forEach((q, i) => { const x = 60 + i * 112, on = i === H.who; plate(x, 44, 108, 46, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, q, i ? 0 : p.cos, x + 22, 49, 34, fellowCol(p.fw)); T2(cname(q), x + 42, 62, on ? s.l : s.dim, fitK(cname(q), 62, 1), s.pal); hit(x, 44, 108, 46, () => { H.row = 0; HQD.gear.turn(H, i); }); });
+    T2('UPGRADES', 708, 60, s.gold, 2, s.pal, 'r');
+    const vis = Upgrades.VIS, from = win(L.length, cur, vis);
+    L.slice(from, from + vis).forEach((q, j) => {
+      const i = from + j, y = 98 + j * 91, sel = i === cur && !bar, x = 60, w = 648, e = q.next;
+      if (sel) plate(x - 3, y - 3, w + 6, 90, s.gold);
+      plate(x, y, w, 84, sel ? s.l : s.stone, s.lo);
+      // the picture and the price
+      const g = e ? e.g : q.worn, col = g ? Equip.rarity(g).c : s.stone;
+      plate(x + 6, y + 6, 92, 72, col, s.d); gearIcon(s, q.slot, x + 52, y + 32, col, .9);
+      if (e) T2(e.k === 'own' ? 'FREE' : e.price + ' G', x + 52, y + 66, e.k === 'own' ? '#63c96a' : q.ready ? s.gold : s.red, 1, s.pal, 'c');
+      // the name of the place, and what to press
+      rectF(s.stone, x + 104, y + 6, w - 110, 22); T2(q.slot.toUpperCase(), x + 114, y + 10, s.l, 2, s.pal);
+      const act = !e ? 'BEST YOU CAN GET' : !q.ready ? 'NEED ' + (e.price - F.bank) + ' MORE' : H.sure === 'U' + q.slot ? 'PRESS AGAIN TO BUY' : e.k === 'own' ? 'EQUIP' : 'BUY';
+      T2(act, x + w - 16, y + 13, !e ? s.dim : q.ready ? s.gold : s.red, 1, s.pal, 'r');
+      // now, and next
+      const t = Upgrades.line(p, c, q), name = q.worn ? q.worn.name : 'NOTHING';
+      T2(name, x + 114, y + 36, s.l, fitK(name, 220, 2), s.pal);
+      if (e) {
+        T2(t.a ? t.k + ' ' + t.a : 'NOW', x + 114, y + 62, s.dim, 1, s.pal);
+        T2('>>', x + 364, y + 44, s.gold, 3, s.pal, 'c');
+        T2(e.g.name, x + 396, y + 36, s.gold, fitK(e.g.name, 240, 2), s.pal);
+        const after = t.a ? t.k + ' ' + t.b : t.k; T2(after, x + 396, y + 62, s.gold, 1, s.pal);
+        if (t.loses) T2('LESS ' + t.loses, x + w - 16, y + 72, '#ff5a5a', 1, s.pal, 'r');
+      }
+      hit(x, y, w, 84, () => { if (H.gz !== 'bar' && cur === i) Upgrades.act(H, p, c, q); else { H.row = i; H.gz = 'slots'; H.sure = null; sfx('menu'); } });
+    });
+    scrollMarks(s, 724, 98, 450, from, vis, L.length);
+    Upgrades.BAR.forEach(([id, n], i) => { const x = 60 + i * 220, on = bar && (H.bi || 0) === i; button(x, 470, 208, 36, s, on, n, '', 2); hit(x, 470, 208, 36, () => Upgrades.bar(H, p, id)); });
+    if (H.note && performance.now() - H.note.at < 1800) { plate(164, 436, 440, 24, s.gold, s.d); T2(H.note.t, VW / 2, 444, s.gold, 1, s.pal, 'c'); }
+    return 'A: GET IT   LEFT/RIGHT: WARRIOR   B: BACK';
   }
 };

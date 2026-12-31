@@ -4,7 +4,7 @@
 const LAN = { PORT: 8766, role: null, ws: null, G: null, peers: new Map(), slots: [], ips: [], msg: '', status: '', tick: 0, uid: 0, sfx: [], tv: false, kind: 'player', split: true, duo: false, pad: false, at: null };   // at: which warrior each of the four places plays (nothing: the one with the same number)
 const lobbyFormat = () => teamPlay() ? FORMATS[QUICK.f] : FORMATS[0], lanAt = i => LAN.at && LAN.at[i] !== undefined ? LAN.at[i] : i;
 const lanHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const LAN_VER = lanHash('net19' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
+const LAN_VER = lanHash('net20' + JSON.stringify(DEFENSES) + JSON.stringify(ULT) + JSON.stringify(POWER_UP) + JSON.stringify(KITS) + JSON.stringify(CFG) + JSON.stringify(MODES.map(m => m.id)) + WORLDS.length);   // both ends must run the same rules
 const lanStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const lanToken = (() => { let t = lanStore('mm_lan_id'); if (!t) { t = Math.random().toString(36).slice(2, 12); lanStore('mm_lan_id', t); } return t; })();
 
@@ -15,7 +15,7 @@ function lanPack() {
   const tiles = []; for (let i = 0; i < G.t.length; i++) if (G.t[i] !== LAN.base[i]) tiles.push(i, G.t[i]);
   const s = {
     time: G.time, lms: !!G.lms, eco: G.eco && { id: G.eco.id, left: G.eco.left }, bonusTime: G.bonusTime, lost: !!G.lost, failed: !!G.failed, overtime: !!G.overtime, wave: G.wave, exitOpen: G.exitOpen, over: G.over, endT: G.endT, frenzy: G.frenzy, shake: G.shake, banner: G.banner,
-    players: G.players, enemies: G.enemies, items: G.items, projs: G.projs, fx: G.fx, fires: G.fires, orbs: G.orbs, drops: G.drops, minions: G.minions, fields: G.fields, mines: G.mines, warns: G.warns, wards: G.wards, webs: G.webs || [],
+    players: G.players, enemies: G.enemies, items: G.items, projs: G.projs, fx: G.fx, fires: G.fires, orbs: G.orbs, drops: G.drops, minions: G.minions, fields: G.fields, mines: G.mines, warns: G.warns, wards: G.wards, webs: G.webs || [], ground: G.ground || null,
     traps: G.W.traps, chests: G.W.chests, spawners: G.W.spawners, secrets: G.W.secrets, tiles,
     seals: G.seals, rush: G.rush, hunt: G.hunt, jail: G.jail, brk: G.brk, siege: G.siege, royale: G.royale, teams: G.teams, winner: G.winner ? G.winner.id : null, ranking: G.ranking ? G.ranking.map(p => p.id) : null, paused: U.screen === 'pause'
   };
@@ -37,7 +37,7 @@ function lanApply(s) {
   G.projs = merge(G.projs, s.projs); G.minions = merge(G.minions, s.minions);
   for (const k of ['items', 'fx', 'fires', 'orbs', 'drops', 'fields', 'mines', 'warns', 'wards', 'webs']) { s[k].forEach(link); G[k] = s[k]; }
   G.W.traps = s.traps; G.W.chests = s.chests; G.W.spawners = s.spawners; G.W.secrets = s.secrets;
-  G.eco = s.eco || null;
+  G.eco = s.eco || null; G.ground = s.ground || null;
   const redraw = G.exitOpen !== s.exitOpen; G.exitOpen = s.exitOpen;
   const was = G.lanTiles || [], now = G.lanTiles = s.tiles.filter((v, i) => i % 2 === 0), still = new Set(now); if (LAN.base) for (const at of was) if (!still.has(at) && G.t[at] !== LAN.base[at]) setTile(at % MW, (at / MW) | 0, LAN.base[at]);   // back to how the maze began, such as a gate that opened again
   for (let i = 0; i < s.tiles.length; i += 2) if (G.t[s.tiles[i]] !== s.tiles[i + 1]) { const at = s.tiles[i]; setTile(at % MW, (at / MW) | 0, s.tiles[i + 1]); }

@@ -45,7 +45,7 @@ function spawnBoss(w, x, y, quick) {
   const e = spawnEnemy(B.id, x, y, false); if (!e) return null;
   e.boss = w + 1; e.guardian = true; e.aware = true; e.st = 'move'; e.quick = !!quick; e.cdB = 2; e.turn = 0;
   e.maxhp = e.hp = Math.round(e.hp * (quick ? .5 : 1));
-  G.budget += 16; announce(B.name + ' HAS AWOKEN!', 3.5); G.shake = .3; return e;
+  G.budget += 16; announce(B.name + ' HAS AWOKEN!', 3.5); G.shake = .3; if (typeof CRIES !== 'undefined' && CRIES[e.id]) sfx('v_' + e.id); return e;
 }
 const bossFoes = () => G.players.filter(p => p.alive && !p.escaped && !p.aw && !unseen(p));
 function bossLine(x, y, d, n) { const out = []; for (let i = 1; i <= n; i++) { const a = x + DX[d] * i, b = y + DY[d] * i; if (solidT(a, b)) break; out.push([a, b]); } return out; }
@@ -101,7 +101,7 @@ function bossRelease(e) {
 function bossThink(e) {
   const K = BOSSES[e.boss - 1].kit; if (e.cdB > 0 || e.decoy) return false;
   const late = !e.quick && e.hp < e.maxhp / 2, moves = late ? K.m.concat(K.m2) : K.m;
-  if (late && !e.enraged) { e.enraged = 1; announce(BOSSES[e.boss - 1].name + ' IS ENRAGED!', 2.5); e.turn = K.m.length; }
+  if (late && !e.enraged) { e.enraged = 1; announce(BOSSES[e.boss - 1].name + ' IS ENRAGED!', 2.5); if (typeof CRIES !== 'undefined' && CRIES[e.id]) sfx('vh_' + e.id); e.turn = K.m.length; }
   const foes = bossFoes().sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)); if (!foes.length) return false;
   for (let i = 0; i < moves.length; i++) {
     const mv = moves[(e.turn + i) % moves.length], P = bossPlan(e, mv, foes[0]); if (!P) continue;

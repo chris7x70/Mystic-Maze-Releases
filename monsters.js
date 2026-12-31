@@ -133,7 +133,7 @@ function spawnGuardian() {
 const VOICE = { bat: 'mon_bat', skeleton: 'mon_skeleton', wolf: 'mon_wolf', yeti: 'mon_wolf', minotaur: 'mon_wolf', troll: 'mon_wolf', dragon: 'mon_dragon', ghost: 'mon_ghost', reaper: 'mon_ghost', vampire: 'mon_ghost', blob: 'mon_blob' };
 const voiceOf = e => typeof CRIES !== 'undefined' && CRIES[e.id] ? 'v_' + e.id : VOICE[e.id] || 'mon_default';
 // wounded or falling, in its own voice (nothing where the voices are not loaded)
-const cry = (e, how) => { if (typeof CRIES !== 'undefined' && CRIES[e.id] && !e.boss) sfx(how + e.id); };
+const cry = (e, how) => { if (typeof CRIES !== 'undefined' && CRIES[e.id]) sfx(how + e.id); };
 
 // ---------- damage and death ----------
 function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
@@ -166,7 +166,7 @@ function hurtMonster(e, dmg, sx, sy, owner, kind, freeze, opt) {
   e.hp -= dmg; e.flash = .15; e.noHurt = 0; sfx(kind === 'heavy' ? 'hammer' : kind === 'melee' && owner && owner.isPlayer ? 'sword_hit' : 'hit');
   if (freeze && !B.freezeImm && !B.slowImm) e.frz = Math.max(e.frz, freeze);
   if (B.fleeHurt && !(e.lv < 2) && !e.fled && e.hp <= e.maxhp / 2 && e.hp > 0) { e.fled = 1; e.fleeT = 3; }
-  if (e.hp > 0 && !(e.cryT > G.time) && (e.my !== undefined || e.hp <= e.maxhp / 2)) { e.cryT = G.time + 1.5; cry(e, 'vh_'); }
+  if (e.hp > 0 && !(e.cryT > G.time) && (e.my !== undefined || e.hp <= e.maxhp / 2)) { e.cryT = G.time + (e.boss ? 4 : 1.5); cry(e, 'vh_'); }
   if (e.hp <= 0) { if (!(e.lv && Smart.rises(e, kind, owner))) killEnemy(e, owner); } else if (e.my !== undefined) Hunter.struck(e, owner); else if (e.lv) Smart.struck(e, sx, sy);
   return true;
 }
@@ -292,7 +292,7 @@ function updateEnemy(e, dt) {
   if (e.pauseT > 0) { e.pauseT -= dt; return; }
   if (e.st === 'dormant') { const tg = targetInfo(e); if (tg && tg.dist <= (e.lv ? Smart.det(e) : B.det)) { e.st = 'move'; e.aware = true; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: .2 }); sfx(voiceOf(e)); } return; }
   const dashing = e.st === 'dash';
-  const cx = e.ttx * TS + 8, cy = e.tty * TS + 8, dx = cx - e.x, dy = cy - e.y, dist = Math.hypot(dx, dy), sp = (e.root > 0 ? 0 : (dashing ? e.dashSpd : e.spd * (e.fleeT > 0 ? 1.6 : 1) * (G.frenzy ? 1.1 : 1) * (e.lv ? Smart.pace(e) : 1)) * (e.chill > 0 ? .75 : 1)), step = sp * dt;
+  const cx = e.ttx * TS + 8, cy = e.tty * TS + 8, dx = cx - e.x, dy = cy - e.y, dist = Math.hypot(dx, dy), sp = (e.root > 0 ? 0 : (dashing ? e.dashSpd : e.spd * (e.fleeT > 0 ? 1.6 : 1) * (G.frenzy ? 1.1 : 1) * (e.lv ? Smart.pace(e) : 1) * (G.ground ? Terrain.pace(e) : 1)) * (e.chill > 0 ? .75 : 1)), step = sp * dt;
   if (dist > step) { e.x += dx / dist * step; e.y += dy / dist * step; if (!dashing) e.dir = dirOf(dx, dy); if (dashing && !e.dashHit && G.royale) for (const o of G.enemies.slice()) if (Royale.feud(e, o) && Math.abs(o.x - e.x) < e.hw + o.hw && Math.abs(o.y - e.y) < e.hw + o.hw) { Royale.claw(e, o, e.dmg); e.dashHit = true; break; } if (dashing && !e.dashHit) for (const p of G.players) if (p.alive && !p.escaped && !ours(p, e) && Math.abs(p.x - e.x) < e.hw + 4 && Math.abs(p.y - e.y) < e.hw + 4) { if (maul(e, p, e.dmg)) { e.dashHit = true; if (e.lv) Smart.bit(e, p); if (B.poisonHit) p.poison = Math.max(p.poison, 3 * (1 - (p.res || 0))); } } }
   else {
     e.x = cx; e.y = cy;
