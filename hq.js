@@ -143,8 +143,8 @@ function hubRows() {
     TILES.slice(4).map(([id, n], i) => ({ id, n, x: 12 + i * 249, y: 436, w: 246, h: 38, go: () => openDest(id) })),
     [{ id: 'costume', n: 'COSTUME: ' + COSTUMES[p.cls][p.cos], x: 12, y: 480, w: 262, h: 30, go: () => nextCostume(p) },
     { id: 'spar', n: 'SPARRING: ' + WORLDS[U.world].name, x: 278, y: 480, w: 262, h: 30, go: sparring },
-    { id: 'delete', n: H.del ? 'SURE? DELETE' : 'DELETE WARRIOR', x: 544, y: 480, w: 134, h: 30, go: removeWarrior },
-    { id: 'back', n: 'BACK', x: 682, y: 480, w: 74, h: 30, go: () => { U.screen = 'quest'; sfx('menu'); } }]
+    { id: 'delete', n: H.del ? 'SURE? DELETE' : 'DELETE WARRIOR', x: 544, y: 480, w: typeof TouchNav !== 'undefined' && TouchNav.menu() ? 212 : 134, h: 30, go: removeWarrior },
+    ...(typeof TouchNav !== 'undefined' && TouchNav.menu() ? [] : [{ id: 'back', n: 'BACK', x: 682, y: 480, w: 74, h: 30, go: () => { U.screen = 'quest'; sfx('menu'); } }])]
   ];
 }
 // the name and banner at the top of the Keep are a button of their own, one press up from EMBARK

@@ -141,7 +141,7 @@ const FellowForge = {
   // the bottom row, the same everywhere: the way back on the left, the way on at the right
   foot(s, keys, mid) {
     const S = FellowForge.S, first = S.tab === 'name' && !S.build;
-    if (!first) FellowForge.btn('prev', 20, 470, 220, 38, 'BACK', () => FellowForge.back());
+    if (!first && !(typeof TouchNav !== 'undefined' && TouchNav.menu())) FellowForge.btn('prev', 20, 470, 220, 38, 'BACK', () => FellowForge.back());
     else if (S.mode !== 'found') FellowForge.btn('skip', 20, 470, 220, 38, S.mode === 'upgrade' ? 'NOT NOW' : 'CANCEL', () => FellowForge.leave());
     if (mid) FellowForge.btn(mid[0], 250, 470, 220, 38, mid[1], mid[2]);
     FellowForge.btn('go', 480, 470, 268, 38, FellowForge.nextLabel(), () => FellowForge.next());

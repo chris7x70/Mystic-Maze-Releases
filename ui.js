@@ -10,16 +10,18 @@ function fit() {
   if (window.Modern) Modern.place();
   if (window.Skin && Skin.place()) { crtFit(); return; }
   const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
-  const on = document.body.classList.contains('touch') && !(window.Modern && Modern.on), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(Math.min(sw * .24, sh * .5), 150, 300)) : 0, iw = sw - pw - prw;   // the action side is the wider one
+  const menu = !!(window.TouchNav && TouchNav.menu()), on = !menu && document.body.classList.contains('touch') && !(window.Modern && Modern.on), pw = on ? Math.round(clamp(sw * .13, 118, 200)) : 0, prw = on ? Math.round(clamp(Math.min(sw * .24, sh * .5), 150, 300)) : 0, iw = sw - pw - prw;   // the action side is the wider one
   document.documentElement.style.setProperty('--pw', pw + 'px');
   document.documentElement.style.setProperty('--prw', prw + 'px');
   document.documentElement.style.setProperty('--ph', sh + 'px');
   document.documentElement.style.setProperty('--bs', ([.85, 1, 1.15][DISP.bsize] ?? 1) * clamp(Math.min(prw / 170, sh / 400), .85, 1.4));
   document.body.classList.toggle('lefty', DISP.hand === 'left');
-  let w, h; const ax = iw / SW, ay = sh / VH;
-  if (typeof View !== 'undefined' ? View.mode() === 'stretch' : DISP.scale === 'stretch') { w = iw; h = sh; }
+  // a touch menu leaves room for Back and Select: beside the picture where there is room, along the foot where there is not
+  const foot = menu ? TouchNav.room(sw, sh, SW / VH) : 0;
+  let w, h; const ax = iw / SW, ay = (sh - foot) / VH;
+  if (typeof View !== 'undefined' ? View.mode() === 'stretch' : DISP.scale === 'stretch') { w = iw; h = sh - foot; }
   else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(SW * s); h = Math.floor(VH * s); }
-  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.style.marginBottom = foot ? foot + 'px' : '';
   cv.style.marginLeft = (DISP.hand === 'left' ? prw - pw : 0) + 'px'; cv.style.marginRight = (DISP.hand === 'left' ? 0 : prw - pw) + 'px';   // centred between the panels
   crtFit();
 }

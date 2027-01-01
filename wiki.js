@@ -52,6 +52,7 @@
     h2('Buttons'),
     table(['Button', 'Tap', 'Hold, let go'], [['Attack (Z, Space)', 'Quick attack', 'Charged attack, free'], ['Magic (C)', 'Magic, costs mana', 'Charged magic'], ['Defend (X, Shift)', 'Your warrior\'s defense', 'Some defenses can be held'], ['Use (V, E)', 'Open and use', '-'], ['Weapon (Q)', 'Switch weapon', '-']]),
     '<p>Move with the arrows, WASD, the touch stick or a controller. Phones, tablets and controllers have the same buttons on screen or on the pad. Auto lock-on turns your attack to the nearest foe it can reach; you can switch it off in Settings.</p>',
+    '<p>On a phone or tablet the stick and battle buttons are only there during a fight. In menus, tap what you want; drag to move through a list. Back and Select sit beside the picture, with any other buttons the screen has.</p>',
     h2('Seven habits that keep you alive'),
     list(['A red mark on the floor is a warning. Step off it before it fills.', 'Defend just before a blow lands: a guard raised within ' + CFG.perfectWindow + ' seconds costs a quarter as much.', 'A guard that breaks leaves you open. Do not hold it all the way down.', 'Charged attacks are your biggest free damage. Start the charge before the monster arrives.', 'A hit cancels your charge, but no mana is spent until the move fires.', 'Walls stop every attack, both yours and theirs. Fight around corners.', 'Cracked floor opens into a hole. It hurts nobody, but nobody can walk across it for nine seconds. Use it to cut off a chase.']),
     h2('Grow strong inside a match'),

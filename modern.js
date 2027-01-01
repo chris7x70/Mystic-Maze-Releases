@@ -20,7 +20,7 @@ const Modern = (() => {
   const owners = new Map();   // finger -> what it took hold of when it landed
   const opacity = () => clamp(DISP.opac === undefined ? .45 : DISP.opac, .1, 1), bsize = () => clamp(DISP.msize || 1, .7, 1.5);
   const lefty = () => DISP.hand === 'left', move = () => MOVE.includes(DISP.move) ? DISP.move : 'float';
-  const wanted = () => document.body.classList.contains('touch') && DISP.skin === 'modern' && !(typeof LAN !== 'undefined' && LAN.pad);
+  const wanted = () => document.body.classList.contains('touch') && DISP.skin === 'modern' && !(typeof LAN !== 'undefined' && LAN.pad) && !(window.TouchNav && TouchNav.menu());
 
   // ---------- movement: eight steady ways ----------
   let sector = -1, cx = 0, cy = 0, home = [0, 0], R = 50;

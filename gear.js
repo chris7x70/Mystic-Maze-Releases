@@ -309,7 +309,7 @@ const Upgrades = {
       hit(x, y, w, 84, () => { if (H.gz !== 'bar' && cur === i) Upgrades.act(H, p, c, q); else { H.row = i; H.gz = 'slots'; H.sure = null; sfx('menu'); } });
     });
     scrollMarks(s, 724, 98, 450, from, vis, L.length);
-    Upgrades.BAR.forEach(([id, n], i) => { const x = 60 + i * 220, on = bar && (H.bi || 0) === i; button(x, 470, 208, 36, s, on, n, '', 2); hit(x, 470, 208, 36, () => Upgrades.bar(H, p, id)); });
+    const touched = typeof TouchNav !== 'undefined' && TouchNav.menu(); (touched ? Upgrades.BAR.slice(0, 2) : Upgrades.BAR).forEach(([id, n], i) => { const x = (touched ? 170 : 60) + i * 220, on = bar && (H.bi || 0) === i; button(x, 470, 208, 36, s, on, n, '', 2); hit(x, 470, 208, 36, () => Upgrades.bar(H, p, id)); });
     if (H.note && performance.now() - H.note.at < 1800) { plate(164, 436, 440, 24, s.gold, s.d); T2(H.note.t, VW / 2, 444, s.gold, 1, s.pal, 'c'); }
     return 'A: GET IT   LEFT/RIGHT: WARRIOR   B: BACK';
   }

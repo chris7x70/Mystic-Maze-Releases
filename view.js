@@ -11,7 +11,7 @@ const View = (() => {
   // the room there is for the picture, in screen points
   function room() {
     const safe = document.getElementById('safe'), sw = (safe && safe.clientWidth) || innerWidth, sh = (safe && safe.clientHeight) || innerHeight;
-    const panels = document.body.classList.contains('touch') && !(window.Modern && Modern.on);
+    const panels = document.body.classList.contains('touch') && !(window.Modern && Modern.on) && !(window.TouchNav && TouchNav.menu());
     return [sw - (panels ? Math.round(clamp(sw * .13, 118, 200)) + Math.round(clamp(Math.min(sw * .24, sh * .5), 150, 300)) : 0), sh];
   }
   // the picture's size for a match with this much HUD above and below

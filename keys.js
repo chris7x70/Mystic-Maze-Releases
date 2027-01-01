@@ -33,7 +33,7 @@ const KeySetup = (() => {
       T2(label, 160, y + 10, s.l, 2, s.pal); T2(K.wait === b ? 'PRESS A KEY' : Input.keys.of(b).map(show).join('  '), 610, y + 10, K.wait === b ? s.gold : s.dim, 2, s.pal, 'r');
       hit(146, y, 476, 36, () => pick(i));
     });
-    ['AS IT WAS', 'BACK'].forEach((t, i) => { const n = ROWS.length + i, x = 146 + i * 242; button(x, 420, 234, 44, s, K.at === n, t, '', 2); hit(x, 420, 234, 44, () => pick(n)); });
+    const touched = typeof TouchNav !== 'undefined' && TouchNav.menu(); (touched ? ['AS IT WAS'] : ['AS IT WAS', 'BACK']).forEach((t, i) => { const n = ROWS.length + i, x = (touched ? 267 : 146) + i * 242; button(x, 420, 234, 44, s, K.at === n, t, '', 2); hit(x, 420, 234, 44, () => pick(n)); });
     hints(K.wait ? 'ESC: LEAVE IT AS IT IS' : 'A: CHANGE   B: BACK', s, 512);
   }
   const up = updateUI; updateUI = dt => { if (U.screen === 'keys') { U.menuT += dt; try { musicTick(dt); } catch (e) { } update(); return; } up(dt); };

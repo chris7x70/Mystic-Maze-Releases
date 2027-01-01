@@ -17,7 +17,8 @@ let HITS = [];
 const hit = (x, y, w, h, fn) => HITS.push({ x, y, w, h, fn });
 cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * SW / r.width - (SW - VW) / 2, y = (e.clientY - r.top) * VH / r.height;
-  for (let i = HITS.length - 1; i >= 0; i--) { const h = HITS[i]; if (h.scr === U.screen && x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { Sfx.unlock(); h.fn(x, y); return; } }
+  for (let i = HITS.length - 1; i >= 0; i--) { const h = HITS[i]; if (h.scr === U.screen && x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { const tap = () => { Sfx.unlock(); h.fn(x, y); }; if (!(window.TouchNav && TouchNav.defer(e, tap))) tap(); return; } }
+  if (window.TouchNav) TouchNav.defer(e, () => { });   // a drag that starts between the buttons still moves through the list
 });
 
 // ---------- frames, buttons, banners ----------
@@ -130,7 +131,8 @@ function drawQuest() {
     } else { plate(76, y + 12, 72, 72, s.stone, s.bg); T2('+', 112, y + 34, s.gold, 4, s.pal, 'c'); T2('NEW QUEST', 168, y + 26, s.l, 3, s.pal); T2('CREATE A WARRIOR', 168, y + 60, s.dim, 2, s.pal); }
     hit(60, y, 648, 96, () => questPick(i));
   }
-  QUEST_ROW.forEach(([n], k) => { const x = 60 + k * 220; button(x, 440, 208, 44, s, U.qCur === 3 + k, n, '', 2); hit(x, 440, 208, 44, () => questPick(3 + k)); });
+  const touched = typeof TouchNav !== 'undefined' && TouchNav.menu();
+  (touched ? QUEST_ROW.slice(0, 2) : QUEST_ROW).forEach(([n], k) => { const x = (touched ? 170 : 60) + k * 220; button(x, 440, 208, 44, s, U.qCur === 3 + k, n, '', 2); hit(x, 440, 208, 44, () => questPick(3 + k)); });
   Verdict.line(SaveManager.err || 'SAVED ON THIS DEVICE', VW / 2, 496, 700, s.dim, 2, s.pal, 'c');
 }
 
