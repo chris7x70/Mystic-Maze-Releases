@@ -553,9 +553,9 @@ function updateSettings() {
     const step = h || 1;
     if (['master', 'music', 'sfx', 'amb'].includes(k)) { const key = k === 'amb' ? 'amb' : k; MSE.set(key, Math.max(0, Math.min(1, Math.round((MSE.S[key] + step * .1) * 10) / 10))); sfx('menu'); }
     else if (k === 'jukebox') { if (go) JB.open(); }
-    else if (k === 'mix') { MSE.set('mix', ({ classic: 'soft', soft: 'super', super: 'classic' })[MSE.S.mix] || 'soft'); sfx('ok'); }
+    else if (k === 'mix') { MSE.set('mix', ({ super: 'soft', soft: 'classic', classic: 'super' })[MSE.S.mix] || 'super'); sfx('ok'); }
     else if (k === 'fxset') { if (MSE.S.mix === 'classic') { sfx('denied'); return; } const l = Object.keys(GSX.SETS), id = l[(Math.max(0, l.indexOf(MSE.S.fxset)) + step + l.length) % l.length]; MSE.set('fxset', id, () => sfx(U.tst === undefined ? 'sword_hit' : TESTFX()[U.tst])); }      // the new set answers with the sound picked in the sound test
-    else if (k === 'mood') { { const l = ['caffeinated', 'adventure', 'decaf']; MSE.set('mood', l[(Math.max(0, l.indexOf(MSE.S.mood)) + step + 3) % 3]); } sfx('ok'); }
+    else if (k === 'mood') { { const l = ['decaf', 'adventure', 'caffeinated']; MSE.set('mood', l[(Math.max(0, l.indexOf(MSE.S.mood)) + step + 3) % 3]); } sfx('ok'); }
     else if (k === 'look') { const o = ['classic', 'enhanced', 'cinematic'], i = o.indexOf(DISP.look); FX.apply(o[(i < 0 ? 1 : i + (step > 0 ? 1 : 2)) % 3]); sfx('menu'); }
     else if (k === 'light' || k === 'part' || k === 'fxi') { const f = k === 'fxi' ? 'fx' : k; FX.custom(f, Math.max(0, Math.min(1, Math.round((DISP[f] + step * .1) * 10) / 10))); sfx('menu'); }
     else if (k === 'shadow') { FX.custom('shadow', DISP.shadow ? 0 : 1); sfx('menu'); }

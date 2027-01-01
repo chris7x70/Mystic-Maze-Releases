@@ -7,8 +7,10 @@
 // ============================================================================
 const MSE = (() => {
   const SETKEY = 'mm_audio';
-  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true, mood: 'caffeinated', mix: 'soft', fxset: 'a' }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
+  const S = Object.assign({ master: .8, music: .65, sfx: .85, amb: .3, chip: 'enhanced', dynamic: true, mood: 'decaf', mix: 'super', fxset: 'c' }, (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   const save = () => { try { localStorage.setItem(SETKEY, JSON.stringify(S)); } catch (e) { } };
+  // 9.84, the house sound: Decaf music, the Super engine, Magic effects. Everyone is moved onto it once; volumes and later choices stay
+  if (S.house !== 1) { Object.assign(S, { mood: 'decaf', mix: 'super', fxset: 'c', house: 1 }); save(); }
 
   // ---------- notes ----------
   const NAMES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
