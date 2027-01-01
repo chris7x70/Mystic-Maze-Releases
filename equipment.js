@@ -199,7 +199,7 @@ const Forge = {
   worth: g => g.rar < 2 ? 1 : 2,
   mats: F => Object.assign({ iron: 0, thread: 0, glass: 0 }, F.mats),
   can(F, g) { const R = Forge.plain(g) && FORGE[g.slot]; return !!R && Forge.mats(F)[R.mat] >= Forge.cost && F.bank >= R.gold; },
-  salvage(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!Forge.plain(g)) return false; const M = Forge.mats(F); M[FORGE[g.slot].mat] += Forge.worth(g); F.mats = M; F.inv.splice(i, 1); SaveManager.save(); return true; },
+  salvage(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!Forge.plain(g) || (F.locks || []).includes(F.inv[i])) return false; const M = Forge.mats(F); M[FORGE[g.slot].mat] += Forge.worth(g); F.mats = M; F.inv.splice(i, 1); SaveManager.save(); return true; },
   inscribe(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!Forge.can(F, g)) return false; const R = FORGE[g.slot], M = Forge.mats(F); M[R.mat] -= Forge.cost; F.mats = M; F.bank -= R.gold; p.gold = F.bank; F.inv[i] = 'i.' + g.id; SaveManager.save(); return true; }
 };
 

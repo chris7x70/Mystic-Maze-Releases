@@ -1,10 +1,11 @@
 'use strict';
-// ===== Touch menus: no virtual controller outside a fight, one Back and one Select in the same place on every screen =====
-// A menu is tapped like any phone app. What a controller would do with its buttons stands beside the picture as plain buttons,
-// read from the screen's own "A: ..  X: .." line, so no menu loses anything and that line is not drawn on a touch screen.
+// ===== Touch menus: the arcade panel round the picture, and tapping and dragging on it =====
+// A menu has a controller of its own in the margins, never over the picture: B top left, A top right, a stick bolted down at
+// bottom left, and at bottom right whatever else this screen's "A: ..  X: .." line asks for. So no menu loses anything, and that
+// line is not drawn on a touch screen. The picture can be tapped and dragged as well.
 const TouchNav = (() => {
   const safe = document.getElementById('safe');
-  const SIDE = 92, STRIP = 66, TALL = 600, STRIP_TALL = 82;   // a margin this wide holds the buttons; a narrower one gets a row along the foot
+  const SIDE_MIN = 84, SIDE_MAX = 150, SIDE_SHARE = .12;   // the margin each side of a menu keeps for the controller
   const touch = () => document.body.classList.contains('touch') && !(typeof LAN !== 'undefined' && LAN.pad);
   const combat = () => typeof U !== 'undefined' && (U.screen === 'game' && typeof G !== 'undefined' && !!G || U.screen === 'padtest');
   const menu = () => touch() && !combat();
@@ -19,7 +20,7 @@ const TouchNav = (() => {
   function read(str) {
     if (typeof str !== 'string') return str;
     if (NOISE.test(str)) return '';
-    for (const [a, b] of SAY) str = str.replace(a, b);
+    for (const [a, b] of SAY) if (a.source !== '^PRESS START$' || U.screen === 'title') str = str.replace(a, b);
     if (str.indexOf(': ') < 0) return str;
     let found = false;
     const rest = str.split(/\s{2,}/).filter(part => { const m = PART.exec(part.trim()); if (!m) return true; found = true; said[m[1]] = m[2].trim(); return false; });
@@ -45,31 +46,19 @@ const TouchNav = (() => {
     return { back: title || onward && !B ? null : B_, go: plain.test(A) ? onward ? 'CONTINUE' : 'SELECT' : A, more };
   }
 
-  // ---------- the buttons ----------
+  // ---------- the panel ----------
   const root = document.createElement('div'); root.id = 'touchnav';
   const style = document.createElement('style');
   style.textContent = 'body.touchmenu #touch{display:none}'
-    + '#touchnav{position:fixed;z-index:4;display:none;pointer-events:none;touch-action:none;font:bold 14px/1.15 monospace;letter-spacing:1px}'
-    + '#touchnav div{box-sizing:border-box}'
-    + '#touchnav .col{position:absolute;bottom:8px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px}'
-    + '#touchnav .row{position:absolute;bottom:6px;left:8px;right:8px;display:flex;align-items:stretch;gap:8px}'
-    + '#touchnav .b{position:relative;isolation:isolate;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;min-height:44px;padding:5px 4px;background:var(--c1);overflow:hidden}'
-    // the same stepped corners as every plate in the game
-    + '#touchnav .b,#touchnav .b::before{clip-path:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px))}'
-    + '#touchnav .b::before{content:"";position:absolute;inset:3px;z-index:-1;background:var(--c0)}'
-    + '#touchnav i{display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none}'
-    + '#touchnav canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:none;display:block}'
-    + '#touchnav .go,#touchnav .back{min-height:56px}'
-    + '#touchnav .go{background:var(--c2)}#touchnav .go::before{background:var(--c1)}'
-    + '#touchnav .b.on{transform:scale(.93);filter:brightness(1.4)}'
-    + '#touchnav .pair{display:grid;grid-template-columns:1fr 1fr;gap:4px}'
-    + '#touchnav .pair span{grid-column:1/3;display:flex;justify-content:center;padding:2px 0}'
-    + '#touchnav .row .b{flex:0 1 150px;min-height:46px}'
-    + '#touchnav .row .pair{flex:0 1 170px;grid-template-rows:auto auto;gap:2px 4px}'
-    + '#touchnav .row .pair .b{min-height:32px}'
-    + '#touchnav .row .gap{flex:1}'
-    + '#touchnav .row.tall .b{min-height:64px}#touchnav .row.tall .pair .b{min-height:44px}';
+    + '#touchnav{position:fixed;z-index:4;display:none;pointer-events:none;touch-action:none}'
+    + '#touchnav div{box-sizing:border-box;position:absolute}'
+    + '#touchnav canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:none;display:block;pointer-events:none}'
+    + '#touchnav .b,#touchnav .stick{pointer-events:auto;touch-action:none}'
+    + '#touchnav .b.on{transform:scale(.9);filter:brightness(1.4)}'
+    + '#touchnav .cap{display:flex;flex-direction:column;align-items:center;gap:3px}';
   document.head.appendChild(style); document.body.appendChild(root);
+  const el = (cls, parent) => { const d = document.createElement('div'); d.className = cls; parent.appendChild(d); return d; };
+  const panel = el('', root), stick = el('stick', root);
 
   const held = new Map();   // finger -> [command, when]
   function lift(id) {
@@ -77,86 +66,112 @@ const TouchNav = (() => {
     const up = () => { if (![...held.values()].some(v => v[0] === h[0])) Input.src.touch.delete(h[0]); }, wait = 60 - (performance.now() - h[1]);
     if (wait > 0) setTimeout(up, wait); else up();
   }
-  // words in the game's pixel font, on as many lines as the button's width asks for
-  let ink = '#ffffff', room_ = 120, big = 1;   // a tablet has room for bigger lettering
-  function letter(box, words, size) {
-    let k = size, lines = [words];
-    const split = n => { const out = ['']; for (const w of words.split(' ')) { const t = out[out.length - 1] ? out[out.length - 1] + ' ' + w : w; if (out[out.length - 1] && textW(t, n) > room_) out.push(w); else out[out.length - 1] = t; } return out; };
-    for (lines = split(k); k > 1 && lines.some(t => textW(t, k) > room_); lines = split(k)) k = Math.max(1, k - .5);
-    const wrap = document.createElement('i'); box.appendChild(wrap);
-    for (const t of lines) { const c = textCanvas(t, ink, 3), e = document.createElement('canvas'); e.width = c.width; e.height = c.height; e.getContext('2d').drawImage(c, 0, 0); e.style.width = textW(t, k) + 'px'; e.style.height = 7 * k * 8 / 7 + 'px'; wrap.appendChild(e); }
+  const pulse = cmd => { Input.use('touch'); Input.src.touch.add(cmd); setTimeout(() => Input.src.touch.delete(cmd), 50); };
+
+  // ---------- drawing, in the same stepped pixels as the rest of the game ----------
+  let pal = ['#100000', '#d02020', '#f0c890'];
+  const disc = (g, x, y, r, col, k) => { g.fillStyle = col; for (let j = -r; j < r; j += k) { const half = Math.round(Math.sqrt(Math.max(0, r * r - (j + k / 2) * (j + k / 2))) / k) * k; if (half) g.fillRect(x - half, y + j, half * 2, k); } };
+  function picture(w, h, cssW, cssH) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.style.width = cssW + 'px'; c.style.height = cssH + 'px'; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
+  // words in the game's pixel font, on as many lines as the width asks for
+  function words(parent, text, size, wide) {
+    let k = size, lines = [text];
+    const split = n => { const out = ['']; for (const w of text.split(' ')) { const t = out[out.length - 1] ? out[out.length - 1] + ' ' + w : w; if (out[out.length - 1] && textW(t, n) > wide) out.push(w); else out[out.length - 1] = t; } return out; };
+    for (lines = split(k); k > 1 && lines.some(t => textW(t, k) > wide); lines = split(k)) k = Math.max(1, k - .25);
+    for (const t of lines) { const src = textCanvas(t, pal[2], 4), [c, g] = picture(src.width, src.height, textW(t, k), 8 * k); g.drawImage(src, 0, 0); parent.appendChild(c); }
   }
-  function key(parent, cls, cmd, words) {
-    const b = document.createElement('div'); b.className = 'b ' + cls; b.dataset.cmd = cmd; b.dataset.words = words; b.setAttribute('aria-label', words); parent.appendChild(b);
-    letter(b, words, (cls === 'go' || cls === 'back' ? 2 : 1.5) * big);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sfx.unlock(); Input.use('touch'); held.set(e.pointerId, [cmd, performance.now()]); Input.src.touch.add(cmd); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x) { } });
+  // a round arcade button with its letter on it; filled for the one that says yes
+  function cap(parent, letter, cmd, d, x, y, filled, label) {
+    const b = el('b', parent); Object.assign(b.style, { left: x + 'px', top: y + 'px', width: d + 'px', height: d + 'px' }); b.dataset.cmd = cmd; b.setAttribute('aria-label', label || letter);
+    const [c, g] = picture(64, 64, d, d); b.appendChild(c);
+    disc(g, 32, 32, 32, pal[0], 2); disc(g, 32, 32, 30, filled ? pal[2] : pal[1], 2); disc(g, 32, 32, 24, filled ? pal[1] : pal[0], 2);
+    const t = textCanvas(letter, pal[2], letter.length > 1 ? 3 : 5); g.drawImage(t, Math.round(32 - t.width / 2 + (letter.length > 1 ? 1 : 2)), Math.round(32 - t.height / 2 + 2));
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sfx.unlock(); Input.use('touch'); held.set(e.pointerId, [cmd, performance.now()]); Input.src.touch.add(cmd); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x_) { } });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, e => { b.classList.remove('on'); lift(e.pointerId); });
     return b;
   }
-  // a stepped pixel arrow pointing the way the button moves
-  function arrow(b, way) {
-    b.textContent = ''; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 7; g.fillStyle = ink;
-    for (let i = 0; i < 4; i++) { const at = way === '<' || way === '^' ? 1 + i : 5 - i; if (way === '<' || way === '>') g.fillRect(at, 3 - i, 1, 2 * i + 1); else g.fillRect(3 - i, at, 2 * i + 1, 1); }
-    c.style.width = c.style.height = '21px'; b.appendChild(c);
-  }
-  function extra(parent, m) {
-    if (!m.pair) return key(parent, '', m.cmd, m.words);
-    const box = document.createElement('div'); box.className = 'pair'; parent.appendChild(box);
-    const label = document.createElement('span'); label.setAttribute('aria-label', m.words); box.appendChild(label); letter(label, m.words, 1);
-    for (const [cmd, mark] of m.pair) { const b = key(box, '', cmd, ''); arrow(b, mark); b.setAttribute('aria-label', mark); }
-  }
+  const caption = (parent, text, size, x, y, wide) => { const d = el('cap', parent); Object.assign(d.style, { left: x + 'px', top: y + 'px', width: wide + 'px' }); words(d, text, size, wide); return d; };
 
-  // ---------- where they stand ----------
-  let beside = false;
-  // called by fit(): what the menu picture must leave free, and where the room for the buttons is
-  function room(sw, sh, aspect) {
-    beside = (sw - Math.min(sw, sh * aspect)) / 2 >= SIDE;
-    return beside ? 0 : sh >= TALL ? STRIP_TALL : STRIP;
+  // ---------- the stick: bolted in its corner, four ways, and holding it keeps moving ----------
+  let pid = null, way = '', repeat = 0, size = 120, drawn = '';
+  function paintStick(dx, dy) {
+    const key = [pal.join(), size, Math.round(dx), Math.round(dy)].join(); if (key === drawn) return; drawn = key;
+    const [c, g] = picture(96, 96, size, size); stick.textContent = ''; stick.appendChild(c);
+    disc(g, 48, 48, 48, pal[1], 3); disc(g, 48, 48, 43, pal[0], 3);
+    g.fillStyle = pal[2]; for (let i = 0; i < 3; i++) { g.fillRect(46 - i * 3, 9 + i * 3, 3 + i * 6, 3); g.fillRect(46 - i * 3, 84 - i * 3, 3 + i * 6, 3); g.fillRect(9 + i * 3, 46 - i * 3, 3, 3 + i * 6); g.fillRect(84 - i * 3, 46 - i * 3, 3, 3 + i * 6); }
+    const x = Math.round(48 + dx), y = Math.round(48 + dy); disc(g, x, y, 21, pal[0], 3); disc(g, x, y, 18, pal[1], 3); disc(g, x, y, 9, pal[2], 3);
   }
+  function steer(e) {
+    const r = stick.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), far = Math.hypot(dx, dy);
+    const now = far < r.width * .13 ? '' : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    paintStick(now === 'left' ? -21 : now === 'right' ? 21 : 0, now === 'up' ? -21 : now === 'down' ? 21 : 0);
+    if (now === way) return;
+    way = now; clearTimeout(repeat);
+    const again = wait => { repeat = setTimeout(() => { pulse(way); again(140); }, wait); };
+    if (way) { pulse(way); again(380); }
+  }
+  const letGo = e => { if (e && e.pointerId !== pid) return; pid = null; way = ''; clearTimeout(repeat); drawn = ''; paintStick(0, 0); };
+  stick.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sfx.unlock(); pid = e.pointerId; try { stick.setPointerCapture(pid); } catch (x) { } way = ''; steer(e); });
+  stick.addEventListener('pointermove', e => { if (e.pointerId === pid) { e.preventDefault(); steer(e); } });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(n, letGo);
+
+  // ---------- where it all stands ----------
+  // called by fit(): the margin a menu keeps on each side
+  const room = sw => Math.round(clamp(sw * SIDE_SHARE, SIDE_MIN, SIDE_MAX));
+  const MOVES = { left: 1, right: 1, up: 1, down: 1 }, LETTER = { swap: 'X', interact: 'Y', start: 'GO' };
   let built = '', was = false, colour = '';
   function show() {
     const on = menu();
-    if (on !== was) { was = on; document.body.classList.toggle('touchmenu', on); if (!on) { for (const id of [...held.keys()]) lift(id); } if (typeof fit === 'function') fit(); }
+    if (on !== was) { was = on; document.body.classList.toggle('touchmenu', on); if (!on) { for (const id of [...held.keys()]) lift(id); letGo(); } if (typeof fit === 'function') fit(); }
     const covered = typeof Backup !== 'undefined' && Backup.open || typeof Cloud !== 'undefined' && Cloud.open;
     root.style.display = on && !covered ? 'block' : 'none';
     if (!on) { built = ''; return; }
-    const pal = typeof G !== 'undefined' && G && /pause|results|versus/.test(U.screen) ? G.pal : WORLDS[U.world].pal;
-    if (colour !== pal.join()) { colour = pal.join(); pal.forEach((c, i) => document.documentElement.style.setProperty('--c' + i, c)); }
-    const W = (safe && safe.clientWidth) || innerWidth, H = (safe && safe.clientHeight) || innerHeight, r = cv.getBoundingClientRect(), left = safe ? safe.offsetLeft : 0;
-    const margin = Math.floor(Math.min(r.left - left, left + W - r.right)), want = wanted();
-    const sig = [JSON.stringify(want), beside, margin, W, H, colour].join();
+    pal = typeof G !== 'undefined' && G && /pause|results|versus/.test(U.screen) ? G.pal : WORLDS[U.world].pal;
+    if (colour !== pal.join()) { colour = pal.join(); drawn = ''; }
+    const W = (safe && safe.clientWidth) || innerWidth, H = (safe && safe.clientHeight) || innerHeight, side = room(W), want = wanted();
+    const sig = [JSON.stringify(want), W, H, colour, DISP.hand].join();
     if (sig === built || held.size) return; built = sig;
-    Object.assign(root.style, { left: left + 'px', top: (safe ? safe.offsetTop : 0) + 'px', width: W + 'px', height: H + 'px' });
-    root.textContent = ''; ink = pal[2]; big = H >= TALL ? 1.35 : 1; room_ = beside ? clamp(margin - 12, 72, 150) - 14 : 128;
-    const lefty = DISP.hand === 'left', el = (cls, parent) => { const d = document.createElement('div'); d.className = cls; parent.appendChild(d); return d; };
-    if (beside) {
-      const wide = clamp(margin - 12, 72, 150) + 'px', back = el('col', root), go = el('col', root);
-      back.style.width = go.style.width = wide; back.style[lefty ? 'right' : 'left'] = go.style[lefty ? 'left' : 'right'] = '6px';
-      if (want.back) key(back, 'back', 'block', want.back);
-      for (const m of want.more) extra(go, m);
-      if (want.go) key(go, 'go', 'attack', want.go);
-    } else {
-      const row = el('row' + (H >= TALL ? ' tall' : ''), root); if (lefty) row.style.flexDirection = 'row-reverse';
-      // every button gets an equal share of the foot, and its words are sized to it
-      const across = (want.back ? 1 : 0) + (want.go ? 1 : 0) + want.more.length; room_ = Math.min(132, Math.floor((W - 16 - (across + 1) * 8) / Math.max(1, across)) - 14);
-      if (want.back) key(row, 'back', 'block', want.back);
-      el('gap', row); for (const m of want.more) extra(row, m); el('gap', row);
-      if (want.go) key(row, 'go', 'attack', want.go);
+    Object.assign(root.style, { left: (safe ? safe.offsetLeft : 0) + 'px', top: (safe ? safe.offsetTop : 0) + 'px', width: W + 'px', height: H + 'px' });
+    panel.textContent = ''; Object.assign(panel.style, { left: '0px', top: '0px', width: W + 'px', height: H + 'px' });
+    const lefty = DISP.hand === 'left', L = 0, R = W - side, A = lefty ? L : R, B = lefty ? R : L, wide = side - 8;
+    const d = Math.round(clamp(side * .52, 46, 82)), text = side >= 130 ? 2 : 1.5;
+    // B top left, A top right, each with what it does written under it
+    const corner = (x, letter, cmd, filled, label) => { cap(panel, letter, cmd, d, x + (side - d) / 2, 8, filled, label); caption(panel, label, text, x + 4, d + 14, wide); };
+    if (want.back) corner(B, 'B', 'block', false, want.back);
+    if (want.go) corner(A, 'A', 'attack', true, want.go);
+    // the screen's other buttons, stacked up from the foot under A
+    const others = want.more.filter(m => m.cmd ? !MOVES[m.cmd] : !MOVES[m.pair[0][0]]);
+    if (others.length) {
+      const free = H - (d + 50) - 8, each = Math.min(d + 30, Math.floor(free / others.length)), dd = Math.max(34, Math.min(d, each - 24));
+      others.forEach((m, i) => {
+        const y = H - (others.length - i) * each;
+        if (m.pair) { const two = Math.min(dd, Math.floor((side - 12) / 2)); cap(panel, 'L', m.pair[0][0], two, A + side / 2 - two - 2, y, false, '<'); cap(panel, 'R', m.pair[1][0], two, A + side / 2 + 2, y, false, '>'); }
+        else cap(panel, LETTER[m.cmd], m.cmd, dd, A + (side - dd) / 2, y, false, m.words);
+        caption(panel, m.words, 1.25, A + 4, y + dd + 3, wide);
+      });
     }
+    // the stick, with what its ways do written over it
+    size = Math.round(clamp(side - 10, 74, 140));
+    const title = U.screen === 'title' && U.gate !== false;
+    stick.style.display = title ? 'none' : 'block';
+    Object.assign(stick.style, { left: B + (side - size) / 2 + 'px', top: H - size - 8 + 'px', width: size + 'px', height: size + 'px' });
+    stick.setAttribute('aria-label', 'STICK'); drawn = ''; paintStick(0, 0);
+    const says = want.more.filter(m => m.cmd ? MOVES[m.cmd] : MOVES[m.pair[0][0]]).map(m => (m.cmd ? m.cmd.toUpperCase() + ' ' : m.pair[0][0] === 'up' ? 'UP/DOWN ' : '< > ') + m.words);
+    if (says.length) { const box = caption(panel, says[0], 1.25, B + 4, 0, wide); for (const t of says.slice(1)) words(box, t, 1.25, wide); box.style.top = 'auto'; box.style.bottom = size + 14 + 'px'; }
   }
 
   // ---------- a finger on the picture: a tap acts when it lifts, a drag moves through lists and pages ----------
-  const STEP = 56;
+  const STEP = 48;
+  // a long list follows the finger, as on any phone; a menu's highlight goes the way the finger goes
+  const scrolls = () => U.screen === 'jukebox' || U.screen === 'camp' || U.screen === 'advmap' || U.screen === 'hq' && !!U.hq && /^(vault|bestiary|hall|road|gear)$/.test(U.hq.dest);
+  const heading = (dx, dy, list) => { const way_ = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); return list ? { left: 'right', right: 'left', up: 'down', down: 'up' }[way_] : way_; };
   function defer(e, tap) {
     if (e.pointerType !== 'touch' || !menu()) return false;
     let x = e.clientX, y = e.clientY, moved = false; const id = e.pointerId, screen = U.screen;
-    const pulse = cmd => { Input.use('touch'); Input.src.touch.add(cmd); setTimeout(() => Input.src.touch.delete(cmd), 50); };
     const move = m => {
       if (m.pointerId !== id) return; const dx = m.clientX - x, dy = m.clientY - y;
       if (Math.abs(dx) < STEP && Math.abs(dy) < STEP) return;
-      moved = true; x = m.clientX; y = m.clientY;
-      // the page follows the finger, as on any phone: drag up to see further down
-      pulse(Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'right' : 'left') : (dy < 0 ? 'down' : 'up'));
+      moved = true; x = m.clientX; y = m.clientY; const way_ = heading(dx, dy, scrolls()), D = U.screen === 'hq' && U.hq && typeof HQD !== 'undefined' && HQD[U.hq.dest];
+      if (D && D.swipe) D.swipe(U.hq, way_); else pulse(way_);   // a screen with a list of its own scrolls that, wherever the highlight is
     };
     const end = u => {
       if (u.pointerId !== id) return; for (const [n, f] of on) removeEventListener(n, f, true);
@@ -171,6 +186,6 @@ const TouchNav = (() => {
   const write = T2; T2 = (str, x, y, ci, scale, pal, align) => { if (was) { str = read(str); if (str === '') return 0; } return write(str, x, y, ci, scale, pal, align); };
   const draw = render; render = () => { said = {}; draw(); try { show(); } catch (e) { console.warn('touchnav', e.message); } };
 
-  return { menu, combat, room, defer, read, wanted, said: () => said, reset: () => { said = {}; } };
+  return { menu, combat, room, defer, heading, read, wanted, said: () => said, reset: () => { said = {}; } };
 })();
 window.TouchNav = TouchNav;

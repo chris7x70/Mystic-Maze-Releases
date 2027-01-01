@@ -1,7 +1,6 @@
 'use strict';
 // ===== EQUIPMENT: the armory, the merchant and the black market on one screen (docs/EQUIPMENT.md) =====
-// A green arrow on a place means something better than what is worn is waiting in store.
-// Pick a warrior, pick a place, and everything that could go there is listed: worn, owned and for sale, with what it would change.
+// One fitting room: the warrior on the left, everything owned or for sale in the middle, the chosen piece on the right.
 // Gear is the rules part; HQD.gear below it is the screen.
 const PLACES = SLOTS;
 const Gear = {
@@ -34,11 +33,14 @@ const Gear = {
     if (e.k === 'other') Fellow.unequip(p, e.from, e.g.slot);
     const i = p.fw.inv.lastIndexOf(e.g.id); return i >= 0 && Fellow.equip(p, cls, i);
   },
-  sell(p, e) { if (e.k !== 'own' || p.fw.inv[e.i] !== e.g.id) return false; if (typeof Records !== 'undefined') Records.arms(p.fw); Fellow.sell(p, e.i); p.gold = p.fw.bank; return true; },
+  // a locked piece is never sold or broken down
+  locked: (F, id) => (F.locks || []).includes(id),
+  lock(F, id) { F.locks = Gear.locked(F, id) ? F.locks.filter(q => q !== id) : (F.locks || []).concat(id); SaveManager.save(); },
+  sell(p, e) { if (e.k !== 'own' || p.fw.inv[e.i] !== e.g.id || Gear.locked(p.fw, e.g.id)) return false; if (typeof Records !== 'undefined') Records.arms(p.fw); Fellow.sell(p, e.i); p.gold = p.fw.bank; return true; },
   // stored common and uncommon gear that no quick equip would put on anyone in the party
   spares(p) {
     const keep = new Set(); for (const [style] of OUTFITS) for (const g of Gear.planAll(p, style).flat()) keep.add(g.id);
-    return p.fw.inv.map((id, i) => ({ i, g: gearById(id) })).filter(o => o.g && o.g.id.startsWith('r.') && o.g.rar <= 1 && !keep.has(o.g.id));
+    return p.fw.inv.map((id, i) => ({ i, g: gearById(id) })).filter(o => o.g && o.g.id.startsWith('r.') && o.g.rar <= 1 && !keep.has(o.g.id) && !Gear.locked(p.fw, o.g.id));
   },
   sellSpares(p) {
     const L = Gear.spares(p); if (!L.length) return 0;
@@ -58,259 +60,230 @@ const Gear = {
   better(p, cls, slot) { const w = gearById(Fellow.entry(p, cls).gear[slot]), top = w ? Gear.rank(w) : 0; return p.fw.inv.some(id => { const g = gearById(id); return g && g.slot === slot && Fellow.fits(g, cls) && Gear.rank(g) > top + 1e-9; }); }
 };
 
-// ---------- the screen ----------
-const GEARBAR = [['one', 'BEST GEAR'], ['all', 'BEST FOR ALL'], ['spares', 'SELL SPARES'], ['simple', 'UPGRADES']];
-const GEARTAG = { worn: 'WORN', own: 'OWNED', other: 'ON', buy: 'SHOP', market: 'MARKET' };
-const openGear = place => { openHQ('gear'); const H = hqs(); if (place) { H.all = true; H.place = PLACES.indexOf(place); H.gz = 'list'; } H.gat = 0; };
+// ---------- the screen: one fitting room for the whole Fellowship ----------
+// Left, how it changes the warrior. Middle, what there is: owned, at the merchant, at the black market. Right, what the piece is.
+// Looking changes nothing: a highlighted piece is tried on in the numbers only, and gold moves on a second press.
+const openGear = place => { openHQ('gear'); const H = hqs(), E = HQD.gear.state(H); if (place) HQD.gear.pickSlot(H, place); return E; };
+const GEARCATS = [['all', 'ALL', SLOTS], ['weapon', 'WEAPON', ['weapon']], ['armor', 'ARMOR', ['helmet', 'armor', 'gloves', 'boots']], ['trinket', 'TRINKET', ['ring', 'amulet']], ['relic', 'RELIC', ['relic']]];
+const GEARSORT = ['RARITY', 'LEVEL', 'VALUE', 'NEWEST'], GEARSHOW = ['ALL', 'CAN WEAR', 'UPGRADES'], GEARSRC = [['own', 'OWNED'], ['buy', 'MERCHANT'], ['market', 'BLACK MARKET']];
+const STATSHORT = { 'MAX HEALTH': 'HEALTH', 'MANA REGEN': 'MANA', 'LESS HARM': 'ARMOR', 'AWAKENING': 'AWAKEN', 'HEAL ON KILL': 'LEECH', 'CHEST SPEED': 'CHESTS', 'PICKUP USES': 'USES', 'TRAPS AND FIRE': 'TRAPS', 'ICE AND POISON': 'ICE' };
+const gearKey = e => e ? e.k + ':' + (e.k === 'own' ? e.i : e.k === 'other' ? e.from : e.k === 'market' ? e.id : '') + ':' + e.g.id : '';
+
 HQD.gear = {
-  scene: 'armory', title: 'EQUIPMENT', bare: () => true,
-  place: H => PLACES[H.place || 0],
-  cards(H, p, c) { return Upgrades.list(p, c); },
-  entries(H, p, c) { return H.best ? OUTFITS.map(([id, name, say]) => ({ k: 'outfit', id, name, say })) : Gear.list(p, c, HQD.gear.place(H)); },
-  cur(H, L) { return Math.max(0, Math.min(H.gat || 0, L.length - 1)); },
-  turn(H, i) { H.who = (i + 3) % 3; H.gat = 0; H.sure = null; H.ask = null; sfx('menu'); },
-  pick(H, i) { H.place = i; H.gat = 0; H.best = null; H.sure = null; sfx('menu'); },
+  scene: 'armory', title: 'EQUIPMENT', bare: () => true, cols: 4, rows: 4,
+  state(H) { return H.eq || (H.eq = { src: 'own', cat: 'all', slot: null, sort: 0, show: 0, sel: '', focus: 'i:0', top: 0, pop: null, sure: null, W: [] }); },
   say(H, t) { H.note = { t, at: performance.now() }; },
-  // what the big button does for this line, and whether it can
-  main(H, p, c, e) {
-    if (!e) return null;
-    if (e.k === 'outfit') { const n = H.best === 'all' ? Gear.planAll(p, e.id).reduce((a, L) => a + L.length, 0) : Outfit.changes(p, c, e.id).length; return { t: n ? (H.best === 'all' ? 'EQUIP ALL THREE' : 'EQUIP ALL') : 'ALREADY WORN', on: !!n }; }
-    if (e.k === 'worn') return { t: 'TAKE OFF', on: true };
-    if (e.k === 'own') return { t: 'EQUIP', on: true };
-    if (e.k === 'other') return { t: 'TAKE FROM ' + cname(e.from), on: true };
-    if (Gear.shut(p, e)) return { t: 'SHOP SHUT', on: false };
-    return p.fw.bank >= e.price ? { t: 'BUY ' + e.price, on: true } : { t: 'NEED ' + (e.price - p.fw.bank) + ' MORE', on: false };
+  who: (H, p) => partyOf(p)[H.who || 0],
+  worn(p, c, slot) { const g = gearById(Fellow.entry(p, c).gear[slot]); return g ? { k: 'worn', g } : null; },
+  // what the middle panel holds, filtered and sorted
+  entries(H, p, c) {
+    const E = this.state(H), slots = E.slot ? [E.slot] : GEARCATS.find(q => q[0] === E.cat)[2], F = p.fw; let L = [];
+    if (E.src === 'own') {
+      F.inv.forEach((id, i) => { const g = gearById(id); if (g) L.push({ k: 'own', i, g, age: i }); });
+      for (const q of partyOf(p)) for (const s of SLOTS) { const g = gearById(Fellow.entry(p, q).gear[s]); if (g && (q !== c || E.slot)) L.push(q === c ? { k: 'worn', g, age: -1 } : { k: 'other', g, from: q, age: -2 }); }
+    } else if (E.src === 'buy') L = Fellow.stock(p).map((g, i) => ({ k: 'buy', g, price: g.price, age: -i }));
+    else L = BlackMarket.stock(p).filter(r => !r.sold).map((r, i) => ({ k: 'market', g: r.g, id: r.id, price: r.g.price, age: -i }));
+    L = L.filter(e => slots.includes(e.g.slot));
+    if (E.show) L = L.filter(e => Fellow.fits(e.g, c) && (E.show === 1 || e.k !== 'worn' && this.upgrade(p, c, e.g)));
+    const by = [e => e.g.tier * 1e6 + Gear.rank(e.g), e => (e.g.lv || 0) * 1e3 + e.g.tier, e => Fellow.value(e.g), e => e.age][E.sort];
+    return L.sort((a, b) => (b.k === 'worn') - (a.k === 'worn') || by(b) - by(a));
   },
-  // the small button: sell what is owned, or buy another potion
-  side(H, p, c, e) {
-    if (!e) return null;
-    if (e.k === 'own') return { t: H.sure === 'S' + e.i ? 'SURE? +' + Fellow.value(e.g) : 'SELL ' + Fellow.value(e.g), on: true };
-    return null;
+  upgrade(p, c, g) { const w = gearById(Fellow.entry(p, c).gear[g.slot]); return !w || Gear.rank(g) > Gear.rank(w) + 1e-9; },
+  // the piece on the right: the one highlighted, else what is worn in the chosen place, else the first in the list
+  current(H, p, c, L) {
+    const E = this.state(H); let e = L.find(q => gearKey(q) === E.sel);
+    if (!e && E.sel.startsWith('worn:')) e = SLOTS.map(s => this.worn(p, c, s)).find(q => gearKey(q) === E.sel);
+    // in store the chosen place shows what is worn there; in a shop, the first thing on the shelf
+    const w = E.slot && this.worn(p, c, E.slot); return e || (E.src === 'own' ? w || L[0] : L[0] || w) || null;
   },
-  act(H, p, c, e) {
-    const B = HQD.gear.main(H, p, c, e); if (!B || !B.on) return sfx('denied');
-    H.sure = null;
-    if (e.k === 'outfit') { if (H.best === 'all') Gear.bestAll(p, e.id); else Outfit.apply(p, c, e.id); sfx('equip'); HQD.gear.say(H, e.name + ' PUT ON'); H.best = null; H.gat = 0; H.gz = 'slots'; return; }
-    if (e.k === 'worn') { Fellow.unequip(p, c, e.g.slot); return sfx('menu'); }
-    if (e.k === 'own' || e.k === 'other') { if (!Gear.equip(p, c, e)) return sfx('denied'); H.gat = 0; return sfx('equip'); }
-    if (!Gear.buy(p, e)) return sfx('denied'); sfx('buy'); H.ask = { e: { k: 'own', g: e.g } };
-  },
-  second(H, p, c, e) {
-    const B = HQD.gear.side(H, p, c, e); if (!B || !B.on) return sfx('denied');
-    if (H.sure !== 'S' + e.i) { H.sure = 'S' + e.i; return sfx('menu'); }
-    H.sure = null; sfx(Gear.sell(p, e) ? 'buy' : 'denied');
-  },
-  // just bought: wear it now, or leave it in store
-  answer(H, p, c, yes) {
-    const e = H.ask && H.ask.e; H.ask = null; if (!e) return;
-    if (!yes) { HQD.gear.say(H, 'KEPT IN STORE'); return sfx('menu'); }
-    Gear.equip(p, c, e);
-    H.gat = 0; sfx('equip');
-  },
-  bar(H, p, id) {
-    if (id === 'simple') { H.all = false; H.row = 0; H.gz = 'slots'; H.best = null; H.sure = null; return sfx('menu'); }
-    H.sure = H.sure === 'spares' && id === 'spares' ? H.sure : null;
-    if (id === 'back') return backHQ();
-    if (id === 'spares') {
-      if (!Gear.spares(p).length) return sfx('denied');
-      if (H.sure !== 'spares') { H.sure = 'spares'; return sfx('menu'); }
-      H.sure = null; const n = Gear.sellSpares(p); HQD.gear.say(H, n + (n === 1 ? ' SPARE SOLD' : ' SPARES SOLD')); return sfx('buy');
+  // what can be done with it. The first is the big button
+  actions(H, p, c, e) {
+    if (!e) return [];
+    const E = this.state(H), F = p.fw, g = e.g, fits = Fellow.fits(g, c), held = Gear.locked(F, g.id), lock = { id: 'lock', t: held ? 'UNLOCK' : 'LOCK', on: true, fn: () => { Gear.lock(F, g.id); sfx('menu'); } };
+    const done = (ok, sound) => { E.sure = null; if (!ok) return sfx('denied'); sfx(sound); };
+    const wear = { id: 'equip', t: !fits ? 'CANNOT WEAR' : e.k === 'other' ? 'TRANSFER' : 'EQUIP', on: fits, fn: () => { const ok = Gear.equip(p, c, e); if (ok) { E.sel = 'worn::' + g.id; this.say(H, g.name + ' PUT ON'); } done(ok, 'equip'); } };
+    if (e.k === 'worn') return [{ id: 'off', t: 'UNEQUIP', on: true, fn: () => { Fellow.unequip(p, c, g.slot); E.sel = ''; done(true, 'menu'); } }, lock];
+    if (e.k === 'other') return [wear, lock];
+    if (e.k === 'own') {
+      const worth = Fellow.value(g), sure = E.sure === 'sell:' + gearKey(e);
+      if (held) return [wear, lock];
+      return [wear, { id: 'sell', t: sure ? 'SURE? +' + worth : 'SELL ' + worth, on: true, fn: () => { if (E.sure !== 'sell:' + gearKey(e)) { E.sure = 'sell:' + gearKey(e); return sfx('menu'); } const ok = Gear.sell(p, e); if (ok) { E.sel = ''; this.say(H, 'SOLD FOR ' + worth); } done(ok, 'buy'); } }, lock];
     }
-    H.best = id; H.gz = 'list'; H.gat = 0; sfx('menu');
+    const shut = Gear.shut(p, e), short = F.bank < e.price;
+    const buy = (id, label, then) => ({ id, t: shut ? 'SHOP SHUT' : short ? 'NEED ' + (e.price - F.bank) : E.sure === id + ':' + gearKey(e) ? 'SURE? -' + e.price : label, on: !shut && !short, fn: () => {
+      if (E.sure !== id + ':' + gearKey(e)) { E.sure = id + ':' + gearKey(e); return sfx('menu'); }
+      if (!Gear.buy(p, e)) return done(false);
+      if (then) Gear.equip(p, c, { k: 'own', g }); E.sel = then ? 'worn::' + g.id : ''; this.say(H, then ? 'BOUGHT AND PUT ON' : 'BOUGHT. IT IS IN STORE'); done(true, 'buy');
+    } });
+    return shut || short || !fits ? [buy('store', fits ? 'BUY' : 'BUY AND STORE', false)] : [buy('wear', 'BUY AND EQUIP', true), buy('store', 'BUY AND STORE', false)];
   },
-  // B steps back one thing at a time; false when there is nothing left to step out of
+  pickSlot(H, slot) { const E = this.state(H), p = hero(), c = this.who(H, p); E.slot = slot; E.cat = (GEARCATS.slice(1).find(q => q[2].includes(slot)) || GEARCATS[0])[0]; E.top = 0; E.sure = null; E.pop = null; E.sel = gearKey(this.worn(p, c, slot)); },
+  turn(H, i) { const E = this.state(H); H.who = (i + 3) % 3; E.sel = ''; E.sure = null; E.top = 0; sfx('menu'); },
+  outfits(H, who) { const E = this.state(H); H.note = null; E.pop = who; E.focus = 'o:0'; sfx('menu'); },
+  dress(H, p, c, id) {
+    const E = this.state(H), n = E.pop === 'all' ? Gear.bestAll(p, id) : Outfit.apply(p, c, id);
+    E.pop = null; E.focus = 'best'; E.sel = ''; this.say(H, n ? n + (n === 1 ? ' PIECE' : ' PIECES') + ' PUT ON' : 'ALREADY THE BEST YOU HAVE'); sfx(n ? 'equip' : 'menu');
+  },
+  spares(H, p) {
+    const E = this.state(H), L = Gear.spares(p); if (!L.length) return sfx('denied');
+    if (E.sure !== 'spares') { E.sure = 'spares'; return sfx('menu'); }
+    E.sure = null; E.sel = ''; const n = Gear.sellSpares(p); this.say(H, n + (n === 1 ? ' SPARE SOLD' : ' SPARES SOLD')); sfx('buy');
+  },
   back(H) {
-    if (!H.all) { if (H.sure) { H.sure = null; sfx('menu'); return true; } return false; }
-    if (H.ask) { HQD.gear.answer(H, hero(), partyOf(hero())[H.who], false); return true; }
-    if (H.best) { H.best = null; H.gat = 0; H.gz = 'slots'; sfx('menu'); return true; }
-    if (H.gz && H.gz !== 'slots') { H.gz = 'slots'; H.sure = null; sfx('menu'); return true; }
-    return false;
+    const E = this.state(H);
+    if (E.pop) { E.pop = null; E.focus = 'best'; } else if (E.sure) E.sure = null; else if (E.slot || E.cat !== 'all') { E.slot = null; E.cat = 'all'; E.top = 0; } else return false;
+    sfx('menu'); return true;
   },
+  swipe(H, way) { const E = this.state(H); if (way === 'up' || way === 'down') E.top = Math.max(0, E.top + (way === 'down' ? 1 : -1)); },
+
+  // ---------- the pad: the highlight goes to whatever lies that way ----------
+  move(H, dx, dy) {
+    const E = this.state(H), at = E.W.find(w => w.id === E.focus) || E.W[0]; if (!at) return;
+    if (dy && /^i:/.test(at.id)) { const i = +at.id.slice(2) + dy * this.cols; if (i >= 0 && i < E.count) return this.look(H, i); }   // down the list, further than the screen
+    const cx = at.x + at.w / 2, cy = at.y + at.h / 2; let best = null, score = 1e9;
+    for (const w of E.W) {
+      const ox = w.x + w.w / 2 - cx, oy = w.y + w.h / 2 - cy, along = dx ? ox * dx : oy * dy, across = Math.abs(dx ? oy : ox);
+      if (w !== at && along > 4 && along + across * 2.5 < score) { best = w; score = along + across * 2.5; }
+    }
+    if (!best) return; E.focus = best.id; if (best.look) best.look(); sfx('menu');
+  },
+  look(H, i) { const E = this.state(H), row = Math.floor(i / this.cols); E.focus = 'i:' + i; E.sel = E.keys[i] || ''; E.sure = null; E.top = Math.max(row - this.rows + 1, Math.min(E.top, row)); sfx('menu'); },
   up(H, p, F, n, lr, A) {
-    if (!H.all) return Upgrades.up(H, p, n, lr, A);
-    const c = partyOf(p)[H.who];
-    if (H.ask) { if (A) HQD.gear.answer(H, p, c, true); return; }
-    const turn = (Input.pressed('nextw') ? 1 : 0) - (Input.pressed('prevw') ? 1 : 0); if (turn) return HQD.gear.turn(H, H.who + turn);
-    const L = HQD.gear.entries(H, p, c), at = HQD.gear.cur(H, L), z = H.gz || 'slots';
-    if (Input.pressed('swap')) return HQD.gear.bar(H, p, 'one');
-    if (z === 'who') { if (lr) HQD.gear.turn(H, H.who + lr); else if (n > 0 || A) { H.gz = 'slots'; sfx('menu'); } return; }
-    if (z === 'slots') {
-      let i = H.place || 0;
-      if (lr) return HQD.gear.pick(H, i ^ 1);
-      if (n < 0) { if (i < 2) { H.gz = 'who'; return sfx('menu'); } return HQD.gear.pick(H, i - 2); }
-      if (n > 0) { if (i > 5) { H.gz = 'bar'; H.bi = 0; return sfx('menu'); } return HQD.gear.pick(H, i + 2); }
-      if (A) { H.gz = 'list'; H.gat = 0; sfx('ok'); } return;
-    }
-    if (z === 'bar') { if (lr) { H.bi = ((H.bi || 0) + lr + 4) % 4; H.sure = null; sfx('menu'); } else if (n < 0) { H.gz = 'slots'; sfx('menu'); } else if (A) HQD.gear.bar(H, p, GEARBAR[H.bi || 0][0]); return; }
-    if (lr) { H.gz = 'slots'; H.best = null; H.sure = null; return sfx('menu'); }
-    if (n) { if (n > 0 && at >= L.length - 1) { H.gz = 'bar'; H.bi = 0; } else H.gat = Math.max(0, at + n); H.sure = null; return sfx('menu'); }
-    if (A) HQD.gear.act(H, p, c, L[at]); else if (Input.pressed('interact')) HQD.gear.second(H, p, c, L[at]);
+    const E = this.state(H), c = this.who(H, p), turn = (Input.pressed('nextw') ? 1 : 0) - (Input.pressed('prevw') ? 1 : 0);
+    if (turn && !E.pop) return this.turn(H, (H.who || 0) + turn);
+    if (Input.pressed('swap') && !E.pop) return this.outfits(H, 'one');
+    const acts = this.actions(H, p, c, this.current(H, p, c, this.entries(H, p, c)));
+    if (Input.pressed('interact')) { const a = acts[1]; if (a && a.on) a.fn(); else sfx('denied'); return; }
+    if (n) return this.move(H, 0, n);
+    if (lr) return this.move(H, lr, 0);
+    if (!A) return;
+    if (/^i:/.test(E.focus)) { const a = acts[0]; if (a && a.on) a.fn(); else sfx('denied'); return; }
+    const w = E.W.find(q => q.id === E.focus); if (w) w.run(true);
   },
 
   draw(s, p, F, H) {
-    if (!H.all) return Upgrades.draw(s, p, F, H);
-    const G_ = HQD.gear, party = partyOf(p), c = party[H.who], z = H.gz || 'slots', m = Fellow.entry(p, c), place = G_.place(H);
-    const L = G_.entries(H, p, c), cur = G_.cur(H, L), e = H.ask ? H.ask.e : L[cur], lit = (x, y, w, h) => { plate(x - 2, y - 2, w + 4, h + 4, s.gold); };
-    // ---- who, and where on them ----
-    party.forEach((q, i) => { const x = 8 + i * 72, on = i === H.who; if (on && z === 'who') lit(x, 44, 68, 52); plate(x, 44, 68, 52, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, q, i ? 0 : p.cos, x + 34, 47, 34, fellowCol(p.fw)); T2(cname(q), x + 34, 84, on ? s.l : s.dim, 1, s.pal, 'c'); hit(x, 44, 68, 52, () => { if (!H.ask) G_.turn(H, i); }); });
-    PLACES.forEach((slot, i) => {
-      const x = 8 + (i % 2) * 108, y = 102 + Math.floor(i / 2) * 50, on = i === (H.place || 0) && !H.best, g = gearById(m.gear[slot]), col = g ? Equip.rarity(g).c : s.stone;
-      if (on && z === 'slots') lit(x, y, 104, 46);
-      plate(x, y, 104, 46, on ? s.l : col, on ? s.red : s.lo); gearIcon(s, slot, x + 21, y + 23, col, .7);
-      T2(slot.toUpperCase(), x + 40, y + 20, g || on ? s.l : s.dim, 1, s.pal);
-      if (Gear.better(p, c, slot)) { rectF('#63c96a', x + 92, y + 5, 3, 11); rectF('#63c96a', x + 89, y + 8, 9, 2); rectF('#63c96a', x + 91, y + 6, 5, 2); }   // an arrow up
-      hit(x, y, 104, 46, () => { if (H.ask) return; G_.pick(H, i); H.gz = 'list'; });
-    });
-    panel(8, 302, 212, 168, s); glow(114, 374, 60, s.m, .35); rectF(s.stone, 70, 412, 88, 6); warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 114, 332, 80, fellowCol(p.fw));
-    T2(cname(c), 114, 312, s.l, fitK(cname(c), 190, 2), s.pal, 'c'); T2('LEVEL ' + m.level, 114, 426, s.gold, 2, s.pal, 'c'); T2('HEALTH ' + Fellow.maxhp(p, c), 114, 448, s.l, 1, s.pal, 'c');
-    // ---- everything that could go there ----
-    panel(228, 44, 296, 426, s);
-    T2(H.best ? (H.best === 'all' ? 'BEST FOR ALL THREE' : 'BEST FOR THE ' + cname(c)) : place.toUpperCase(), 376, 53, s.gold, 1, s.pal, 'c');
-    const vis = 9, from = win(L.length, cur, vis);
-    if (!L.length) wrap('NOTHING TO OWN OR BUY HERE YET. IT IS FOUND IN THE MAZE, AND THE SHOP CHANGES AFTER EVERY EXPEDITION.', 250).forEach((l, i) => T2(l, 376, 220 + i * 16, s.dim, 1, s.pal, 'c'));
-    L.slice(from, from + vis).forEach((q, j) => {
-      const i = from + j, y = 66 + j * 44, sel = i === cur && !H.ask, x = 236, w = 280;
-      if (sel && z === 'list') lit(x, y, w, 41);
-      plate(x, y, w, 41, sel ? s.l : s.stone, sel ? s.red : s.lo);
-      let name, note, tag, tc = s.gold, nc = s.l;
-      if (q.k === 'outfit') { name = q.name; note = q.say; tag = ''; }
-      else { const R = Equip.rarity(q.g); rectF(R.c, x + 4, y + 5, 5, 31); name = q.g.name; nc = sel ? s.l : R.c; note = R.n + (q.g.lv ? '  LEVEL ' + q.g.lv : '');
-        if (q.price !== undefined) { tag = String(q.price); tc = F.bank >= q.price ? s.gold : s.red; note = (q.k === 'market' ? 'BLACK MARKET  ' : 'FOR SALE  ') + note; } else tag = q.k === 'other' ? 'ON ' + cname(q.from) : GEARTAG[q.k]; }
-      const tw = tag ? textW(tag, 1) + 8 : 0;
-      T2(name, x + 16, y + 8, nc, fitK(name, w - 24 - tw, 2), s.pal); T2(note, x + 16, y + 29, s.dim, 1, s.pal); if (tag) T2(tag, x + w - 8, y + 9, tc, 1, s.pal, 'r');
-      hit(x, y, w, 41, () => { if (H.ask) return; if (cur === i && H.gz === 'list') G_.act(H, p, c, q); else { H.gat = i; H.gz = 'list'; H.sure = null; sfx('menu'); } });
-    });
-    scrollMarks(s, 510, 53, 460, from, vis, L.length);
-    // ---- what it is, and what it would change ----
-    panel(528, 44, 232, 426, s);
-    const X = 540, W = 208, MID = 644;
-    let y = 54; const head = (t, col) => { wrap(t, 200).slice(0, 2).forEach(l => { T2(l, MID, y, col, fitK(l, W, 2), s.pal, 'c'); y += 18; }); };
-    const lines = (t, col, max) => { for (const l of wrap1(t, W - 8).slice(0, max || 3)) { if (y > 210) return; T2(l, MID, y, col, 1, s.pal, 'c'); y += 11; } y += 2; };
-    let slot, item, table = false;
-    if (e && e.k === 'outfit') {
-      head(e.name, s.gold); y += 4;
-      const all = H.best === 'all' ? Gear.planAll(p, e.id) : null; (all ? party : [c]).forEach((q, j) => { const ch = all ? all[j] : Outfit.changes(p, q, e.id); if (H.best === 'all') { T2(cname(q), X, y, s.l, 1, s.pal); T2(ch.length ? ch.length + ' NEW' : 'ALREADY BEST', X + W, y, ch.length ? s.gold : s.dim, 1, s.pal, 'r'); y += 14; } else for (const g of ch) { T2(g.slot.toUpperCase(), X, y, s.dim, 1, s.pal); T2(g.name, X + 52, y, Equip.rarity(g).c, 1, s.pal); y += 12; } });
-      if (H.best === 'one') { const ch = Outfit.changes(p, c, e.id), was = m.gear, a = Gear.stats(p, c); m.gear = Object.assign({}, was); for (const g of ch) m.gear[g.slot] = g.id; const b = Gear.stats(p, c); m.gear = was; G_.table(s, a, b, 222); }
-    } else {
-      const g = e && e.g; slot = g ? g.slot : place; item = g ? (e.k === 'worn' ? null : g) : undefined; table = true;
-      if (g) {
-        const R = Equip.rarity(g); head(g.name, R.c); T2(R.n + ' ' + g.slot.toUpperCase() + (g.lv ? '  LEVEL ' + g.lv : ''), MID, y, R.c, 1, s.pal, 'c'); y += 14;
-        for (const t of Equip.lines(g)) lines(t, s.gold, 2);
-        if (g.set) { const S = setById(g.set), k = Equip.worn(m, g.slot, g).filter(o => o.set === g.set).length; lines('SET ' + k + ' OF 4. TWO: ' + S.two[2], k >= 2 ? s.gold : s.dim, 2); }
-      } else { head(H.best ? '' : place.toUpperCase(), s.dim); lines('NOTHING TO SHOW', s.dim); }
-      const now = Gear.stats(p, c), then = g ? Gear.stats(p, c, slot, item) : null;
-      G_.table(s, now, then, 222, e && e.k === 'worn' ? 'IF TAKEN OFF' : g ? 'WITH THIS' : null);
-    }
-    // ---- the buttons for this line ----
-    if (H.ask) {
-      plate(532, 388, 224, 78, s.gold, s.d); T2('BOUGHT! EQUIP IT NOW?', MID, 396, s.gold, 1, s.pal, 'c');
-      actBtn(s, 538, 410, 104, 50, 'YES', true, () => G_.answer(H, p, c, true)); actBtn(s, 646, 410, 104, 50, 'NO', false, () => G_.answer(H, p, c, false));
-    } else {
-      const B = G_.main(H, p, c, e), S = G_.side(H, p, c, e);
-      if (e && Gear.shut(p, e)) T2('SHOPS OPEN AFTER THE EXPEDITION', MID, 396, s.red, 1, s.pal, 'c');
-      if (B) actBtn(s, 540, 408, 208, 30, B.t, B.on, () => G_.act(H, p, c, e));
-      if (S) actBtn(s, 540, 440, 208, 24, S.t, S.on && H.sure === 'S' + (e && e.i), () => G_.second(H, p, c, e));
-    }
-    // ---- along the bottom ----
-    const spares = Gear.spares(p);
-    GEARBAR.forEach(([id, n], i) => {
-      const x = 8 + i * 190, w = 182, on = z === 'bar' && (H.bi || 0) === i;
-      const t = id === 'spares' ? (H.sure === 'spares' ? 'SURE? +' + spares.reduce((a, o) => a + Fellow.value(o.g), 0) : 'SELL ' + spares.length + (spares.length === 1 ? ' SPARE' : ' SPARES')) : n;
-      button(x, 476, w, 32, s, on, t, '', fitK(t, w - 18, 2)); hit(x, 476, w, 32, () => { if (!H.ask) G_.bar(H, p, id); });
-    });
-    if (H.note && performance.now() - H.note.at < 1800) { plate(232, 440, 288, 24, s.gold, s.d); T2(H.note.t, 376, 448, s.gold, 1, s.pal, 'c'); }
-    return H.ask ? 'A: YES   B: NO' : z === 'list' ? 'A: CHOOSE   Y: SELL   X: BEST GEAR   B: BACK' : 'A: OPEN   X: BEST GEAR   LB/RB: WARRIOR   B: BACK';
-  },
-  // the numbers, and beside them what they would become
-  table(s, now, then, y, label) {
-    const X = 540, W = 208; rectF(s.stone, X, y, W, 2); y += 7; T2('STATS', X, y, s.gold, 1, s.pal); T2('NOW', X + 124, y, s.dim, 1, s.pal, 'r'); if (then && label !== null) T2(label || 'WITH THIS', X + W, y, s.dim, 1, s.pal, 'r'); y += 13;
-    now.forEach(([k, v, f], i) => {
-      const n = then ? then[i][1] : v, d = n - v, col = Math.abs(d) < 1e-9 ? null : d > 0 ? '#63c96a' : '#ff5a5a';
-      if (col) { rectF(col, X - 2, y - 1, 2, 9); }
-      T2(k, X + 2, y, col ? s.l : s.dim, 1, s.pal); T2(f(v), X + 124, y, s.l, 1, s.pal, 'r');
-      if (col) T2(f(n) + (d > 0 ? ' UP' : ' DOWN'), X + W, y, col, 1, s.pal, 'r');
-      y += 12;
-    });
-  }
-};
+    const G_ = this, E = G_.state(H), party = partyOf(p), c = G_.who(H, p), m = Fellow.entry(p, c), L = G_.entries(H, p, c), e = G_.current(H, p, c, L), acts = G_.actions(H, p, c, e);
+    E.W = []; E.keys = L.map(gearKey); E.count = L.length; E.top = Math.max(0, Math.min(E.top, Math.ceil(L.length / G_.cols) - G_.rows));
+    if (/^i:/.test(E.focus) && +E.focus.slice(2) >= L.length) E.focus = L.length ? 'i:' + (L.length - 1) : 'src:' + E.src;
+    const lit = id => E.focus === id;
+    // a thing that can be tapped, and reached with the stick. run(byButton)
+    const widget = (id, x, y, w, h, run, look, popup) => {
+      if (!!E.pop !== !!popup) return;
+      E.W.push({ id, x, y, w, h, run, look }); if (lit(id)) plate(x - 2, y - 2, w + 4, h + 4, s.l);
+      hit(x, y, w, h, () => { E.focus = id; run(false); });
+    };
+    const key = (id, x, y, w, h, label, on, fn, popup, k) => { widget(id, x, y, w, h, () => fn(), null, popup); plate(x, y, w, h, on ? s.l : s.stone, on ? s.red : s.lo); const t = fitK(label, w - 10, k || 2); T2(label, x + w / 2, y + Math.round((h - 7 * t) / 2), on || lit(id) ? s.l : s.dim, t, s.pal, 'c'); };
+    const shown = e && e.k !== 'worn' && Fellow.fits(e.g, c) ? e.g : null;   // the piece being tried on
 
-// ---------- the simple view: eight cards, each saying what you wear and the one better thing you could ==========
-const Upgrades = {
-  VIS: 4, BAR: [['all', 'ALL GEAR'], ['best', 'BEST FOR ALL'], ['back', 'BACK']],
-  // the best thing within reach for one place: in store first, then what can be paid for, then the nearest to save for
-  one(p, c, slot) {
-    const w = gearById(Fellow.entry(p, c).gear[slot]), top = w ? Gear.rank(w) : 0;
-    const better = Gear.list(p, c, slot).filter(e => e.k !== 'worn' && e.k !== 'other' && !Gear.shut(p, e) && Gear.rank(e.g) > top + 1e-9);
-    const rank = L => L.sort((a, b) => Gear.rank(b.g) - Gear.rank(a.g))[0];
-    const next = rank(better.filter(e => e.k === 'own')) || rank(better.filter(e => e.price <= p.fw.bank)) || better.sort((a, b) => a.price - b.price)[0];
-    return { slot, worn: w, next, ready: !!next && (next.k === 'own' || next.price <= p.fw.bank) };
-  },
-  // ready ones first, then those to save for, then the finished places
-  list: (p, c) => PLACES.map(slot => Upgrades.one(p, c, slot)).sort((a, b) => (b.ready - a.ready) || (!!b.next - !!a.next)),
-  // the one line that changes most, now and next
-  line(p, c, q) {
-    const now = Gear.stats(p, c), then = q.next ? Gear.stats(p, c, q.slot, q.next.g) : now;
-    let best = -1, size = 0, loses = null;
-    now.forEach(([k, v], i) => { const d = then[i][1] - v, rel = Math.abs(d) / (Math.abs(v) || 1); if (d > 1e-9 && (best < 0 || rel > size)) { best = i; size = rel; } if (d < -1e-9 && !loses) loses = k; });
-    if (best < 0) return { k: q.next ? Equip.brief(q.next.g) : '', a: '', b: '', loses };
-    const [k, v, f] = now[best]; return { k, a: f(v), b: f(then[best][1]), loses };
-  },
-  act(H, p, c, q) {
-    if (!q || !q.next || !q.ready) return sfx('denied');
-    const e = q.next;
-    if (e.k !== 'own') {   // spending gold takes a second press
-      if (H.sure !== 'U' + q.slot) { H.sure = 'U' + q.slot; return sfx('menu'); }
-      H.sure = null; if (!Gear.buy(p, e)) return sfx('denied'); sfx('buy');
-      if (!Gear.equip(p, c, { k: 'own', g: e.g })) return;
-    } else if (!Gear.equip(p, c, e)) return sfx('denied');
-    H.sure = null; H.row = 0; sfx('equip'); HQD.gear.say(H, e.g.name + ' PUT ON');
-  },
-  bar(H, p, id) {
-    H.sure = null;
-    if (id === 'back') return backHQ();
-    if (id === 'all') { H.all = true; H.gz = 'slots'; H.gat = 0; return sfx('menu'); }
-    H.all = true; H.best = 'all'; H.gz = 'list'; H.gat = 0; sfx('menu');
-  },
-  up(H, p, n, lr, A) {
-    const c = partyOf(p)[H.who], L = Upgrades.list(p, c), turn = (Input.pressed('nextw') ? 1 : 0) - (Input.pressed('prevw') ? 1 : 0) || lr;
-    if (H.gz === 'bar') { if (lr) { H.bi = ((H.bi || 0) + lr + 3) % 3; sfx('menu'); } else if (n < 0) { H.gz = 'slots'; sfx('menu'); } else if (A) Upgrades.bar(H, p, Upgrades.BAR[H.bi || 0][0]); return; }
-    if (turn) { H.row = 0; return HQD.gear.turn(H, H.who + turn); }
-    if (Input.pressed('swap')) return Upgrades.bar(H, p, 'best');
-    if (n) { H.sure = null; if (n > 0 && (H.row || 0) >= L.length - 1) { H.gz = 'bar'; H.bi = 0; } else H.row = Math.max(0, (H.row || 0) + n); return sfx('menu'); }
-    if (A) Upgrades.act(H, p, c, L[H.row || 0]);
-  },
-  draw(s, p, F, H) {
-    const party = partyOf(p), c = party[H.who], L = Upgrades.list(p, c), cur = Math.min(H.row || 0, L.length - 1), bar = H.gz === 'bar';
-    party.forEach((q, i) => { const x = 60 + i * 112, on = i === H.who; plate(x, 44, 108, 46, on ? s.l : s.stone, on ? s.red : s.lo); warrior(KEEPPAL, q, i ? 0 : p.cos, x + 22, 49, 34, fellowCol(p.fw)); T2(cname(q), x + 42, 62, on ? s.l : s.dim, fitK(cname(q), 62, 1), s.pal); hit(x, 44, 108, 46, () => { H.row = 0; HQD.gear.turn(H, i); }); });
-    T2('UPGRADES', 708, 60, s.gold, 2, s.pal, 'r');
-    const vis = Upgrades.VIS, from = win(L.length, cur, vis);
-    L.slice(from, from + vis).forEach((q, j) => {
-      const i = from + j, y = 98 + j * 91, sel = i === cur && !bar, x = 60, w = 648, e = q.next;
-      if (sel) plate(x - 3, y - 3, w + 6, 90, s.gold);
-      plate(x, y, w, 84, sel ? s.l : s.stone, s.lo);
-      // the picture and the price
-      const g = e ? e.g : q.worn, col = g ? Equip.rarity(g).c : s.stone;
-      plate(x + 6, y + 6, 92, 72, col, s.d); gearIcon(s, q.slot, x + 52, y + 32, col, .9);
-      if (e) T2(e.k === 'own' ? 'FREE' : e.price + ' G', x + 52, y + 66, e.k === 'own' ? '#63c96a' : q.ready ? s.gold : s.red, 1, s.pal, 'c');
-      // the name of the place, and what to press
-      rectF(s.stone, x + 104, y + 6, w - 110, 22); T2(q.slot.toUpperCase(), x + 114, y + 10, s.l, 2, s.pal);
-      const act = !e ? 'BEST YOU CAN GET' : !q.ready ? 'NEED ' + (e.price - F.bank) + ' MORE' : H.sure === 'U' + q.slot ? 'PRESS AGAIN TO BUY' : e.k === 'own' ? 'EQUIP' : 'BUY';
-      T2(act, x + w - 16, y + 13, !e ? s.dim : q.ready ? s.gold : s.red, 1, s.pal, 'r');
-      // now, and next
-      const t = Upgrades.line(p, c, q), name = q.worn ? q.worn.name : 'NOTHING';
-      T2(name, x + 114, y + 36, s.l, fitK(name, 220, 2), s.pal);
-      if (e) {
-        T2(t.a ? t.k + ' ' + t.a : 'NOW', x + 114, y + 62, s.dim, 1, s.pal);
-        T2('>>', x + 364, y + 44, s.gold, 3, s.pal, 'c');
-        T2(e.g.name, x + 396, y + 36, s.gold, fitK(e.g.name, 240, 2), s.pal);
-        const after = t.a ? t.k + ' ' + t.b : t.k; T2(after, x + 396, y + 62, s.gold, 1, s.pal);
-        if (t.loses) T2('LESS ' + t.loses, x + w - 16, y + 72, '#ff5a5a', 1, s.pal, 'r');
-      }
-      hit(x, y, w, 84, () => { if (H.gz !== 'bar' && cur === i) Upgrades.act(H, p, c, q); else { H.row = i; H.gz = 'slots'; H.sure = null; sfx('menu'); } });
+    // ---------- left: the warrior ----------
+    panel(8, 44, 252, 468, s);
+    party.forEach((q, i) => {
+      const x = 14 + i * 81, id = 'who:' + i; widget(id, x, 50, 78, 46, () => G_.turn(H, i));
+      plate(x, 50, 78, 46, i === (H.who || 0) ? s.l : s.stone, i === (H.who || 0) ? s.red : s.lo); warrior(KEEPPAL, q, i ? 0 : p.cos, x + 22, 52, 30, fellowCol(p.fw));
+      T2('LV', x + 44, 58, s.dim, 1, s.pal); T2(String(Fellow.entry(p, q).level), x + 58, 56, s.gold, fitK(String(Fellow.entry(p, q).level), 18, 2), s.pal); T2(cname(q), x + 39, 84, s.l, 1, s.pal, 'c');
     });
-    scrollMarks(s, 724, 98, 450, from, vis, L.length);
-    const touched = typeof TouchNav !== 'undefined' && TouchNav.menu(); (touched ? Upgrades.BAR.slice(0, 2) : Upgrades.BAR).forEach(([id, n], i) => { const x = (touched ? 170 : 60) + i * 220, on = bar && (H.bi || 0) === i; button(x, 470, 208, 36, s, on, n, '', 2); hit(x, 470, 208, 36, () => Upgrades.bar(H, p, id)); });
-    if (H.note && performance.now() - H.note.at < 1800) { plate(164, 436, 440, 24, s.gold, s.d); T2(H.note.t, VW / 2, 444, s.gold, 1, s.pal, 'c'); }
-    return 'A: GET IT   LEFT/RIGHT: WARRIOR   B: BACK';
+    glow(134, 200, 74, shown ? Equip.rarity(shown).c : s.m, shown ? .3 : .25); rectF(s.stone, 90, 246, 88, 7); rectF(s.gold, 100, 243, 68, 3);
+    warrior(KEEPPAL, c, c === p.cls ? p.cos : 0, 134, 146, 104, fellowCol(p.fw));
+    T2(cname(c), 134, 108, s.l, fitK(cname(c), 132, 2), s.pal, 'c');
+    if (shown) T2('TRYING ON', 134, 262, Equip.rarity(shown).c, 1, s.pal, 'c');
+    ['helmet', 'armor', 'gloves', 'boots', 'weapon', 'ring', 'amulet', 'relic'].forEach((slot, i) => {
+      const x = i < 4 ? 14 : 208, y = 102 + (i % 4) * 48, trying = shown && shown.slot === slot, g = trying ? shown : gearById(m.gear[slot]), col = g ? Equip.rarity(g).c : s.stone;
+      widget('slot:' + slot, x, y, 46, 44, byButton => { G_.pickSlot(H, slot); sfx('menu'); if (byButton && G_.entries(H, p, c).length) E.focus = 'i:0'; });
+      plate(x, y, 46, 44, E.slot === slot ? s.l : col, E.slot === slot ? s.red : s.lo);
+      gearIcon(s, slot, x + 23, y + 20, trying && Math.floor(U.menuT * 3) % 2 ? s.l : col, .72);
+      T2(slot.toUpperCase(), x + 23, y + 35, g ? s.l : s.dim, 1, s.pal, 'c');
+      if (!trying && Gear.better(p, c, slot)) { rectF('#63c96a', x + 38, y + 4, 3, 9); rectF('#63c96a', x + 35, y + 7, 9, 2); }   // something better is in store
+    });
+    // the numbers, now and with the piece tried on
+    const now = Gear.stats(p, c), then = shown ? Gear.stats(p, c, shown.slot, shown) : null;
+    const rows = now.map(([n, v, f], i) => ({ n: STATSHORT[n] || n, v, f, to: then ? then[i][1] : v, i })).filter(r => r.i < 2 || Math.abs(r.v) > 1e-9 || Math.abs(r.to - r.v) > 1e-9 || /^(DAMAGE|ARMOR|SPEED)$/.test(r.n))
+      .sort((a, b) => (Math.abs(b.to - b.v) > 1e-9) - (Math.abs(a.to - a.v) > 1e-9) || a.i - b.i).slice(0, 7);
+    rectF(s.stone, 14, 292, 240, 2);
+    rows.forEach((r, i) => {
+      const y = 299 + i * 18, d = r.to - r.v, col = Math.abs(d) < 1e-9 ? null : d > 0 ? '#63c96a' : '#ff5a5a', a = r.f(r.v), b = r.f(r.to);
+      if (col) rectF(col, 12, y - 1, 3, 15);
+      T2(r.n, 18, y, col ? s.l : s.dim, fitK(r.n, col ? 88 : 150, 2), s.pal);
+      if (col) { T2(a, 172, y, s.dim, fitK(a, 62, 2), s.pal, 'r'); T2('>', 184, y, col, 2, s.pal, 'c'); T2(b, 252, y, col, fitK(b, 66, 2), s.pal, 'r'); } else T2(a, 252, y, s.l, 2, s.pal, 'r');
+    });
+    // sets worn, counting the piece tried on
+    let sy = 430; const sets = Equip.setsOf(Equip.worn(m, shown ? shown.slot : undefined, shown || undefined));
+    rectF(s.stone, 14, sy - 4, 240, 2);
+    if (!sets.length) T2('NO SET BONUS YET', 134, sy + 6, s.dim, 1, s.pal, 'c');
+    for (const { s: S, n } of sets.slice(0, 3)) {
+      T2(S.n + '  ' + n + ' OF 4', 18, sy + 2, n >= 2 ? '#63c96a' : s.gold, 1, s.pal); sy += 12;
+      for (const line of wrap1(n >= 2 ? S.two[2] : 'TWO PIECES: ' + S.two[2], 226).slice(0, 2)) { if (sy > 500) break; T2(line, 26, sy + 1, n >= 2 ? s.l : s.dim, 1, s.pal); sy += 11; }
+    }
+
+    // ---------- middle: what there is ----------
+    panel(264, 44, 300, 468, s);
+    GEARSRC.forEach(([id, n], i) => key('src:' + id, [270, 360, 460][i], 50, [87, 97, 98][i], 30, n, E.src === id, () => { E.src = id; E.top = 0; E.sel = ''; E.sure = null; sfx('menu'); }));
+    GEARCATS.forEach(([id, n, slots], i) => {
+      const x = 270 + i * 58, on = E.cat === id, cid = 'cat:' + id;
+      widget(cid, x, 86, 56, 28, () => { E.cat = id; E.slot = null; E.top = 0; E.sel = ''; E.sure = null; sfx('menu'); });
+      plate(x, 86, 56, 28, on ? s.l : s.stone, on ? s.red : s.lo);
+      if (id === 'all') T2('ALL', x + 28, 93, on ? s.l : s.dim, 2, s.pal, 'c'); else gearIcon(s, slots[0], x + 28, 100, on ? s.l : s.dim, .52);
+    });
+    const vis = G_.cols * G_.rows, from = E.top * G_.cols;
+    L.slice(from, from + vis).forEach((q, j) => {
+      const i = from + j, x = 270 + (j % 4) * 72, y = 120 + Math.floor(j / 4) * 72, R = Equip.rarity(q.g), sel = gearKey(q) === gearKey(e), fits = Fellow.fits(q.g, c);
+      widget('i:' + i, x, y, 69, 69, () => { E.focus = 'i:' + i; E.sel = gearKey(q); E.sure = null; sfx('menu'); }, () => { E.sel = gearKey(q); E.sure = null; });
+      plate(x, y, 69, 69, R.c, sel ? s.red : s.d); if (sel) { ctx.globalAlpha = .25; rectF(R.c, x + 6, y + 6, 57, 57); ctx.globalAlpha = 1; }
+      gearIcon(s, q.g.slot, x + 34, y + 31, fits ? R.c : s.stone, 1.05);
+      if (q.price !== undefined) { rectF(s.d, x + 5, y + 55, 59, 11); T2(String(q.price), x + 34, y + 57, F.bank >= q.price ? s.gold : '#ff5a5a', 1, s.pal, 'c'); }
+      else if (q.k === 'worn' || q.k === 'other') { const who = q.k === 'worn' ? c : q.from; rectF(s.d, x + 5, y + 52, 59, 14); T2(cname(who).slice(0, 9), x + 34, y + 56, s.gold, 1, s.pal, 'c'); }
+      if (Gear.locked(F, q.g.id)) { rectF(s.gold, x + 52, y + 12, 11, 9); rectF(s.gold, x + 54, y + 6, 2, 6); rectF(s.gold, x + 59, y + 6, 2, 6); rectF(s.gold, x + 54, y + 5, 7, 2); }
+      if (fits && q.k !== 'worn' && G_.upgrade(p, c, q.g)) { rectF('#63c96a', x + 9, y + 7, 3, 9); rectF('#63c96a', x + 6, y + 10, 9, 2); }
+    });
+    if (!L.length) {
+      const why = E.src === 'market' && p.fw.run ? 'THE BLACK MARKET IS SHUT DURING AN EXPEDITION' : E.src === 'market' && p.fw.exp < 2 ? 'THE BLACK MARKET OPENS AFTER YOUR FIRST EXPEDITION' : E.slot || E.cat !== 'all' || E.show ? 'NOTHING HERE FITS THIS FILTER' : 'NOTHING IN STORE. IT IS FOUND IN THE MAZE AND SOLD BY THE MERCHANT';
+      wrap(why, 260).forEach((l, i) => T2(l, 414, 220 + i * 20, s.dim, 2, s.pal, 'c'));
+    }
+    const total = Math.ceil(L.length / 4);
+    if (E.top > 0) T2('^', 556, 122, s.l, 2, s.pal, 'c');
+    if (E.top + G_.rows < total) T2('v', 556, 392, s.l, 2, s.pal, 'c');
+    if (p.fw.run && E.src !== 'own') T2('SHOPS OPEN AFTER THE EXPEDITION', 414, 411, '#ff5a5a', 1, s.pal, 'c');
+    else T2((E.slot ? E.slot.toUpperCase() + ': ' : '') + L.length + (L.length === 1 ? ' PIECE' : ' PIECES'), 414, 411, s.dim, 1, s.pal, 'c');
+    key('sort', 270, 422, 143, 26, 'BY ' + GEARSORT[E.sort], false, () => { E.sort = (E.sort + 1) % GEARSORT.length; E.top = 0; sfx('menu'); });
+    key('show', 415, 422, 143, 26, 'SHOW ' + GEARSHOW[E.show], E.show > 0, () => { E.show = (E.show + 1) % GEARSHOW.length; E.top = 0; E.sel = ''; sfx('menu'); }, false, 1);
+    key('best', 270, 452, 143, 26, 'BEST GEAR', false, () => G_.outfits(H, 'one'));
+    key('bestall', 415, 452, 143, 26, 'BEST FOR ALL', false, () => G_.outfits(H, 'all'), false, 1);
+    const spare = Gear.spares(p), gain = spare.reduce((a, o) => a + Fellow.value(o.g), 0);
+    key('spares', 270, 482, 288, 24, E.sure === 'spares' ? 'SURE? SELL ' + spare.length + ' FOR ' + gain : 'SELL ' + spare.length + (spare.length === 1 ? ' SPARE' : ' SPARES'), E.sure === 'spares', () => G_.spares(H, p), false, 1);
+
+    // ---------- right: what it is ----------
+    panel(568, 44, 192, 468, s);
+    const MID = 664;
+    if (!e) { wrap('PICK A PIECE OR A PLACE ON YOUR WARRIOR', 160).forEach((l, i) => T2(l, MID, 200 + i * 20, s.dim, 2, s.pal, 'c')); }
+    else {
+      const g = e.g, R = Equip.rarity(g);
+      glow(MID, 98, 66, R.c, .3); plate(MID - 56, 52, 112, 92, R.c, s.d); gearIcon(s, g.slot, MID, 98, R.c, 2);
+      let y = 152;
+      for (const l of wrap(g.name, 174).slice(0, 3)) { T2(l, MID, y, R.c, fitK(l, 178, 2), s.pal, 'c'); y += 18; }
+      T2(R.n + ' ' + g.slot.toUpperCase() + (g.lv ? '  LV ' + g.lv : ''), MID, y + 1, s.l, 1, s.pal, 'c'); y += 12;
+      T2(g.only === undefined ? 'ANY WARRIOR CAN WEAR IT' : 'ONLY FOR THE ' + cname(g.only), MID, y + 1, Fellow.fits(g, c) ? s.dim : '#ff5a5a', 1, s.pal, 'c'); y += 16;
+      // everything it does, in the larger letters when there is room
+      const text = Equip.lines(g).slice(); if (g.set) { const S = setById(g.set); text.push(S.n + ' SET', 'TWO PIECES: ' + S.two[2]); }
+      const room = 362 - y, big = text.flatMap(t => wrap(t, 176)), k = big.length * 17 <= room ? 2 : 1;
+      for (const t of text) { for (const l of (k === 2 ? wrap(t, 176) : wrap1(t, 172))) { if (y > 362) break; T2(l, MID, y, s.gold, fitK(l, 178, k), s.pal, 'c'); y += k === 2 ? 17 : 11; } y += 3; }
+      const old = gearById(m.gear[g.slot]);
+      if (e.k !== 'worn' && old && old.id !== g.id) { T2('REPLACES', MID, 368, s.dim, 1, s.pal, 'c'); T2(old.name, MID, 379, Equip.rarity(old).c, fitK(old.name, 176, 1), s.pal, 'c'); }
+      else T2(e.k === 'worn' ? 'WORN BY THE ' + cname(c) : e.k === 'other' ? 'WORN BY THE ' + cname(e.from) : 'FILLS AN EMPTY PLACE', MID, 374, s.dim, 1, s.pal, 'c');
+      if (e.price !== undefined) T2(e.price + ' GOLD', MID, 392, F.bank >= e.price ? s.gold : '#ff5a5a', 2, s.pal, 'c'); else T2('WORTH ' + Fellow.value(g) + ' GOLD', MID, 395, s.dim, 1, s.pal, 'c');
+      acts.forEach((a, i) => { const y_ = [410, 450, 482][i], h = [36, 28, 24][i]; key('act:' + a.id, 576, y_, 176, h, a.t, i === 0 && a.on, () => { if (a.on) a.fn(); else sfx('denied'); }, false, i === 0 ? 2 : fitK(a.t, 166, 2)); });
+    }
+
+    // ---------- which kind of best ----------
+    if (E.pop) {
+      ctx.globalAlpha = .7; rectF(s.d, 8, 44, 752, 468); ctx.globalAlpha = 1; panel(214, 96, 340, 70 + OUTFITS.length * 50, s);
+      T2(E.pop === 'all' ? 'BEST FOR ALL THREE' : 'BEST FOR THE ' + cname(c), VW / 2, 112, s.gold, 2, s.pal, 'c');
+      OUTFITS.forEach(([id, name, say], i) => {
+        const y = 136 + i * 50; widget('o:' + i, 228, y, 312, 44, () => G_.dress(H, p, c, id), null, true);
+        plate(228, y, 312, 44, lit('o:' + i) ? s.l : s.stone, lit('o:' + i) ? s.red : s.lo); T2(name, VW / 2, y + 8, s.l, fitK(name, 296, 2), s.pal, 'c'); T2(say, VW / 2, y + 30, s.dim, 1, s.pal, 'c');
+      });
+    }
+    if (H.note && performance.now() - H.note.at < 1800) { plate(188, 362, 392, 30, s.gold, s.d); T2(H.note.t, VW / 2, 370, s.gold, fitK(H.note.t, 376, 2), s.pal, 'c'); }
+    if (E.pop) return 'A: SELECT   B: BACK';
+    const onItem = /^i:/.test(E.focus), one = onItem && acts[0], two = acts[1];
+    return 'A: ' + (one ? one.t : 'SELECT') + (two ? '   Y: ' + two.t : '') + '   X: BEST GEAR   L1/R1: WARRIOR   B: BACK';
   }
 };

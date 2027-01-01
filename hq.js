@@ -2,7 +2,7 @@
 // ===== Mystic Keep as a menu headquarters: no walking. Every place is a screen with its own illustrated, animated backdrop. =====
 // Screens: 'keep' = the dashboard, 'hq' = one destination (U.hq.dest). Campaign data and rules live in fellowship.js / expedition.js and are unchanged.
 const hqs = () => U.hq || (U.hq = { dest: null, hr: 0, hc: 0, c: {}, who: 0, f: { slot: 1, zone: 'cards', g: 0 }, sell: -1 });
-const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.note = null; H.gz = 'slots'; H.gat = 0; H.best = null; H.ask = null; H.sure = null; H.all = false; H.row = 0; if (id === 'gear') H.place = H.place || 0; U.screen = 'hq'; sfx('page'); };
+const openHQ = id => { const H = hqs(); H.dest = id; H.marketConfirm = null; H.sell = -1; H.note = null; H.gz = 'slots'; H.gat = 0; H.best = null; H.ask = null; H.sure = null; H.eq = null; H.all = false; H.row = 0; if (id === 'gear') H.place = H.place || 0; U.screen = 'hq'; sfx('page'); };
 const backHQ = () => { if (hqs().dest === 'echoes') { openHQ('hall'); return; } U.screen = 'keep'; sfx('menu'); };
 const win = (n, cur, vis) => Math.max(0, Math.min(n - vis, cur - Math.floor(vis / 2)));
 const partyOf = p => Fellow.party(p);
@@ -278,7 +278,7 @@ HQD.vault = {
   },
   turn(H) { H.forge = !H.forge; H.sell = -1; sfx('menu'); },
   // both spend something for good, so both ask twice
-  salvage(H, p, F, it) { if (!Forge.plain(it.g)) return sfx('denied'); if (H.sell !== 'S' + it.i) { H.sell = 'S' + it.i; return sfx('menu'); } H.sell = -1; Forge.salvage(p, it.i); sfx('buy'); },
+  salvage(H, p, F, it) { if (!Forge.plain(it.g) || (F.locks || []).includes(F.inv[it.i])) return sfx('denied'); if (H.sell !== 'S' + it.i) { H.sell = 'S' + it.i; return sfx('menu'); } H.sell = -1; Forge.salvage(p, it.i); sfx('buy'); },
   inscribe(H, p, F, it) { if (!Forge.can(F, it.g)) return sfx('denied'); if (H.sell !== 'I' + it.i) { H.sell = 'I' + it.i; return sfx('menu'); } H.sell = -1; Forge.inscribe(p, it.i); sfx('equip'); },
   forge(s, p, F, H, it) {
     const M = Forge.mats(F), X = 644;
@@ -297,7 +297,7 @@ HQD.vault = {
     actBtn(s, 540, 466, 208, 36, 'BACK TO VAULT', false, () => HQD.vault.turn(H));
   },
   equip(H, p, F, it) { const c = partyOf(p)[H.who]; if (it && Fellow.equip(p, c, it.i)) { H.sell = -1; sfx('equip'); } else sfx('denied'); },
-  sell(H, p, F, it) { if (H.sell === it.i) { if (typeof Records !== 'undefined') Records.arms(F); Fellow.sell(p, it.i); H.sell = -1; sfx('buy'); } else { H.sell = it.i; sfx('menu'); } },
+  sell(H, p, F, it) { if ((F.locks || []).includes(F.inv[it.i])) return sfx('denied'); if (H.sell === it.i) { if (typeof Records !== 'undefined') Records.arms(F); Fellow.sell(p, it.i); H.sell = -1; sfx('buy'); } else { H.sell = it.i; sfx('menu'); } },
   draw(s, p, F, H) {
     const c = partyOf(p)[H.who], L = vaultOf(F); leftWarrior(s, p, H, c);
     const cur = listPanel(s, H, 'vault', L, (it, x, y, w, h, sel) => gearRow(s, x, y, w, h, sel, it.g), 'THE VAULT IS EMPTY. LOOT FROM EXPEDITIONS IS BROUGHT HOME HERE.', () => HQD.vault[H.forge ? 'inscribe' : 'equip'](H, p, F, L[H.c.vault || 0]));

@@ -185,7 +185,8 @@
 
   chapter('gear', 'Equipment', 'Rarities, named pieces, sets and curses', () => {
     const from = p => EXTRA_NAMED.filter(q => q.id.startsWith(p));
-    return ['<p>Equipment is worn in Quest only, in eight places: ' + SLOTS.join(', ') + '. Buy and wear it on the Equipment screen of the Mystic Keep.</p>',
+    return ['<p>Equipment is worn in Quest only, in eight places: ' + SLOTS.join(', ') + '. Buy, try on, wear and sell it on the Equipment screen of the Mystic Keep.</p>',
+      '<p>On the left your warrior, in the middle everything you own, the Merchant and the Black Market, on the right the piece you picked. Highlighting a piece shows your stats with it on, before you spend anything. Lock a piece to keep it from being sold.</p>',
       jump([['ranks', 'Rarity'], ['named', 'Named'], ['sets', 'Sets'], ['market', 'Market'], ['cursed', 'Cursed'], ['beasts', 'Monster']]),
       h2('Rarity', 'ranks'), table(['Rarity', 'Strength', 'Extra traits', 'Price'], GEARRANK.map(r => [nice(r.n), 'x' + r.k, r.props, r.price])),
       tip('Read what a piece does before you read its color. A rare piece that fits how you fight (charged, spells, quick blows) can beat a legendary that does not.'),

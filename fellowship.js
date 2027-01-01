@@ -71,7 +71,7 @@ const Fellow = {
     for (const id in F.potions || {}) gold += (paid[id] || 0) * Math.max(0, Math.min(5, F.potions[id] | 0));
     F.bank += gold; p.gold = F.bank; delete F.potions; delete F.flasks; SaveManager.save(); return gold;
   },
-  sell(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!g) return; F.bank += Fellow.value(g); F.inv.splice(i, 1); SaveManager.save(); },
+  sell(p, i) { const F = p.fw, g = gearById(F.inv[i]); if (!g || (F.locks || []).includes(F.inv[i])) return; F.bank += Fellow.value(g); F.inv.splice(i, 1); SaveManager.save(); },
   // move an item from the vault onto a warrior; whatever was in that slot goes back
   equip(p, cls, i) { const F = p.fw, g = gearById(F.inv[i]), m = Fellow.entry(p, cls); if (!g || !Fellow.fits(g, cls)) return false; F.inv.splice(i, 1); if (m.gear[g.slot]) F.inv.push(m.gear[g.slot]);
     const cursed = id => !!id && CURSED.some(u => u.id === String(id).split('.')[1]); if (cursed(g.id)) for (const s in m.gear) if (s !== g.slot && cursed(m.gear[s])) { F.inv.push(m.gear[s]); delete m.gear[s]; }   // one curse at a time
