@@ -153,6 +153,7 @@ function hurt(t, dmg, sx, sy, owner, kind, freeze, opt) {
     if (t.rg) d = Rare.taken(t, d, env, owner, kind, sx, sy);
     if (G.ease && t.ours && !(owner && owner.isPlayer)) d = Math.max(1, Math.round(d * G.ease.harm));
     if (G.royale && !G.stage) d = Math.max(1, Math.round(d / ROYALE.tough[G.teams ? 'war' : 'free']));
+    if (G.house && G.house.id === 'tough') d = Math.max(1, Math.round(d / 2));
     t.hp -= d; if (env) t.envCd = .7; else t.inv = CFG.hitGrace; t.flash = .25; t.opening = null; interruptCharge(t); t.stats.hurt++; sfx('hurt'); if (!t.ai && t.id === 0) Input.rumble(120 + d * 6, .8, .5);
     if (freeze) applyStatus(t, { freeze: Math.min(1, freeze) }, owner);
     if (t.hp <= 0) killPlayer(t, owner, kind); if (t.tl && t.alive) Legends.struck(t, d, env, owner, sx, sy);
@@ -338,7 +339,7 @@ function updatePlayer(p, dt) {
   p.sh = Math.max(0, p.sh - dt); p.haste = Math.max(0, p.haste - dt); p.slow = Math.max(0, p.slow - dt); p.frozen = Math.max(0, p.frozen - dt);
   if (p.vnm > 0) p.vnm -= dt; if (p.hex > 0) p.hex -= dt; else p.mana = Math.min(100, p.mana + p.regen * dt);   // a haunting or a curse stops mana coming back
   p.envCd = Math.max(0, p.envCd - dt); combatTimers(p, dt);
-  if (p.poison > 0) { p.poison -= dt / (p.rg && p.rg.has('wild17') ? .65 : 1); p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { const bite = G.teams ? 2 : 3; p.hp -= G.ease && p.ours ? Math.max(1, Math.round(bite * G.ease.harm)) : bite; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
+  if (p.poison > 0) { p.poison -= dt / (p.rg && p.rg.has('wild17') ? .65 : 1); p.poT = (p.poT || 0) + dt; if (p.poT >= 1) { p.poT = 0; if (p.sh <= 0) { const bite = G.house && G.house.id === 'tough' ? 1 : G.teams ? 2 : 3; p.hp -= G.ease && p.ours ? Math.max(1, Math.round(bite * G.ease.harm)) : bite; p.flash = .2; sfx('hurt'); if (p.hp <= 0) { killPlayer(p, null, 'poison'); return; } } } }
   if (p.shieldBreak > 0) { p.shieldBreak -= dt; if (p.shieldBreak <= 0) p.shieldE = p.shieldMax * .5; } else if (!p.blocking) { p.guardT = Math.max(0, (p.guardT || 0) - dt); if (!p.guardT) p.shieldE = Math.min(p.shieldMax, p.shieldE + 15 * dt * (p.rg ? Rare.mend(p) : 1)); }
   const ctl = p.ai ? aiControl(p, dt) : humanControl.call(p);
   if (!p.ai) useHand(p, ctl);
@@ -446,8 +447,8 @@ function updateSpawners(dt) {
     if (s.t > 0) continue;
     if (s.state === 'dormant') { if (!canSpawnMore()) { s.t = 3; continue; } s.state = 'warning'; s.t = 1.5; sfx('monster_spawn'); }
     else if (s.state === 'warning') { s.state = 'spawning'; s.t = .6; }
-    else if (s.state === 'spawning') { spawnFromSpawner(s); s.state = 'cooldown'; s.t = G.frenzy ? 6 : 10 + Math.random() * 6; }
-    else { s.state = 'dormant'; s.t = G.frenzy ? 3 + Math.random() * 5 : 8 + Math.random() * 14; }
+    else if (s.state === 'spawning') { spawnFromSpawner(s); s.state = 'cooldown'; s.t = (G.frenzy ? 6 : 10 + Math.random() * 6) / crowdOf(); }
+    else { s.state = 'dormant'; s.t = (G.frenzy ? 3 + Math.random() * 5 : 8 + Math.random() * 14) / crowdOf(); }
   }
 }
 
@@ -761,6 +762,12 @@ function aiControl(p, dt) {
 }
 
 // ---------- new game / update ----------
+// Custom Match (9.85): one change to an Arcade match, said on screen. Anything but Normal keeps no best and posts no score
+const HOUSE_RULES = [
+  { id: 'normal', name: 'NORMAL' }, { id: 'tough', name: 'TOUGH WARRIORS', say: 'CUSTOM: WARRIORS TAKE HALF HARM' },
+  { id: 'horde', name: 'MONSTER HORDE', say: 'CUSTOM: NEARLY TWICE THE MONSTERS', crowd: 1.8 }, { id: 'calm', name: 'FEW MONSTERS', say: 'CUSTOM: HALF THE MONSTERS', crowd: .5 },
+  { id: 'notraps', name: 'NO TRAPS', say: 'CUSTOM: NO SPIKES, VENTS, GATES OR ARROWS' }
+];
 function newGame(o) {
   const sides = !!o.format && o.format !== 'free' && TEAMMODES.includes(o.mode); if (sides && o.mode === 'relic') o.war = true;   // Fellowships in Arcade
   const seed = o.seed >>> 0 || ((Math.random() * 4294967295) >>> 0);
@@ -776,6 +783,7 @@ function newGame(o) {
     seed, shape, W, runes, t: W.t, world, worldIdx: o.world || 0, pal: world.pal, mode: (o.lab || o.quest) ? 'rush' : o.mode || 'rush', time: 0, dur: 300, bonusTime: 0, players: [], enemies: [], items: [], projs: [], fx: [], fires: [], orbs: [], drops: [],
     banner: null, exitOpen: false, over: false, winner: null, df: [null, null, null, null], dfT: 0, haz: new Uint8Array(MW * MH), frenzy: false, burn: 0, burnT: 0, extraDropT: 30, popT: 3,
     shake: 0, pcolors: o.pcolors !== false, paused: false, endT: 0, auto: !!o.auto, lab: !!o.lab,
+    house: o.quick && HOUSE_RULES.find(q => q.id === o.rules && q.id !== 'normal') || null,
     minions: [], fields: [], mines: [], acts: [], warns: [], wards: [], stoneT: CFG.stones.dropMin, stats: { stones: 0, stolen: 0, awakenings: 0, ults: 0 }
   };
   // players
@@ -783,6 +791,7 @@ function newGame(o) {
   for (let i = 0; i < 4; i++) { const r = o.roster && o.roster[i], cls = r ? r.cls : i === 0 ? o.cls : aiCls[i - 1]; G.players.push(makePlayer(i, cls, r ? r.cos : i === 0 ? o.cos : Math.floor(Math.random() * 4), i !== 0 || !!o.auto)); }
   G.quest = !!(o.quest && GameModes.quest.progression && QuestSession.cur);   // Arcade never reads a character profile
   if (G.quest) { const pr = QuestSession.cur.p, me = G.players[0]; me.maxhp = me.hp = Experience.maxhp(pr.level) * 10; }
+  if (G.house && G.house.id === 'notraps') W.traps.length = 0;
   G.W.traps.forEach(t => { t.s = t.type === 'fall' ? 'solid' : 'dormant'; if (t.type !== 'fall') t.t = (t.t || 0) + 1; });
   for (const it of W.items) tileItem(it.type, it.x, it.y);
   // initial monsters

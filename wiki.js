@@ -200,6 +200,7 @@
   chapter('modes', 'Game Modes', 'How to win each one', () => {
     const mode = (name, goal, how, tips) => fold(esc(name), '<p><b>Goal:</b> ' + goal + '</p>' + list(how) + tip(tips));
     return [
+      h2('Custom Match'), '<p>The RULES box on the mode screen changes one thing about an Arcade match. A custom match keeps no best score and posts nothing to the leaderboard. Quest is not affected.</p>', table(['Rule', 'What changes'], HOUSE_RULES.map(r => [nice(r.name), r.say ? nice(r.say.replace('CUSTOM: ', '')) : 'The usual game'])),
       h2('Arcade teams'), '<p>Every mode here can be played in teams. Pick the mode, then the setup on Team Select.</p>', table(['Setup', 'Sides'], FORMATS.map(f => [nice(f.name), nice(f.desc)])), '<p>Teammates cannot hurt each other. In Mystic Key and Prison Break one warrior escaping wins it for the team. Survival free for all is all four together; in teams the sides compete.</p>',
       mode('Mystic Key', 'hunt the guardians, break three seals and escape.', ['Hunt the ' + SEALS.guardians + ' marked Guardians. One carries the key, and nothing tells you which.', 'Turn the key in the pillars to break the three seals.', 'When the gate appears you have about ' + SEALS.escape + ' seconds to get out.'], 'Do not chase every rival. The warrior who keeps breaking seals is the one who leaves.'),
       mode('Last Man Standing', 'be the last warrior alive.', ['No respawns.', 'The arena closes in.'], 'Let others fight first. Keep your awakening for the final circle, where there is nowhere to run.'),

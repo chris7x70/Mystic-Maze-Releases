@@ -4,18 +4,19 @@
 const QUICK = {
   diff: [['EASY', .25], ['NORMAL', null], ['HARD', 1.05]],   // null = the usual mix of CPU skill
   rounds: [1, 3, 5, 8], time: [3, 5, 8],
-  d: 1, r: 0, t: 1, f: 0, together: false, rnd: false, cur: 0   // cur: the mode screen's cursor
+  d: 1, r: 0, t: 1, f: 0, x: 0, together: false, rnd: false, cur: 0   // cur: the mode screen's cursor
 };
+const houseRule = () => HOUSE_RULES[QUICK.x];
 // Fellowships are offered only where the mode knows them; the all-in-one championship is for single warriors
 const teamPlay = () => TEAMMODES.includes(MODES[U.mode].id), quickFormat = () => teamPlay() ? FORMATS[QUICK.f] : FORMATS[0];
-const quickStore = () => { try { localStorage.setItem('mm_quick', JSON.stringify({ mode: MODES[U.mode].id, world: U.world, d: QUICK.d, r: QUICK.r, t: QUICK.t, f: FORMATS[QUICK.f].id, together: QUICK.together, rnd: QUICK.rnd, cls: U.sel, cos: U.cos, pcolors: U.pcolors })); } catch (e) { } };
+const quickStore = () => { try { localStorage.setItem('mm_quick', JSON.stringify({ mode: MODES[U.mode].id, world: U.world, d: QUICK.d, r: QUICK.r, t: QUICK.t, x: HOUSE_RULES[QUICK.x].id, f: FORMATS[QUICK.f].id, together: QUICK.together, rnd: QUICK.rnd, cls: U.sel, cos: U.cos, pcolors: U.pcolors })); } catch (e) { } };
 try { // the last Quick Match comes back exactly as it was left
   const s = JSON.parse(localStorage.getItem('mm_quick') || 'null');
   if (s) {
     const n = (v, len, d) => Number.isInteger(v) && v >= 0 && v < len ? v : d;
     const old = ['key', 'last', 'rush', 'hunt', 'siege', 'survival', 'relic', 'siege', 'jail'];   // before 9.6 the place in the list was kept, not the name
     U.mode = Math.max(0, MODES.findIndex(m => m.id === (typeof s.mode === 'string' ? s.mode : old[s.mode]))); U.world = n(s.world, WORLDS.length, 0); U.sel = n(s.cls, 16, 0); U.cos = n(s.cos, 4, 0);
-    QUICK.d = n(s.d, 3, 1); QUICK.r = n(s.r, 4, 0); QUICK.t = n(s.t, 3, 1); QUICK.f = Math.max(0, FORMATS.findIndex(q => q.id === s.f)); QUICK.together = !!s.together; QUICK.rnd = !!s.rnd; U.pcolors = s.pcolors !== false;
+    QUICK.d = n(s.d, 3, 1); QUICK.r = n(s.r, 4, 0); QUICK.t = n(s.t, 3, 1); QUICK.f = Math.max(0, FORMATS.findIndex(q => q.id === s.f)); QUICK.x = Math.max(0, HOUSE_RULES.findIndex(q => q.id === s.x)); QUICK.together = !!s.together; QUICK.rnd = !!s.rnd; U.pcolors = s.pcolors !== false;
   }
 } catch (e) { }
 const hasSaves = () => [0, 1, 2].some(i => Characters.get(i));
@@ -65,6 +66,7 @@ function quickChange(k, h) {
   else if (k === 'CPU DIFFICULTY') QUICK.d = (QUICK.d + h + 3) % 3;
   else if (k === 'ROUNDS') QUICK.r = (QUICK.r + h + 4) % 4;
   else if (k === 'TIME LIMIT') QUICK.t = (QUICK.t + h + 3) % 3;
+  else if (k === 'RULES') QUICK.x = (QUICK.x + h + HOUSE_RULES.length) % HOUSE_RULES.length;
   quickStore(); sfx('menu');
 }
 // Quick Match: warriors first (showcase.js), then the mode (modesel.js), then the fight
@@ -79,7 +81,7 @@ function startQuick(next, keep) {
   if (couch && !s.roster) { const used = new Set(couch.map(h => h.cls)), rest = mrand.shuffle([...CLASSES.keys()].filter(c => !used.has(c))); s.roster = [0, 1, 2, 3].map(i => couch[i] ? { cls: couch[i].cls, cos: couch[i].cos } : { cls: rest[i], cos: mrand.int(0, 3) }); }
   if (QUICK.rnd && !s.order && !U.holdWorld) U.world = drawWorld();
   U.holdWorld = false;
-  quickStore(); startMatch(Object.assign({ quick: true, format: quickFormat().id, sides: s.sides, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.roster ? { roster: s.roster } : {}, war ? { heads: couch.map((h, k) => ({ cls: h.cls, cos: h.cos, pn: k + 1, slot: h.seat })), together: QUICK.together } : {}, s.order ? { mode: s.order[s.r - 1], world: s.worlds[s.r - 1] } : {}));
+  quickStore(); startMatch(Object.assign({ quick: true, rules: houseRule().id, format: quickFormat().id, sides: s.sides, dur: QUICK.time[QUICK.t] * 60, skill: QUICK.diff[QUICK.d][1] }, s.roster ? { roster: s.roster } : {}, war ? { heads: couch.map((h, k) => ({ cls: h.cls, cos: h.cos, pn: k + 1, slot: h.seat })), together: QUICK.together } : {}, s.order ? { mode: s.order[s.r - 1], world: s.worlds[s.r - 1] } : {}));
   if (G.teams) s.sides = G.lineup.map(q => Object.assign({}, q, { who: q.who.map(m => Object.assign({}, m)) })); if (!s.roster) s.roster = G.players.map(p => ({ cls: p.cls, cos: p.cos }));
   if (couch) Couch.seat(couch, !!G.teams);
 }
@@ -91,8 +93,8 @@ function scoreRound() { // once, when the results appear
   if (G.teams) { if (!G.failed) G.teams.forEach((q, t) => { s.gain[t] = [5, 3, 2, 1][q.place - 1]; }); } else if (!G.failed) (G.ranking || []).forEach((p, i) => { s.gain[p.id] = G.mode === 'survival' ? 3 : G.rush && G.rush.places ? Vaults.points(p.id) : G.hunt && G.hunt.places ? Hunter.points(p.id) : [5, 3, 2, 1][i] || 0; });
   s.gain.forEach((g, i) => s.pts[i] = Math.round((s.pts[i] + g) * 10) / 10); s.gain = s.gain.map(g => Math.round(g * 10) / 10);
   s.done = s.r >= s.n;
-  if (!G.auto && !G.players[0].ai) keepBest(G.mode, G.players[0].score);
-  if (s.done && s.n > 1 && !G.teams) s.record = saveRecord(s);
+  if (!G.auto && !G.players[0].ai && !G.house) keepBest(G.mode, G.players[0].score);
+  if (s.done && s.n > 1 && !G.teams && !G.house) s.record = saveRecord(s);
 }
 // championship records kept on this device (player 1)
 const mayhemRecords = () => { try { return Object.assign({ played: 0, won: 0, best: 0 }, JSON.parse(localStorage.getItem('mm_mayhem'))); } catch (e) { return { played: 0, won: 0, best: 0 }; } };

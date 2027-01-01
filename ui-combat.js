@@ -157,7 +157,7 @@ function drawVersus() {
   vsArena(s, pal, G.teams ? 424 : 296);
   if (G.teams) rectF(s.bg, 126, 154, VW - 252, 270);
   banner(G.champ ? mode.name + ": CHAMPION'S TRIAL" : mode.name, 8, s, G.champ ? 2 : 4);
-  fit(WORLDS[G.worldIdx].name + (G.quick && U.series && U.series.n > 1 ? '   ROUND ' + U.series.r + ' OF ' + U.series.n : ''), VW / 2, 68, s.gold, 3, 560);
+  fit(WORLDS[G.worldIdx].name + (G.house ? '   ' + G.house.name : '') + (G.quick && U.series && U.series.n > 1 ? '   ROUND ' + U.series.r + ' OF ' + U.series.n : ''), VW / 2, 68, s.gold, 3, 560);
   if (G.teams) Teams.versus(t);
   const cw = 168, gap = 12, x0 = (VW - (cw * who.length + gap * (who.length - 1))) / 2;
   if (!G.teams) who.forEach((p, i) => {

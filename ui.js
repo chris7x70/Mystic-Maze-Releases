@@ -673,7 +673,7 @@ function updateBoard() {
   if (Input.pressed('block') || Input.pressed('select') || Input.pressed('start')) { U.screen = 'online'; sfx('menu'); }
 }
 function postResult() {
-  U.post = ''; if (G.teams) return;   // the leaderboard compares warriors who fought alone
+  U.post = ''; if (G.teams || G.house) return;   // the leaderboard compares warriors who fought alone
   if (G.auto || (G.quick && (QUICK.d !== 1 || QUICK.t !== 1))) return; const p = G.players.find(q => !q.ai); if (!p) return;
   U.post = 'POSTING SCORE...';
   ONLINE.submit({ mode: G.mode, world: G.worldIdx, warrior: p.cls, score: p.score }).then(r => { U.post = r ? ('SCORE POSTED  +' + r.gain + ' XP  LV ' + r.level + (r.up ? '  LEVEL UP!' : '')) : 'OFFLINE - SCORE NOT POSTED'; }).catch(() => { U.post = 'OFFLINE - SCORE NOT POSTED'; });

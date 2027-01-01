@@ -13,8 +13,8 @@ const ModeSelect = (() => {
   let opt = 0;
   const tileOf = () => Math.max(0, TILE_ORDER.indexOf(MODES[U.mode].id));
   const choose = i => { U.mode = MODES.findIndex(m => m.id === TILE_ORDER[i]); quickStore(); };
-  const options = () => ['CPU DIFFICULTY', 'ROUNDS', 'TIME LIMIT'];
-  const value = k => k === 'CPU DIFFICULTY' ? QUICK.diff[QUICK.d][0] : k === 'ROUNDS' ? QUICK.rounds[QUICK.r] === MODES.length ? 'ALL 8' : String(QUICK.rounds[QUICK.r]) : QUICK.time[QUICK.t] + ' MIN';
+  const options = () => ['CPU DIFFICULTY', 'ROUNDS', 'TIME LIMIT', 'RULES'];
+  const value = k => k === 'RULES' ? houseRule().name : k === 'CPU DIFFICULTY' ? QUICK.diff[QUICK.d][0] : k === 'ROUNDS' ? QUICK.rounds[QUICK.r] === MODES.length ? 'ALL 8' : String(QUICK.rounds[QUICK.r]) : QUICK.time[QUICK.t] + ' MIN';
   function open() { QUICK.cur = tileOf(); opt = 0; }
   // Mayhem draws its own eight worlds; everything else asks where to fight
   function fight() { quickStore(); if (teamPlay()) { TeamSel.open(); sfx('ok'); } else if (QUICK.rounds[QUICK.r] === MODES.length) startQuick(); else { WorldSel.open(); sfx('ok'); } }
@@ -119,7 +119,7 @@ const ModeSelect = (() => {
     const fit = (text, y, col, k) => { while (k > 1 && textW(text, k) > 736) k--; T2(text, VW / 2, y, col, k, s.pal, 'c'); };
     const people = (U.couch || [0]).length, F = quickFormat(), best = modeBests()[m.id];
     fit(mayhem ? 'MAYHEM CHAMPIONSHIP' : m.name, 368, s.gold, 3);
-    fit(mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME' : TILE_SAY[m.id] || m.desc, 398, s.l, 2);
+    fit(houseRule().say || (mayhem ? 'EIGHT ROUNDS, A NEW OBJECTIVE EACH TIME' : TILE_SAY[m.id] || m.desc), 398, s.l, 2);
     fit(QUICK.time[QUICK.t] + ' MIN   ' + F.name + '   ' + people + (people > 1 ? ' PLAYERS' : ' PLAYER') + (F.id === 'free' && people < 4 ? ' + ' + (4 - people) + ' CPU' : '') + (mayhem ? '' : best ? '   YOUR BEST ' + best : ''), 424, s.dim, 2);
     const K = options(); opt = Math.min(opt, K.length - 1);
     const w = Math.floor((754 - (K.length - 1) * 4) / K.length);

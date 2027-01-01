@@ -108,15 +108,16 @@ function spawnFromSpawner(s) {
   for (let i = 0; i < c.length; i++) { r -= w[i]; if (r <= 0) { pick = c[i]; break; } }
   return !!spawnEnemy(pick, s.x + DX[s.dir], s.y + DY[s.dir], false);
 }
-function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams && (G.stage || G.royale) ? ROYALE.war.wild : G.frenzy ? 24 : 18) && monsterThreat() < G.budget; }
+const crowdOf = () => G.house && G.house.crowd || 1;   // Custom Match: a horde, or a quiet maze
+function canSpawnMore() { return (G.hunt ? Hunter.foes() : G.royale ? Royale.wild() : G.enemies.length) < (G.teams && (G.stage || G.royale) ? ROYALE.war.wild : G.frenzy ? 24 : 18) * crowdOf() && monsterThreat() < G.budget * crowdOf(); }
 function populate() {
   G.budget = 36; const wp = worldPop();
   for (const s of G.W.spawners) { const id = mrand.pick(wp.p.concat(wp.e)); s.style = BEST[id].spawn; }
-  const plan = []; if (wp.b) plan.push(wp.b);
-  const need = { 1: 6, 2: 5, 3: 3, 4: 1 }; for (const t of [4, 3, 2, 1]) for (let i = 0; i < need[t]; i++) plan.push(mrand.pick(poolByTier(t)));
+  const plan = [], crowd = crowdOf(); if (wp.b) plan.push(wp.b);
+  const need = { 1: 6, 2: 5, 3: 3, 4: 1 }; for (const t of [4, 3, 2, 1]) for (let i = 0; i < Math.round(need[t] * crowd); i++) plan.push(mrand.pick(poolByTier(t)));
   let thr = 0;
   for (const id of plan) {
-    const cost = TIERTHREAT[BEST[id].tier]; if (thr + cost > G.budget) continue;
+    const cost = TIERTHREAT[BEST[id].tier]; if (thr + cost > G.budget * crowd) continue;
     const pl = dropPool(false).filter(q => STARTS.every(s => Math.abs(s.x - q[0]) + Math.abs(s.y - q[1]) > 12)); if (!pl.length) break;
     const q = mrand.pick(pl); if (spawnEnemy(id, q[0], q[1], false)) thr += cost;
   }
