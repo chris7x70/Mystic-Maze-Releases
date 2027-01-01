@@ -17,7 +17,7 @@ function fit() {
   document.documentElement.style.setProperty('--bs', ([.85, 1, 1.15][DISP.bsize] ?? 1) * clamp(Math.min(prw / 170, sh / 400), .85, 1.4));
   document.body.classList.toggle('lefty', DISP.hand === 'left');
   // a touch menu keeps a margin each side for its controller
-  const side = menu ? TouchNav.room(sw) : 0;
+  const side = menu ? TouchNav.room(sw, sh) : 0;
   let w, h; const ax = (iw - 2 * side) / SW, ay = sh / VH;
   if (typeof View !== 'undefined' ? View.mode() === 'stretch' : DISP.scale === 'stretch') { w = iw - 2 * side; h = sh; }
   else { let s = Math.min(ax, ay); if (DISP.scale === 'integer' && s >= 1) s = Math.floor(s); w = Math.floor(SW * s); h = Math.floor(VH * s); }
