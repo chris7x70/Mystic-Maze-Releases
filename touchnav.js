@@ -93,8 +93,11 @@ const TouchNav = (() => {
   }
   const caption = (parent, text, size, x, y, wide) => { const d = el('cap', parent); Object.assign(d.style, { left: x + 'px', top: y + 'px', width: wide + 'px' }); words(d, text, size, wide); return d; };
 
-  // ---------- the stick: bolted in its place, four ways, and holding it keeps moving ----------
-  let pid = null, way = '', repeat = 0, size = 120, drawn = '';
+  // ---------- the stick: bolted in its place, four ways, and one push is one move however long it is held ----------
+  // it is ready again once it has come back to the middle (or goes straight across to the opposite side)
+  const PUSH = .18, REST = .11;   // shares of its width: how far out counts as a push, how near the middle as let go
+  const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
+  let pid = null, way = '', size = 120, drawn = '';
   function paintStick(dx, dy) {
     const key = [pal.join(), size, Math.round(dx), Math.round(dy)].join(); if (key === drawn) return; drawn = key;
     const [c, g] = picture(96, 96, size, size); stick.textContent = ''; stick.appendChild(c);
@@ -104,14 +107,12 @@ const TouchNav = (() => {
   }
   function steer(e) {
     const r = stick.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), far = Math.hypot(dx, dy);
-    const now = far < r.width * .13 ? '' : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    const aim = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'), now = far < r.width * REST ? '' : aim;
     paintStick(now === 'left' ? -21 : now === 'right' ? 21 : 0, now === 'up' ? -21 : now === 'down' ? 21 : 0);
-    if (now === way) return;
-    way = now; clearTimeout(repeat);
-    const again = wait => { repeat = setTimeout(() => { pulse(way); again(140); }, wait); };
-    if (way) { pulse(way); again(380); }
+    if (!now) way = '';
+    else if (far >= r.width * PUSH && (!way || now === OPPOSITE[way])) { way = now; pulse(way); }
   }
-  const letGo = e => { if (e && e.pointerId !== pid) return; pid = null; way = ''; clearTimeout(repeat); drawn = ''; paintStick(0, 0); };
+  const letGo = e => { if (e && e.pointerId !== pid) return; pid = null; way = ''; drawn = ''; paintStick(0, 0); };
   stick.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sfx.unlock(); pid = e.pointerId; try { stick.setPointerCapture(pid); } catch (x) { } way = ''; steer(e); });
   stick.addEventListener('pointermove', e => { if (e.pointerId === pid) { e.preventDefault(); steer(e); } });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(n, letGo);
