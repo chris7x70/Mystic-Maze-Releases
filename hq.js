@@ -10,8 +10,8 @@ const fitK = (t, w, k) => { k = k || 2; while (k > 1 && textW(t, k) > w) k--; re
 
 // ---------- persistent header: campaign information on every Keep screen ----------
 function hqHead(s, p) {
-  const F = p.fw, tw = textW('MYSTIC KEEP', 3); plate(8, 4, 752, 34, s.gold, s.lo);
-  T2('MYSTIC KEEP', 24, 10, s.l, 3, s.pal);
+  const F = p.fw, here = U.screen === 'hq' && U.hq && U.hq.dest === 'gear' ? 'EQUIPMENT' : 'MYSTIC KEEP', tw = textW(here, 3); plate(8, 4, 752, 34, s.gold, s.lo);
+  T2(here, 24, 10, s.l, 3, s.pal);
   const e = 'EXPEDITION ' + F.exp, ew = textW(e, 2) + 28, ex = 24 + tw + 36; plate(ex, 9, ew, 24, s.stone, s.d); T2(e, ex + ew / 2, 15, s.l, 2, s.pal, 'c');
   rectF(s.gold, 560, 15, 12, 12); rectF(s.l, 563, 18, 6, 6); T2('GOLD', 580, 14, s.dim, 2, s.pal); T2(String(F.bank), 748, 10, s.gold, 3, s.pal, 'r');
 }
