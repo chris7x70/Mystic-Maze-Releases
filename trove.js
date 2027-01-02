@@ -108,7 +108,8 @@ const Trove = (() => {
     fit(CLASSES[c].name, 410, 226, s.l, 4, 310, s.pal);
     fit('AWAKENS AS ' + K.form, 410, 262, s.gold, 2, 330, s.pal);
     [['WEAPON', K.normal.n], ['MAGIC', K.magic.n], ['GUARD', K.def.n]].forEach(([a, b], j) => { const y = 296 + j * 32; T2(a, 264, y, s.dim, 2, s.pal); fit(b, 556, y, s.l, 2, 232, s.pal, 'r'); rectF(s.lo, 264, y + 20, 292, 2); });
-    RATE_NAMES.forEach((n, j) => { const y = 228 + j * 46; T2(n, 578, y, s.dim, 2, s.pal); T2(String(R[j]), 740, y, s.l, 2, s.pal, 'r'); for (let k = 0; k < 10; k++) rectF(k < R[j] ? s.gold : s.stone, 578 + k * 16.4, y + 20, 13, 14); });
+    RATE_NAMES.forEach((n, j) => { const y = 228 + j * 46; T2(n, 578, y, s.dim, 2, s.pal); T2(R[j].toFixed(1), 740, y, s.l, 2, s.pal, 'r'); for (let k = 0; k < 10; k++) rectF(k < Math.round(R[j]) ? s.gold : s.stone, 578 + k * 16.4, y + 20, 13, 14); });
+    { const born = Rating.born(c); STATNAMES.forEach(([id, n], j) => { const y = 322 + j * 12; T2(n, 578, y, s.dim, 1, s.pal); T2(born.stats[id].toFixed(1), 740, y, s.l, 1, s.pal, 'r'); }); }
     fit(COSTUMES[c][T.cos], 410, 398, s.l, 3, 330, s.pal);   // the costume being worn, named in full
     for (let i = 0; i < 4; i++) {
       const x = 24 + i * 182, on = T.cos === i;

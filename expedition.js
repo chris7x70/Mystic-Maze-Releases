@@ -59,6 +59,7 @@ const Expedition = {
   begin(p) {
     const F = p.fw, party = [p.cls, ...F.comps];
     F.run = { stage: 0, comps: F.comps.slice(), route: Expedition.plan(F.exp), hp: party.map(() => 1), gold: 0, loot: [], score: 0, kills: 0, log: [] };
+    if (typeof Rating !== 'undefined') F.run.rated = party.map(c => { const r = Rating.warrior(p, c); return [c, r.atk, r.def]; });
     SaveManager.save();
   },
   // start the current stage of a saved run
@@ -248,6 +249,11 @@ const Expedition = {
     F.hall.unshift({ n: win ? F.exp - 1 : F.exp, win, stages: R.stage, of: Expedition.long(R), score: R.score, party: [p.cls, ...R.comps], worlds: R.log.map(l => l.world), place: last ? last.rank : 0 }); F.hall.length = Math.min(F.hall.length, 20);
     rep.done = true; rep.kept = kept; rep.lost = R.gold - kept; rep.lootCount = win ? R.loot.length : saved.length;
     if (win && typeof Homecoming !== 'undefined') rep.recap = Homecoming.record(p, R, rep, kept);
+    if (typeof Rating !== 'undefined' && R.rated) {   // how far the three have come since they set out
+      const up = v => (v >= 0 ? '+' : '') + v.toFixed(1);
+      rep.rated = R.rated.map(([c, atk, def]) => { const r = Rating.warrior(p, c); return Math.abs(r.atk - atk) + Math.abs(r.def - def) < .05 ? null : CLASSES[c].name + ' ATK ' + up(r.atk - atk) + ' DEF ' + up(r.def - def); }).filter(Boolean);
+      Rating.record(p);
+    }
     F.run = null; SaveManager.save();
   }
 };

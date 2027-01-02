@@ -129,6 +129,10 @@ const Tree = {
     T2(r ? 'NOW: RANK ' + r : 'NOT LEARNED YET', 638, 227, s.gold, 1, s.pal, 'c'); let y = 239; if (r) y += 16 * say(q.txt(q.v[r - 1], r), y, s.l, 4); y += 7;
     if (r < 3) { T2(r ? 'NEXT RANK' : 'RANK 1', 638, y, s.gold, 1, s.pal, 'c'); y += 12; y += 16 * say(q.txt(q.v[r], r + 1), y, r ? s.dim : s.l, 4); } else T2('THE HIGHEST RANK', 638, y, s.gold, 1, s.pal, 'c');
     if (why && r < 3) wrap(why, 420).slice(0, 2).forEach((l, i) => T2(l, 638, 372 + i * 12, s.l, 1, s.pal, 'c')); else if (!why) T2('COSTS 1 SKILL POINT', 638, 378, s.dim, 1, s.pal, 'c');
+    if (!why && r < 3) {   // what this rank would do to the two ratings: try it on, and take it off again
+      const a = Rating.warrior(p, c), had = m.tree; m.tree = Object.assign({}, had, { [q.id]: r + 1 }); const b = Rating.warrior(p, c); m.tree = had;
+      T2('ATK ' + a.atk.toFixed(1) + ' > ' + b.atk.toFixed(1) + '   DEF ' + a.def.toFixed(1) + ' > ' + b.def.toFixed(1), 638, 388, b.atk + b.def > a.atk + a.def ? '#63c96a' : s.dim, 1, s.pal, 'c');
+    }
     actBtn(s, 532, 398, 212, 46, r >= 3 ? 'MASTERED' : why ? 'LOCKED' : r ? 'TRAIN RANK ' + (r + 1) : 'LEARN', !why && k.low < 0, () => { k.low = -1; Tree.learn(p, c, k); });
     const n = Legends.cost(m); actBtn(s, 532, 452, 124, 48, k.sure ? 'SURE?' : 'RESET', k.low === 0, () => Tree.reset(p, c, k)); T2(n ? n + ' GOLD' : 'NOTHING SPENT', 594, 489, n && F.bank < n ? s.m : s.dim, 1, s.pal, 'c'); actBtn(s, 664, 452, 80, 48, 'SPAR', k.low === 1, () => Tree.spar(p));
     return k.sure ? 'PRESS AGAIN TO TAKE BACK EVERY POINT FOR ' + n + ' GOLD' : 'A: TRAIN   Y: RESET   L1/R1: WARRIOR   B: BACK';

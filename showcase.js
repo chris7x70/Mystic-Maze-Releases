@@ -2,26 +2,10 @@
 // ===== Warrior Select: the arcade showcase. Up to four players, each with a controller of their own =====
 // Player 1 is the keyboard, touch and first controller. Another controller joins with START ("a new challenger").
 
-// ---------- ratings, worked out from the numbers the warriors really fight with ----------
-// Each is set against the other fifteen: 3 is the lowest of the sixteen, 10 the highest. Every warrior has the same
-// health, mana and guard, so the differences come from their attacks, their speed and their kind of defense.
-const RATE_NAMES = ['POWER', 'SPEED', 'DEFENSE', 'MAGIC'];
+// ---------- ratings: the same ATK and DEF the whole game uses (ratings.js), as each warrior is born ----------
+const RATE_NAMES = ['ATK', 'DEF'];
 let RATINGS = null;
-function ratings() {
-  if (RATINGS) return RATINGS;
-  const reach = a => 1 + .04 * Math.min(a.r, 10), dps = a => a.d / (a.cd + (a.ch || 0));
-  const spread = a => 1 + (a.lanes ? (a.lanes - 1) * .25 : 0) + (a.dirs ? .5 : 0) + (a.rad || a.g === 'burst' || a.g === 'field' ? .3 : 0) + (a.pierce ? .15 : 0) + (a.count ? (a.count - 1) * .3 : 0) + (a.st ? .25 : 0);
-  const DODGES = { bone: 3, ice: 1.8, bark: 1.2, smoke: 1.4, wind: 1.2 };   // blows one use of a defense that is not held turns aside
-  const raw = KITS.map((k, i) => {
-    const D = DEFENSES[i];
-    return [(dps(k.normal) * reach(k.normal) + dps(k.charged) * reach(k.charged)) / 2 + k.charged.d * .3,
-      k.speed + .35 * Math.min(3, 1 / k.normal.cd),
-      D.hold ? D.red * 100 / D.hit + (D.all ? 2 : 0) + (D.noKb ? 1.5 : 0) : 100 / D.cost * (DODGES[D.k] || 1),   // blows stopped by a full guard bar
-      (k.magic.d * spread(k.magic) * 20 / k.magic.mp + k.cmagic.d * spread(k.cmagic) * 40 / k.cmagic.mp) / 2 + (k.magic.r + k.cmagic.r) * .8];
-  });
-  const lo = [0, 1, 2, 3].map(j => Math.min(...raw.map(r => r[j]))), hi = [0, 1, 2, 3].map(j => Math.max(...raw.map(r => r[j])));
-  return RATINGS = raw.map(r => r.map((v, j) => Math.round(3 + 7 * (v - lo[j]) / (hi[j] - lo[j] || 1))));
-}
+const ratings = () => RATINGS || (RATINGS = KITS.map((k, i) => { const r = Rating.born(i); return [r.atk, r.def]; }));
 
 // ---------- couch play: the extra controllers in a match ----------
 const Couch = {
@@ -138,8 +122,9 @@ const Showcase = (() => {
     torch(x + 16, y + 96, s, cls); torch(x + w - 16, y + 96, s, cls + 1);
   }
   function meter(label, v, x, y, k, seg) {
-    const s = shades(U.world); txt(label, x, y, s.dim, k); const bx = x + textW('DEFENSE', k) + 8, hgt = 7 * k;
-    for (let i = 0; i < 10; i++) rectF(i < v ? s.l : s.stone, bx + i * seg, y, seg - 3, hgt);
+    const s = shades(U.world); txt(label, x, y, s.dim, k); const bx = x + textW('ATK', k) + 8, hgt = 7 * k;
+    for (let i = 0; i < 10; i++) rectF(i < Math.round(v) ? s.l : s.stone, bx + i * seg, y, seg - 3, hgt);
+    txt(v.toFixed(1), bx + 10 * seg + 6, y, s.gold, k);
   }
   const guardName = c => DISP.runes !== 0 ? DEFENSES[c].n : KITS[c].def.n;
   // the game's own sprite, very large. It marches in place; choosing it, it spins round and throws off squares
@@ -170,7 +155,8 @@ const Showcase = (() => {
       const tx = x + 258, tw = w - 266, mid = tx + tw / 2;
       shade(tx - 10, Y + 8, tw + 14, H - 16);
       fitTxt(cl.name, mid, Y + 18, s.l, 3, tw, 'c'); fitTxt(KITS[p.cls].form, mid, Y + 44, s.gold, 2, tw, 'c');
-      R.forEach((v, j) => meter(RATE_NAMES[j], v, tx, Y + 70 + j * 22, 2, 13));
+      R.forEach((v, j) => meter(RATE_NAMES[j], v, tx, Y + 72 + j * 24, 2, 13));
+      Rating.lines(Rating.born(p.cls), 3).forEach((t, j) => fitTxt(t, tx, Y + 124 + j * 14, s.dim, 1, tw, 'l'));
       [['WEAPON', KITS[p.cls].normal.n], ['MAGIC', KITS[p.cls].magic.n], ['GUARD', guardName(p.cls)]].forEach(([a, b], j) => { const y = Y + 164 + j * 22; txt(a, tx, y, s.dim, 2); fitTxt(b, tx + tw, y, s.l, 2, tw - 74, 'r'); });
       if (!readyMark(p, tx, Y + 242, tw)) costumeLine(p, tx, Y + 244, tw);
       txt('P1', x + 12, Y + 10, col, 3);
@@ -180,6 +166,7 @@ const Showcase = (() => {
       const tx = x + 188, tw = w - 194;
       shade(tx - 6, Y + 44, tw + 8, 164); shade(x + 8, Y + 238, w - 16, 42);
       R.forEach((v, j) => meter(RATE_NAMES[j], v, tx, Y + 54 + j * 20, 1, 12));
+      Rating.lines(Rating.born(p.cls), 2).forEach((t, j) => fitTxt(t, tx, Y + 94 + j * 11, s.dim, 1, tw, 'l'));
       [KITS[p.cls].normal.n, KITS[p.cls].magic.n, guardName(p.cls)].forEach((b, j) => fitTxt(b, tx, Y + 142 + j * 20, j === 2 ? s.gold : s.l, 2, tw, 'l'));
       if (!readyMark(p, x, Y + 244, w)) costumeLine(p, x, Y + 244, w);
     } else {
@@ -187,7 +174,7 @@ const Showcase = (() => {
       shade(x + 4, Y + 4, w - 8, 24);
       fitTxt('P' + (i + 1) + ' ' + cl.name, x + w / 2, Y + 8, col, 2, w - 8, 'c');
       shade(x + 4, Y + 212, w - 8, 76);
-      R.forEach((v, j) => { const mx = x + 8 + (j % 2) * ((w - 8) / 2), my = Y + 218 + (j >> 1) * 22; txt(['POW', 'SPD', 'DEF', 'MAG'][j], mx, my, s.dim, 1); txt(String(v), mx + 26, my - 3, v > 7 ? s.l : s.gold, 2); });
+      R.forEach((v, j) => { const mx = x + 8 + (j % 2) * ((w - 8) / 2), my = Y + 218 + (j >> 1) * 22; txt(RATE_NAMES[j], mx, my, s.dim, 1); txt(v.toFixed(1), mx + 26, my - 3, v > 7 ? s.l : s.gold, 2); });
       if (!readyMark(p, x, Y + 262, w)) costumeLine(p, x, Y + 264, w);
     }
     ctx.restore();
